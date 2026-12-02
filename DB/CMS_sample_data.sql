@@ -729,3 +729,15 @@ IF NOT EXISTS (SELECT 1 FROM CMS.AuditLog WHERE Entity = N'Database' AND EntityI
 COMMIT TRANSACTION;
 PRINT N'CMS sample data seed completed successfully.';
 GO
+
+/* ============================================================================
+   12. LEAST-PRIVILEGE APPLICATION PERMISSIONS (cms_app)
+   ============================================================================ */
+IF DATABASE_PRINCIPAL_ID(N'cms_app') IS NOT NULL
+BEGIN
+    GRANT EXECUTE ON SCHEMA::CMS TO cms_app;
+    PRINT N'Granted EXECUTE ON SCHEMA::CMS TO cms_app.';
+END
+ELSE
+    PRINT N'Skipped GRANT EXECUTE: database principal [cms_app] not found (create login/user in target environment).';
+GO

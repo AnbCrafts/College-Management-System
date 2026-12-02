@@ -2,8 +2,8 @@
 
 > **Document Location:** `docs/TESTING.md`  
 > **Authoritative Sources:** `CMS-PRD-BRD-001` v1.0 (§4.2, §7, §8 `NFR-01`–`NFR-12`, §9.3, §12, §16, §18), `PRD.md`, `FEATURES.md`, `API.md`, `DATABASE.md`, `AUTH_SECURITY.md`, `TRACEABILITY_MATRIX.md`, `OPERATIONS_RUNBOOK.md`, `DATA_MIGRATION.md`, `SETUP.md`  
-> **Release Quality Gates:** **100% Must-have RTM coverage** in `TRACEABILITY_MATRIX.md` (plus Sprint 7 Should/Could tracking) · **0 open Critical/High defects** · **NFR-01/02/03/05/08/11/12 verified** · **0 Critical/High VAPT vulnerabilities** · **100% Data Migration count & ledger reconciliation** · **Unified `.NET 10 LTS` verification** (`CMS.Web`, `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, and all test projects) · **`OPERATIONS_RUNBOOK.md` handover readiness**  
-> **Labeling Convention:** `[Baseline: CMS-PRD-BRD-001 v1.0]` denotes PDF baseline requirements; `[Production-Grade Upgrade]` / `[Tech Stack Upgrade v1.2]` denotes December 2026 verified GA tool versions and hardened QA gates.
+> **Release Quality Gates:** **100% Must-have RTM coverage** in `TRACEABILITY_MATRIX.md` (plus Sprint 7 Should/Could tracking) · **0 open Critical/High defects** · **NFR-01/02/03/05/08/11/12 verified** · **0 Critical/High VAPT vulnerabilities** · **100% Data Migration count & ledger reconciliation** · **Dual-toolchain verification** (`.NET Framework 4.8.1` `CMS.Web` + `.NET 10 LTS` `CMS.Api`) · **`OPERATIONS_RUNBOOK.md` handover readiness**  
+> **Labeling Convention:** `[Baseline: CMS-PRD-BRD-001 v1.0]` denotes PDF baseline requirements; `[Production-Grade Upgrade]` denotes December 2026 verified GA tool versions and hardened QA gates.
 
 ---
 
@@ -11,7 +11,7 @@
 
 `[Baseline: CMS-PRD-BRD-001 v1.0 §9.2–9.3]` specifies `MSTest/xUnit`, `Moq`, `Selenium/Playwright`, `Postman/Newman`, `JMeter`, `CMS.Tests`, `.NET Framework 4.8` (`CMS.Web`), `.NET 8 (LTS)` (`CMS.Api`/`Business`/`DataAccess`), and `SQL Server 2019/2022`.
 
-`[Tech Stack Upgrade v1.2]` All application and test assemblies standardize on **`.NET 10 LTS` (`10.0.15`, SDK `10.0.404`, supported until `14-Nov-2028`)**, including `CMS.Web` (ASP.NET Core MVC / Razor Pages) and `CMS.Models`. Logically, `CMS.Tests` decomposes into four focused `.NET 10 LTS` test projects under `<repo-root>/tests/`: `CMS.Tests.Unit`, `CMS.Tests.Web`, `CMS.Tests.Integration` (with `Testcontainers.MsSql` + `SQL Server 2025 CU11`), and `CMS.Tests.E2E` (Playwright).
+`[Production-Grade Upgrade]` Because `.NET 8 (LTS)` reached **End of Support on `10-Nov-2026`**, all `.NET` Core application and test assemblies standardize on **`.NET 10 LTS` (`10.0.15`, SDK `10.0.404`, supported until `14-Nov-2028`)**, while `CMS.Web` tests target **`.NET Framework 4.8.1`** (`Microsoft.AspNet.Mvc 5.3.0`). Logically, `CMS.Tests` decomposes into four focused test projects under `<repo-root>/tests/`: `CMS.Tests.Unit` (`.NET 10`), `CMS.Tests.Web` (`.NET Framework 4.8.1`), `CMS.Tests.Integration` (`.NET 10` + `SQL Server 2025 CU11`), and `CMS.Tests.E2E` (`.NET 10` + Playwright).
 
 ### Verified December 2026 Test Toolchain Matrix (Zero Preview / Beta / RC)
 
@@ -20,7 +20,7 @@
 | **Unit Testing (API / Business / Web)** | **`xunit.v3 4.0.3`** (or **`MSTest.TestFramework 4.5.3`**) + `xunit.runner.visualstudio 4.0.1` + `Microsoft.NET.Test.Sdk 18.12.0` | `[Baseline + Production-Grade Upgrade]` — pinned Dec 2026 GA |
 | **Mocking** | **`Moq 4.21.0`** | `[Baseline: CMS-PRD-BRD-001 v1.0 §9.2]` |
 | **Fluent Assertions** | **`AwesomeAssertions 9.6.0`** (Apache-2.0) or xUnit built-in assertions | `[Production-Grade Upgrade]` — **License Warning:** Do **not** use `FluentAssertions 8.11.0`, which requires a paid commercial Xceed license for commercial/institutional use; `AwesomeAssertions 9.6.0` is an Apache-2.0 drop-in fork |
-| **`CMS.Web` (`.NET 10 LTS`) Runner** | **`dotnet test`** (`WebApplicationFactory<Program>` + `xunit.v3 4.0.3`) | `[Tech Stack Upgrade v1.2]` — unified `dotnet test` runner across all test projects |
+| **`CMS.Web` (`.NET Fx 4.8.1`) Runner** | **`msbuild`** + **`vstest.console.exe`** (Visual Studio 2026 `18.12.x` / VS 2022 `17.14.x` Test Platform) | `[Baseline + Production-Grade Upgrade]` — required because `dotnet test` does not build/execute classic `.NET Framework 4.8.1` MVC 5 assemblies alone |
 | **DB / Stored Procedure Tests** | **`tSQLt V1.0.8083.3529`** + Integration harness via `Microsoft.Data.SqlClient 8.0.0` against Docker `mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04` (or `:2022-CU28-ubuntu-22.04`) / LocalDB | `[Baseline + Production-Grade Upgrade]` — exercises real `usp_*` SPs, TVPs, `SEQUENCE`, `ROWVERSION`, and `THROW` errors |
 | **DB Isolation** | **`Respawn 7.0.0`** (via elevated test-cleanup login) or `TransactionScope` rollback | `[Production-Grade Upgrade]` — dual-credential pattern in §5 |
 | **API Integration & Contract** | `WebApplicationFactory<Program>` (`.NET 10.0.15`) + **`Postman 12.x`** + **`postman-cli 1.94.0`** (or **`newman 6.2.3`** maintenance) | `[Baseline + Production-Grade Upgrade]` |
@@ -30,9 +30,9 @@
 | **Accessibility** | **`axe-core 4.14.1`** (`@axe-core/playwright 4.14.0` / **`Deque.AxeCore.Playwright 4.14.0`**) + manual keyboard/screen-reader pass | `[Baseline NFR-06 + Production-Grade Upgrade]` |
 | **Code Coverage** | **`coverlet.collector 8.0.1`** + **`ReportGenerator 5.6.1`** (`dotnet-reportgenerator-globaltool 5.6.1`) | `[Production-Grade Upgrade]` (`NFR-09 >= 70%` business-logic coverage) |
 
-### 1.1 `CMS.Web` (ASP.NET Core MVC `.NET 10 LTS`) Build & Unit Test Strategy
+### 1.1 `CMS.Web` (`.NET Framework 4.8.1` / `Microsoft.AspNet.Mvc 5.3.0`) Build & Unit Test Strategy
 
-`CMS.Web` runs on **`.NET 10 LTS`** and is verified via `dotnet test` (`WebApplicationFactory<Program>` + `xunit.v3`) in `CMS.Tests.Web`:
+`WebApplicationFactory<Program>` covers `CMS.Api` (`.NET 10 LTS`) only; `CMS.Web` runs on `.NET Framework 4.8.1` / IIS and must be verified via `msbuild` + `vstest.console.exe` in `CMS.Tests.Web`:
 
 1. **Controller & Action Filter Tests:** Automated reflection guard asserting that **100% of state-changing MVC actions** (`[HttpPost]`, `[HttpPut]`, `[HttpPatch]`, `[HttpDelete]`) carry `[ValidateAntiForgeryToken]` and explicit `[Authorize]`/policy metadata; verify `ModelState` validation and `RedirectToAction`/`ViewResult` contracts.
 2. **ViewModel & Culture Helper Tests:** Verify `en-IN` date (`dd-MMM-yyyy`) and currency (`INR` / `₹`) formatting (`NFR-12`), `HtmlSanitizer 11.0.74` / Razor encoding guards, and Excel formula-injection neutralization (`=`, `+`, `-`, `@`).
@@ -136,7 +136,7 @@ Notation: **`TC-<Module>-nn`** mapped 1:1 in **`TRACEABILITY_MATRIX.md`** (100% 
 
 | ID | FR & Tier | Scenario | Input | Expected |
 |---|---|---|---|---|
-| `TC-ATT-01` | `FR-ATT-01` (M) | Bulk TVP period save | 60 students (`dbo.udt_AttendanceDetail`) | `201 Created`; all 60 rows stored in single SP round-trip |
+| `TC-ATT-01` | `FR-ATT-01` (M) | Bulk TVP period save | 60 students (`CMS.AttendanceDetailType`) | `201 Created`; all 60 rows stored in single SP round-trip |
 | `TC-ATT-02` | `FR-ATT-01` (M) | Duplicate attendance session | Same section/subject/period/date | `409 Conflict` |
 | `TC-ATT-03` | `FR-ATT-01` (M) | Unallocated faculty guard | Faculty not allocated to section/subject | `403 Forbidden` |
 | `TC-ATT-04` | `FR-ATT-04` (M) | Real-time `<75%` alert SLA (`CMS-PRD-BRD-001` §18.1) | Student at `76%` marked absent -> drops `< 75%` | Student & parent receive email/SMS/in-app alert **`<= 15 minutes`** |
@@ -235,7 +235,7 @@ Apply these negative checks across **every** endpoint and form:
    - Verify synthetic uptime checks in `QA/SIT` & `UAT/Staging` and operational adherence to the 48-hour maintenance announcement workflow (`OPERATIONS_RUNBOOK.md` §4).
 2. **`NFR-05` (Privacy — India DPDP Act 2023 consent & PII masking in logs):**
    - API/E2E tests assert `POST /api/v1/admissions/applications` rejects submissions missing explicit consent (`ConsentGivenOn` -> `400`).
-   - Automated log-inspection test triggers login, password reset, payment, profile update, and unhandled exception, then scans `Serilog` JSON logs (`CMS.Web` & `CMS.Api`) / `dbo.AppLogs` to confirm **zero occurrences** of plaintext passwords, JWTs, `RefreshToken`s, Aadhaar/national IDs, mobile numbers, email addresses, or card/UPI fields.
+   - Automated log-inspection test triggers login, password reset, payment, profile update, and unhandled exception, then scans `Serilog` JSON logs (`CMS.Web` & `CMS.Api`) / `CMS.AppLogs` to confirm **zero occurrences** of plaintext passwords, JWTs, `RefreshToken`s, Aadhaar/national IDs, mobile numbers, email addresses, or card/UPI fields.
 3. **`NFR-08` (Reliability / DR — Daily full + hourly log backups, `RPO <= 1 h`, `RTO <= 4 h`, quarterly restore drill):**
    - Pre-release QA gate executes `OPERATIONS_RUNBOOK.md` §5 DR restore script on isolated staging SQL Server using latest full + `.trn` log backup + TDE certificate + `D:\cms-files` snapshot; asserts restore completes `< 4 h` (`RTO`), point-in-time delta `<= 1 h` (`RPO`), and post-restore `/health/ready` + smoke tests pass 100%.
 4. **`NFR-12` (Localization — `dd-MMM-yyyy`, `INR`, `.resx` readiness):**
@@ -268,7 +268,7 @@ Linked directly to **`DATA_MIGRATION.md`**, executed across **Mock Migration #1 
 
 ---
 
-## 7. Coverage Targets, CI Gates & Test Commands
+## 7. Coverage Targets, CI Gates & Dual-Toolchain Commands
 
 | Metric | Target |
 |---|---|
@@ -280,18 +280,18 @@ Linked directly to **`DATA_MIGRATION.md`**, executed across **Mock Migration #1 
 
 ### CI Pipeline Test Gates `[Production-Grade Upgrade]`
 
-1. **PR / Commit Gate:** `msbuild` (`CMS.Database` `.dacpac`), `dotnet test` (`CMS.Tests.Unit`, `CMS.Tests.Web` + `coverlet.collector 8.0.1` `>= 70%` gate + `ReportGenerator 5.6.1`), `gitleaks` secret scan, `dotnet list package --vulnerable`.
-2. **Main Merge / `QA/SIT` Gate:** Deploy DACPAC via `Microsoft.SqlPackage 170.6.60` to SQL Server 2025 container (`mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04` or `Testcontainers.MsSql`), run `CMS.Tests.Integration` (`WebApplicationFactory<Program>` + `Respawn 7.0.0` + `tSQLt V1.0.8083.3529`), `postman-cli 1.94.0` (or `newman 6.2.3`), Playwright P0/P1 E2E (`Microsoft.Playwright 1.65.1`) + `Deque.AxeCore.Playwright 4.14.0` (`axe-core 4.14.1`), and `OWASP ZAP 2.17.1` baseline scan.
+1. **PR / Commit Gate:** `msbuild` (`CMS.Web` + `CMS.Database` `.dacpac`), `vstest.console.exe` (`CMS.Tests.Web`), `dotnet test` (`CMS.Tests.Unit` + `coverlet.collector 8.0.1` `>= 70%` gate + `ReportGenerator 5.6.1`), `gitleaks` secret scan, `dotnet list package --vulnerable`.
+2. **Main Merge / `QA/SIT` Gate:** Deploy DACPAC via `Microsoft.SqlPackage 170.6.60` to SQL Server 2025 container (`mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04`), run `CMS.Tests.Integration` (`WebApplicationFactory<Program>` + `Respawn 7.0.0` + `tSQLt V1.0.8083.3529`), `postman-cli 1.94.0` (or `newman 6.2.3`), Playwright P0/P1 E2E (`Microsoft.Playwright 1.65.1`) + `Deque.AxeCore.Playwright 4.14.0` (`axe-core 4.14.1`), and `OWASP ZAP 2.17.1` baseline scan.
 3. **Nightly / Milestone (`M4`/`M5`) Gate:** Full Playwright E2E regression, `Apache JMeter 5.6.3` 1,500-concurrent-user suite (result-day & fee-deadline profiles), and independent VAPT (`0` Critical/High findings).
 
-### Exact Toolchain Commands
+### Exact Dual-Toolchain Commands
 
 ```powershell
-# 1. Build SSDT Database (.sqlproj)
-msbuild src\CMS.Database\CMS.Database.sqlproj /p:Configuration=Release /t:Build
+# 1. Build & test .NET Framework 4.8.1 MVC UI + SSDT Database (.sqlproj)
+msbuild CMS.sln /p:Configuration=Release /t:Restore,Build
+vstest.console.exe tests\CMS.Tests.Web\bin\Release\CMS.Tests.Web.dll
 
-# 2. .NET 10 LTS Unit, Web, and Integration tests + Cobertura coverage (coverlet.collector 8.0.1 + ReportGenerator 5.6.1)
-dotnet test tests/CMS.Tests.Web/CMS.Tests.Web.csproj --collect:"XPlat Code Coverage"
+# 2. .NET 10 LTS Unit & Integration tests + Cobertura coverage (coverlet.collector 8.0.1 + ReportGenerator 5.6.1)
 dotnet test tests/CMS.Tests.Unit/CMS.Tests.Unit.csproj --collect:"XPlat Code Coverage"
 dotnet test tests/CMS.Tests.Integration/CMS.Tests.Integration.csproj --collect:"XPlat Code Coverage"
 reportgenerator -reports:"**/coverage.cobertura.xml" -targetdir:coverage-report -reporttypes:"Html;Cobertura"

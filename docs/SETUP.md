@@ -146,9 +146,8 @@ sqlpackage /Action:Publish `
 2. Confirm `cms_app` holds **execute-only** rights (`CMS-PRD-BRD-001` v1.0 §9.5):
 
 ```sql
-GRANT EXECUTE ON SCHEMA::dbo TO cms_app;
-DENY SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO cms_app;
--- Note: Serilog.Sinks.MSSqlServer writes to dbo.AppLogs via a dedicated log-writer SP or restricted INSERT grant on dbo.AppLogs only.
+GRANT EXECUTE ON SCHEMA::CMS TO cms_app;
+-- Note: Serilog.Sinks.MSSqlServer writes to CMS.AppLogs via a dedicated log-writer SP or restricted INSERT grant on CMS.AppLogs only.
 ```
 
 ---
@@ -210,7 +209,7 @@ postman collection run tests/postman/cms.postman_collection.json -e tests/postma
 | 3 | `MSB4019` / unsupported `.sqlproj` error on `dotnet build src/CMS.Database` | Classic SSDT `.sqlproj` is not supported by `dotnet build` | Build using `msbuild src\CMS.Database\CMS.Database.sqlproj` (or upgrade project to `Microsoft.Build.Sql 2.4.0`). |
 | 4 | `Login failed for user 'cms_app'` | Wrong password or SQL Server Mixed Mode disabled | Enable *SQL Server and Windows Authentication mode* in SSMS Server Properties, restart SQL Server, reset password. |
 | 5 | `A connection was successfully established... certificate chain not trusted` | SQL Server TLS self-signed cert in local dev | Dev only: add `TrustServerCertificate=True` to connection string; `UAT`/`PROD` must use a CA-trusted certificate. |
-| 6 | `The EXECUTE permission was denied` / `SELECT permission denied` | Missing SP grant or accidental inline SQL | Re-run `GRANT EXECUTE ON SCHEMA::dbo TO cms_app`; move any inline query into a stored procedure (`usp_*`). |
+| 6 | `The EXECUTE permission was denied` / `SELECT permission denied` | Missing SP grant or accidental inline SQL | Re-run `GRANT EXECUTE ON SCHEMA::CMS TO cms_app`; move any inline query into a stored procedure (`CMS.usp_*`). |
 | 7 | `CMS.Web` shows 401 loops or invalid JWT | `Jwt:SigningKey`, `Issuer`, `Audience` mismatch or OS clock skew | Align `Jwt:*` configuration; synchronize system clock; verify `SameSite=Lax` cookie settings. |
 | 8 | CORS error in browser console during local Swagger / non-prod JS test | `CMS_Cors__AllowedOrigin` mismatches origin | Set exact origin (`scheme://host:port`). Note: server-to-server `CMS.Web → CMS.Api` calls do **not** trigger browser CORS; CORS applies only to non-prod Swagger/browser tools. |
 | 9 | `CMS.Web` cannot reach `CMS.Api` (`HttpRequestException`) / SSL trust error | API not running or dev HTTPS cert untrusted | Start `CMS.Api` first; run `dotnet dev-certs https --trust`. |

@@ -65,7 +65,7 @@ Data Migration executes in parallel with Sprints 5–7, SIT, and UAT across two 
 1. Load raw extracts into an isolated **`_MigrationStaging`** schema inside the target SQL instance.
 2. Execute deterministic SQL profiling & validation stored procedures (`_MigrationStaging.usp_ValidateAll`).
 3. Route invalid rows to **`_MigrationQuarantine`** with `BatchId`, `EntityName`, `RowNo`, `ErrorCode`, and `RawPayload` — **zero silent skips or truncations**.
-4. Promote validated rows from `_MigrationStaging` into production `dbo.*` tables inside explicit transactions (`SET XACT_ABORT ON`).
+4. Promote validated rows from `_MigrationStaging` into production `CMS.*` tables inside explicit transactions (`SET XACT_ABORT ON`).
 
 ### 4.2 Cleansing & Deduplication Policies
 
@@ -94,19 +94,19 @@ Executed automatically at **Mock #1 (W20)**, **Mock #2 (W23–W24)**, and **Fina
 - **Uniqueness & Referential Integrity:**
   ```sql
   -- Must return 0 rows for BO-05 compliance
-  SELECT EnrolmentNo, COUNT(*) AS Cnt FROM dbo.Students WHERE IsDeleted = 0 GROUP BY EnrolmentNo HAVING COUNT(*) > 1;
-  SELECT EmployeeCode, COUNT(*) AS Cnt FROM dbo.Employees WHERE IsDeleted = 0 GROUP BY EmployeeCode HAVING COUNT(*) > 1;
-  SELECT ReceiptNo, COUNT(*) AS Cnt FROM dbo.Payments WHERE IsDeleted = 0 GROUP BY ReceiptNo HAVING COUNT(*) > 1;
+  SELECT EnrolmentNo, COUNT(*) AS Cnt FROM CMS.Students WHERE isDeleted = 0 GROUP BY EnrolmentNo HAVING COUNT(*) > 1;
+  SELECT EmployeeCode, COUNT(*) AS Cnt FROM CMS.Employees WHERE isDeleted = 0 GROUP BY EmployeeCode HAVING COUNT(*) > 1;
+  SELECT ReceiptNo, COUNT(*) AS Cnt FROM CMS.Payments WHERE isDeleted = 0 GROUP BY ReceiptNo HAVING COUNT(*) > 1;
   ```
   Verify `0` orphaned FKs across `Guardians`, `StudentEnrollments`, `StudentFeeDemands`, `Payments`, `PaymentDetails`, and `Issues`.
 
 ### 5.2 Financial Ledger Parity (`INR 0.00` Variance Tolerance)
 
 Aggregate by `AcademicYearId`, `ProgramId`, and `FeeHeadId` (`DECIMAL(12,2)`):
-- `SUM(Source.Demanded) == SUM(dbo.StudentFeeDemands.Amount)`
-- `SUM(Source.Concessions) == SUM(dbo.Concessions.Amount)`
-- `SUM(Source.Paid) == SUM(dbo.Payments.Amount)` **AND** `SUM(dbo.Payments.Amount) == SUM(dbo.PaymentDetails.AllocatedAmount)`
-- `SUM(Source.Refunded) == SUM(dbo.Refunds.Amount)`
+- `SUM(Source.Demanded) == SUM(CMS.StudentFeeDemands.Amount)`
+- `SUM(Source.Concessions) == SUM(CMS.Concessions.Amount)`
+- `SUM(Source.Paid) == SUM(CMS.Payments.Amount)` **AND** `SUM(CMS.Payments.Amount) == SUM(CMS.PaymentDetails.AllocatedAmount)`
+- `SUM(Source.Refunded) == SUM(CMS.Refunds.Amount)`
 - `SUM(Source.Outstanding) == SUM(Demanded - Concessions - AllocatedPayments + Refunds)`
 
 **Maximum Permitted Variance:** **`INR 0.00`** (zero tolerance).

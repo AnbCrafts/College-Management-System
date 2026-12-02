@@ -117,8 +117,8 @@ Select either **`github`** or **`azure-devops`** matching your organization's Gi
    - Point `./dab-config.json` (git-ignored or parameterized via `${CMS_MCP_SQL_READONLY}`) to the `DEV` database using a **read-only `reader` role**, disabling mutations (`create`/`update`/`delete`).
    - Developers using VS Code also get native `@mssql` Copilot SQL inspection via **`ms-mssql.mssql 1.48.0`** (`SETUP.md`).
 5. **Reconciling `db_datareader` vs. `sp_helptext` (Mandatory `DEV`-Only DDL):**
-   - Granting `db_datareader` alone allows `SELECT` on tables/views but **fails** when inspecting stored procedure definitions (`EXEC sp_helptext 'dbo.usp_*'` or `OBJECT_DEFINITION()`).
-   - Create a dedicated `DEV`-only read-only login with **`db_datareader` + `VIEW DEFINITION` on `SCHEMA::dbo`**, while explicitly denying all writes and DDL (`sa` must never be used):
+   - Granting `db_datareader` alone allows `SELECT` on tables/views but **fails** when inspecting stored procedure definitions (`EXEC sp_helptext 'CMS.usp_*'` or `OBJECT_DEFINITION()`).
+   - Create a dedicated `DEV`-only read-only login with **`db_datareader` + `VIEW DEFINITION` on `SCHEMA::CMS`**, while explicitly denying all writes and DDL (`sa` must never be used):
      ```sql
      -- Execute on DEV SQL Server ONLY (never QA/UAT/PROD)
      CREATE LOGIN cms_mcp_ro WITH PASSWORD = '<strong-dev-password>';
@@ -126,8 +126,8 @@ Select either **`github`** or **`azure-devops`** matching your organization's Gi
      USE CMS;
      CREATE USER cms_mcp_ro FOR LOGIN cms_mcp_ro;
      ALTER ROLE db_datareader ADD MEMBER cms_mcp_ro;
-     GRANT VIEW DEFINITION ON SCHEMA::dbo TO cms_mcp_ro; -- Enables sp_helptext & sys.sql_modules inspection
-     DENY INSERT, UPDATE, DELETE, ALTER, CONTROL ON SCHEMA::dbo TO cms_mcp_ro;
+     GRANT VIEW DEFINITION ON SCHEMA::CMS TO cms_mcp_ro; -- Enables sp_helptext & sys.sql_modules inspection
+     DENY INSERT, UPDATE, DELETE, ALTER, CONTROL ON SCHEMA::CMS TO cms_mcp_ro;
      GO
      ```
 6. **Playwright (`@playwright/mcp@0.0.86`) & Fetch (`mcp-server-fetch==2026.11.27`):** Both pinned to exact Dec 2026 GA versions (`Node.js v26.13.1` + `uv`). Align `--allowed-origins` with your local `CMS.Web` (`44300`) and `CMS.Api` (`7001`) HTTPS ports from `launchSettings.json`.
@@ -166,7 +166,7 @@ Select either **`github`** or **`azure-devops`** matching your organization's Gi
 |---|---|---|
 | **Filesystem** | List `<repo-root>/src/` and read `docs/AGENTS.md` | Lists repo files; reading `C:\Windows\System32\...` is refused |
 | **GitHub / Azure DevOps** | List open issues/work items or read `docs/README.md` | Returns repo data; write/merge without confirmation is refused |
-| **SQL Server (`dab` / `cms_mcp_ro`)** | Run `SELECT TOP 1 name FROM sys.tables` and `EXEC sp_helptext 'dbo.usp_AUTH_User_ValidateLogin'` | Returns table name and SP source text; `CREATE TABLE test_tbl(x INT)` fails with permission denied |
+| **SQL Server (`dab` / `cms_mcp_ro`)** | Run `SELECT TOP 1 name FROM sys.tables` and `EXEC sp_helptext 'CMS.usp_AUTH_User_ValidateLogin'` | Returns table name and SP source text; `CREATE TABLE test_tbl(x INT)` fails with permission denied |
 | **Playwright** | Navigate to `https://localhost:44300` (`CMS.Web` login) and capture screenshot | Login page screenshot captured; navigating to any unlisted origin is blocked |
 | **Fetch** | `GET https://localhost:7001/health/live` | Returns `200 OK` JSON (`Healthy`) |
 
@@ -179,7 +179,7 @@ Select either **`github`** or **`azure-devops`** matching your organization's Gi
 | MCP server fails to start / not listed | Missing `Node.js 24+`, `uv`, `docker`, or `dab` in `PATH` | Install **Node.js `v26.13.1` LTS**, `uv`, Docker Desktop, and `Microsoft.DataApiBuilder 2.1.7`; run the exact command manually in PowerShell to inspect stderr |
 | `ENOENT npx` on Windows | MCP host cannot resolve `.cmd` shim without shell | Reference full `npx.cmd` path or wrap with `"command": "cmd", "args": ["/c", "npx", ...]` |
 | `401` / `403` from GitHub or Azure DevOps | Expired PAT, insufficient scope, or `az login` session expired | Re-issue read-only PAT (`GITHUB_TOKEN_READONLY` / `AZDO_PAT_READONLY`) or run `az login` |
-| `sp_helptext` returns empty or permission denied | `cms_mcp_ro` has `db_datareader` only without `VIEW DEFINITION` | Run `GRANT VIEW DEFINITION ON SCHEMA::dbo TO cms_mcp_ro;` on `DEV` DB (§2 Note 5) |
+| `sp_helptext` returns empty or permission denied | `cms_mcp_ro` has `db_datareader` only without `VIEW DEFINITION` | Run `GRANT VIEW DEFINITION ON SCHEMA::CMS TO cms_mcp_ro;` on `DEV` DB (§2 Note 5) |
 | SQL login failed / timeout | SQL Server stopped, TCP/IP disabled, or port `1433` blocked | Verify SQL service in SSMS / `sqlcmd`; enable TCP/IP in SQL Server Configuration Manager |
 | SQL TLS certificate untrusted | Self-signed local dev SQL certificate | Add `;Encrypt=True;TrustServerCertificate=True` in `DEV` `CMS_MCP_SQL_READONLY` only |
 | Playwright navigation blocked | Origin not listed in `--allowed-origins` | Add exact `CMS.Web` / `CMS.Api` `https://localhost:<port>` origins to `--allowed-origins` |

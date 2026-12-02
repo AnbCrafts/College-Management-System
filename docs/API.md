@@ -13,7 +13,7 @@
 ## 1. Conventions & Cross-Cutting Contracts
 
 - **Base URL `[Baseline: CMS-PRD-BRD-001 §11.1]`:** `https://api.college.edu/api/v1/` (college domain configurable per deployment) — resource-oriented, plural nouns, kebab-case paths, JSON `camelCase` properties.
-- **HTTP Verbs `[Baseline: CMS-PRD-BRD-001 §11.1]`:** `GET` (read) · `POST` (create / state-changing action) · `PUT` (full update) · `PATCH` (partial update / workflow transition) · `DELETE` (soft delete via `IsDeleted = 1`, except session revocation).
+- **HTTP Verbs `[Baseline: CMS-PRD-BRD-001 §11.1]`:** `GET` (read) · `POST` (create / state-changing action) · `PUT` (full update) · `PATCH` (partial update / workflow transition) · `DELETE` (soft delete via `isDeleted = 1`, except session revocation).
 - **Authentication & Content Types `[Baseline: CMS-PRD-BRD-001 §11.1]`:**
   - `Authorization: Bearer <jwt>` for authenticated users; role and permission policies enforced on every endpoint, plus record-level ownership checks (e.g., `Student` self-only, `Parent` linked wards only, `HOD` own department, `Faculty` allocated sections/subjects).
   - `X-Application-Token: <applicationToken>` (or `Authorization: Bearer <applicationToken>`) for short-lived applicant self-service calls (`FR-ADM-02`, `FR-ADM-03`) prior to student account creation.
@@ -88,7 +88,7 @@
 | `400` | Bad Request | `[Baseline]` | Schema/type validation failure or missing `Idempotency-Key` |
 | `401` | Unauthenticated | `[Baseline]` | Missing, malformed, expired, or invalid JWT / signature / OTP |
 | `403` | Forbidden | `[Baseline]` | Valid identity lacks role, permission, or record-level ownership |
-| `404` | Not Found | `[Baseline]` | Target ID does not exist or is soft-deleted (`IsDeleted = 1`) |
+| `404` | Not Found | `[Baseline]` | Target ID does not exist or is soft-deleted (`isDeleted = 1`) |
 | `409` | Conflict | `[Baseline]` | Duplicate key, timetable clash, invalid state transition, idempotency payload/in-flight conflict, or optimistic concurrency mismatch |
 | `410` | Gone | `[Production-Grade Upgrade]` | Expired single-use OTP / challenge token (`OTP_EXPIRED`) |
 | `412` | Precondition Failed | `[Production-Grade Upgrade]` | `If-Match` ETag header does not match current SQL `ROWVERSION` |
