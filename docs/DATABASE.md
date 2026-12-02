@@ -1,11 +1,11 @@
 # CMS — Database Design (SQL Server 2025 / 2022)
 
-**Authoritative Baseline:** `CMS-PRD-BRD-001` v1.0 (`01-Dec-2026`, §§9.5, 10.1, 10.2, NFR-04/05/08/10)  
+**Authoritative Baseline:** `CMS-PRD-BRD-001` v1.0 (`01-Dec-2026`, §§9.5, 10.1, 10.2, NFR-04/05/08/10) + `PRD.md v1.2`  
 **Companion Specifications:** `PRD.md`, `ARCHITECTURE.md`, `API.md`, `AUTH_SECURITY.md`, `INTEGRATIONS.md`, `DATA_MIGRATION.md`
 
-> **Labeling Convention (`R1` / `R2`):**
+> **Labeling Convention (`R1` / `R2` / `v1.2`):**
 > - **`[Baseline: CMS-PRD-BRD-001 v1.0]`** denotes tables, stored procedure standards, data types, and retention mandated by `CMS-PRD-BRD-001` v1.0 (`SQL Server 2019 / 2022`).
-> - **`[Production-Grade Upgrade]`** denotes the verified December 2026 database platform (`SQL Server 2025 (17.x) CU11`, GA `18-Nov-2025`, supported to `07-Jan-2036`; `SQL Server 2022 CU28` also supported), `DacFx 170.6.60`, `Microsoft.Data.SqlClient 8.0.0`, `READ COMMITTED SNAPSHOT` (`RCSI`), `ROWVERSION` optimistic concurrency, SQL `SEQUENCE` objects, `IdempotencyKeys`, and 7-year yearly partitioning with `PAGE` compression on `AuditLog`.
+> - **`[Production-Grade Upgrade]`** / **`[Tech Stack Upgrade v1.2]`** denotes the verified December 2026 database platform (`SQL Server 2025 (17.x) CU11`, GA `18-Nov-2025`, supported to `07-Jan-2036`; `SQL Server 2022 CU28` also supported), `DacFx 170.6.60`, `EF Core 10 + Dapper` over `Microsoft.Data.SqlClient 8.0.0`, `READ COMMITTED SNAPSHOT` (`RCSI`), `ROWVERSION` optimistic concurrency, SQL `SEQUENCE` objects, `IdempotencyKeys`, and 7-year yearly partitioning with `PAGE` compression on `AuditLog`.
 > - **Naming Convention Note (`[Baseline: CMS-PRD-BRD-001 v1.0 §9.5, §10]`):** This database uses `PascalCase` table/column names, `usp_<Module>_<Entity>_<Action>` stored procedures, and `CreatedBy`, `CreatedOn`, `ModifiedBy`, `ModifiedOn` audit columns as mandated by the BRD/PRD.
 
 ---
@@ -25,8 +25,8 @@
   - `AuditLog` and `LoginAudit` permit zero `UPDATE` or `DELETE` statements in any stored procedure (`AuditLog` archival uses partition `SWITCH` + cold export). `PaymentWebhookEvents` updates only `ProcessedOn` and `ProcessingStatus` without soft deletion.
 - **Data Types:** Strings `NVARCHAR`; money `DECIMAL(12,2)` (batch totals `DECIMAL(14,2)`); percentages `DECIMAL(5,2)`; dates `DATE` / `DATETIME2(0)`.
 - **Filtered Unique Indexes:** Business keys (`EnrolmentNo`, `ApplicationNo`, `ReceiptNo`, `Email`, `IdempotencyKey`, `GatewayTxnId`, `UserId` on `Guardians`, `ConvertedStudentId` on `Applications`) use **filtered unique indexes** (`WHERE <Col> IS NOT NULL AND IsDeleted = 0`) so soft-deleted records and multiple `NULL` rows do not collide.
-- **Least Privilege & Encryption (`[Baseline]` + `[Production-Grade Upgrade]`):**
-  - Application SQL login `cms_app` holds `EXECUTE` permission on stored procedures **only** — zero direct `SELECT`/`INSERT`/`UPDATE`/`DELETE` table permissions.
+- **Least Privilege, Data Access & Encryption (`[Baseline]` + `[Tech Stack Upgrade v1.2]`):**
+  - Application SQL login `cms_app` operates with least-privilege permissions: **Dapper** executes `usp_*` stored procedures & TVPs (`EXECUTE` permission), while **EF Core 10** (`CmsDbContext`) uses parameterized queries/SP mappings (`SELECT`/`INSERT`/`UPDATE` scoped only to non-audit operational tables, with zero `DELETE` on append-only audit/event tables). For strict SP-only environments, `cms_app` retains `EXECUTE`-only permissions and `EF Core 10` maps CUD operations via `InsertUsingStoredProcedure` / `FromSqlRaw`.
   - **TDE (Transparent Data Encryption)** encrypts the entire database, backups, and `tempdb` at rest.
   - **Always Encrypted Scope:** Strictly scoped to **non-searchable high-sensitivity government/financial identifiers** (e.g., national ID/Aadhaar token if collected, refund bank account number) using Column Encryption Keys in Azure Key Vault or Windows Certificate Store. **Never** applied to searchable/indexed columns (`FirstName`, `LastName`, `Email`, `Mobile`, `EnrolmentNo`, `ApplicationNo`), which remain queryable via SP index seeks and protected by TDE + TLS + RBAC.
 - **Isolation Level (`[Production-Grade Upgrade]`):** Enable `READ_COMMITTED_SNAPSHOT ON` (`RCSI`) so read-heavy MIS dashboards and reports do not block concurrent attendance, marks, or fee payment writes.
@@ -458,7 +458,7 @@ All **12 sample SPs from `CMS-PRD-BRD-001` v1.0 §10.2** appear verbatim below a
 
 ---
 
-## 12. Migration & SSDT Deployment Order (`CMS.Database`, `DacFx 170.6.60`)
+## 12. Migration & SSDT Deployment Order (`CMS.Database`, `DacFx 170.6.60` / `EF Core 10`)
 
 1. Partition Functions & Schemes (`Storage/PF_AuditLog_Yearly.sql`, `PS_AuditLog_Yearly.sql`)
 2. Sequences (`Sequences/Seq_ApplicationNo.sql`, `Seq_EnrolmentNo.sql`, `Seq_HallTicketNo.sql`, `Seq_ReceiptNo.sql`)
@@ -476,4 +476,4 @@ All **12 sample SPs from `CMS-PRD-BRD-001` v1.0 §10.2** appear verbatim below a
 14. Hostel & Transport tables (`Hostels`, `HostelRooms`, `HostelAllocations`, `Routes`, `Stops`, `Vehicles`, `TransportAllocations`)
 15. Communication tables (`Notices`, `NoticeTargets`, `Notifications`, `MessageTemplates`, `Events`, `Grievances`, `GrievanceComments`)
 16. Audit table (`AuditLog` on `PS_AuditLog_Yearly`)
-17. Views & Functions → 18. Stored Procedures (`usp_*`) → 19. Post-Deployment Seed Scripts → 20. Permissions (`GRANT EXECUTE` on `dbo` stored procedures to `cms_app`; deny direct table `SELECT`/`INSERT`/`UPDATE`/`DELETE`).
+17. Views & Functions → 18. Stored Procedures (`usp_*`) → 19. Post-Deployment Seed Scripts → 20. Permissions (`GRANT EXECUTE` on `dbo` stored procedures to `cms_app`, plus scoped `EF Core 10` least-privilege `SELECT`/`INSERT`/`UPDATE` or SP-only `EXECUTE` per §1; zero `UPDATE`/`DELETE` on append-only audit tables).

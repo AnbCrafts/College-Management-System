@@ -25,31 +25,31 @@ Centralized, API-first web platform for admissions, student records, academics, 
 
 ---
 
-## Standardized Technology Stack (Verified Dec 2026 Stable — R2)
+## Standardized Technology Stack (`.NET 10 LTS` — `PRD.md v1.2`)
 
-| Layer | `[Baseline: CMS-PRD-BRD-001 v1.0]` | Standardized Production Stack (`[Production-Grade Upgrade]` where updated) |
+| Layer | `[Baseline: CMS-PRD-BRD-001 v1.0]` | Standardized Production Stack (`[Tech Stack Upgrade v1.2]`) |
 |---|---|---|
-| **Web UI Runtime** | ASP.NET MVC 5 (`.NET Fx 4.8`), Razor | **`.NET Framework 4.8.1`** + `Microsoft.AspNet.Mvc 5.3.0` (`CMS.Web`, Windows/IIS only) |
-| **UI & Client Scripting** | Bootstrap 5 / Tailwind CSS, jQuery, DataTables, Chart.js, SweetAlert2 | `Bootstrap 5.3.9` (primary) \| `Tailwind CSS 4.3.5` (optional public admissions only; Decision `D-01`, never mixed on same page) · `jQuery 3.8.0` + `jquery-validation 1.22.1` + `Microsoft.jQuery.Unobtrusive.Validation 4.0.0` · `DataTables 3.1.6` · `Chart.js 4.6.2` · `SweetAlert2 11.26.26` |
-| **API & Core Libraries** | ASP.NET Core 8 Web API (LTS) *(EOS `10-Nov-2026`)* | **`.NET 10 LTS` (`10.0.15`, SDK `10.0.404`, supported to `14-Nov-2028`)** (`CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Tests`) · `.NET Standard 2.0` (`CMS.Models`) |
-| **API Docs, Auth & Security** | Swagger, JWT Bearer, FluentValidation, HtmlSanitizer | `Swashbuckle.AspNetCore 11.0.1` + `Microsoft.AspNetCore.OpenApi 10.0.15` + `Scalar.AspNetCore 2.16.20` · `JwtBearer 10.0.15` + `Microsoft.IdentityModel.Tokens 8.23.0` · `FluentValidation 12.2.0` · `HtmlSanitizer 11.0.74` · `PBKDF2-HMAC-SHA256 (>= 600,000 iterations)` (`BCrypt.Net-Next 4.2.0` noted compatible) |
-| **Data Access & Database** | ADO.NET + SPs only (`no ORM`), SQL Server 2019/2022 | **`SQL Server 2025 (17.x) CU11`** (`SQL Server 2022 CU28` compatible) · `Microsoft.SqlServer.DacFx 170.6.60` · `Microsoft.Data.SqlClient 8.0.0` · `usp_*` Stored Procedures & TVPs only |
-| **Reporting & Exports** | RDLC / QuestPDF / ClosedXML | `QuestPDF 2026.9.2` / `Microsoft.ReportingServices.ReportViewerControl.WebForms 150.1781.0` (optional RDLC) · `ClosedXML 0.105.1` (MIT) |
-| **Logging & Monitoring** | Serilog (file + SQL), NLog/ELMAH | `Serilog 4.4.1` (`AspNetCore 11.0.0`, `File 7.0.0`, `MSSqlServer 8.1.0`) · `NLog 6.2.2` / `NLog.Web 6.3.0` + `Elmah.Mvc 2.1.2` (`CMS.Web`) |
-| **Testing & Security QA** | xUnit/MSTest, Moq, Playwright/Selenium, Postman/Newman, JMeter, ZAP | `xunit.v3 4.0.3` / `MSTest.TestFramework 4.5.3` · `Moq 4.21.0` · `Microsoft.Playwright 1.65.1` · `Selenium.WebDriver 4.54.0` · `Postman 12.x` + `postman-cli 1.94.0` (`newman 6.2.3`) · `Apache JMeter 5.6.3` · `OWASP ZAP 2.17.1` |
-| **Hosting & Tooling** | IIS 10 (WS 2022) or Azure; VS 2022 | `IIS 10.0` on `Windows Server 2025 LTSC` (or `WS 2022`) / `Azure App Service + Azure SQL` · `Visual Studio 2026 (18.12.x / LTSC 18.11)` or `VS 2022 (17.14.x)` |
+| **Web UI Runtime** | ASP.NET MVC 5 (`.NET Fx 4.8`), Razor | **ASP.NET Core MVC / Razor Pages (`.NET 10.0.15 LTS`)** (`CMS.Web`, cross-platform) |
+| **UI & Client Scripting** | Bootstrap 5 / Tailwind CSS, jQuery, DataTables, Chart.js, SweetAlert2 | `Tailwind CSS v4` (primary) *(or `Bootstrap 5.3.9`; Decision `D-01`, never mixed on same page)* · `aspnet-client-validation` (vanilla JS, zero jQuery) · `Chart.js 4.6.2` · `SweetAlert2 11.26.26` · `@microsoft/signalr` |
+| **API & Core Libraries** | ASP.NET Core 8 Web API (LTS) *(EOS `10-Nov-2026`)* | **`.NET 10 LTS` (`10.0.15`, SDK `10.0.404`, supported to `14-Nov-2028`)** (`CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, `CMS.Tests`) |
+| **API Docs, Auth & Security** | Swagger, JWT Bearer, FluentValidation, HtmlSanitizer | `Microsoft.AspNetCore.OpenApi 10.0.15` + `Scalar.AspNetCore 2.16.20` (or `Swashbuckle.AspNetCore 11.0.1`) · `JwtBearer 10.0.15` + `Microsoft.IdentityModel.Tokens 8.23.0` · `FluentValidation 12.2.0` · `HtmlSanitizer 11.0.74` · `PBKDF2-HMAC-SHA256 (>= 600,000 iterations)` (`BCrypt.Net-Next 4.2.0` noted compatible) |
+| **Data Access & Database** | ADO.NET + SPs only (`no ORM`), SQL Server 2019/2022 | **`SQL Server 2025 (17.x) CU11`** (`SQL Server 2022 CU28` compatible) · `EF Core 10` + `Dapper` (`Microsoft.Data.SqlClient 8.0.0`) · `Microsoft.SqlServer.DacFx 170.6.60` · Parameterized queries & `usp_*` Stored Procedures / TVPs |
+| **Reporting & Exports** | RDLC / QuestPDF / ClosedXML | `QuestPDF 2026.9.2` (A4 PDFs) · `ClosedXML 0.105.1` (MIT Excel) |
+| **Logging & Monitoring** | Serilog (file + SQL), NLog/ELMAH | `Serilog 4.4.1` (`AspNetCore 11.0.0`, `File 7.0.0`, `MSSqlServer 8.1.0`) unified across `CMS.Api` and `CMS.Web` |
+| **Testing & Security QA** | xUnit/MSTest, Moq, Playwright/Selenium, Postman/Newman, JMeter, ZAP | `xunit.v3 4.0.3` · `Moq 4.21.0` · `AwesomeAssertions 9.6.0` · `Testcontainers.MsSql` + `Respawn 7.0.0` · `Microsoft.Playwright 1.65.1` (+ `axe-core`) · `Postman 12.x` + `postman-cli 1.94.0` · `Apache JMeter 5.6.3` · `OWASP ZAP 2.17.1` |
+| **Hosting & Tooling** | IIS 10 (WS 2022) or Azure; VS 2022 | **Linux/Docker containers**, **Azure App Service + Azure SQL**, or **IIS 10.0 on Windows Server 2025/2022** · `Visual Studio 2026 (18.12.x)` / `VS 2022 (17.14.x)` / VS Code + `.NET 10 SDK` |
 
 ---
 
 ## Quick Start (Planned — See `SETUP.md`)
 
-1. **Install Prerequisites:** Windows 10/11 or Windows Server 2025/2022, **Visual Studio 2026 (`18.12.x`)** or **VS 2022 (`17.14.x`)** (with ASP.NET, .NET Desktop / `.NET Framework 4.8.1` Targeting Pack, and SQL Server Data Tools workloads), **`.NET 10 SDK (10.0.404)`**, **`SQL Server 2025`** (or `2022` Developer Edition) + SSMS + `SqlPackage`.
-2. **Clone & Open Solution:** Clone repository and open `<repo-root>/CMS.sln` in Visual Studio.
-3. **Configure Secrets:** Copy `<repo-root>/.env.example` / configure `dotnet user-secrets` (`CMS.Api`) and `Web.config` local overrides (`CMS.Web`) with `CMS_*` keys below. Never commit secrets.
-4. **Build (Dual-Toolchain Reminder):**
-   - `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, and `CMS.Tests.*` (`.NET 10 LTS` / `.NET Standard 2.0`) build via `dotnet build`.
-   - `CMS.Web` (`.NET Framework 4.8.1`) and `CMS.Database` (classic SSDT `.sqlproj`) require **Visual Studio / `msbuild`** (never `dotnet build` for `.NET Fx 4.8.1`).
-5. **Deploy DB & Run:** Publish `<repo-root>/src/CMS.Database/CMS.Database.sqlproj` via SSDT / `sqlpackage`, run seed scripts, start `CMS.Api` and `CMS.Web` (IIS Express / IIS), and sign in with the seeded Super Admin account.
+1. **Install Prerequisites:** Windows/Linux/macOS with **`.NET 10 SDK (10.0.404)`**, **`SQL Server 2025`** (or `2022` / Docker container) + SSMS / `SqlPackage`, and optionally **Visual Studio 2026 (`18.12.x`)** or **VS 2022 (`17.14.x`)** (with ASP.NET and SQL Server Data Tools workloads).
+2. **Clone & Open Solution:** Clone repository and open `<repo-root>/CMS.sln`.
+3. **Configure Secrets:** Copy `<repo-root>/.env.example` / configure `dotnet user-secrets` (`CMS.Api` and `CMS.Web`) with `CMS_*` keys below. Never commit secrets.
+4. **Build & Test:**
+   - All C# projects (`CMS.Web`, `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, and `tests/*`) build and test uniformly via `dotnet build` and `dotnet test`.
+   - `CMS.Database` (classic SSDT `.sqlproj`) builds/publishes via Visual Studio / `msbuild` / `sqlpackage` (or `dotnet build` if migrated to `Microsoft.Build.Sql`).
+5. **Deploy DB & Run:** Publish `<repo-root>/src/CMS.Database/CMS.Database.sqlproj` via SSDT / `sqlpackage`, run seed scripts, start `CMS.Api` and `CMS.Web` (`dotnet run`), and sign in with the seeded Super Admin account.
 
 ---
 
@@ -82,15 +82,16 @@ Centralized, API-first web platform for admissions, student records, academics, 
 ├── CMS.sln                                 # Solution (created in Phase 3 T0.1)
 ├── docs/                                   # This 21-document planning & design suite
 ├── src/
-│   ├── CMS.Web/                            # ASP.NET MVC 5.3.0 (.NET Fx 4.8.1) — areas per module
-│   ├── CMS.Api/                            # ASP.NET Core 10 LTS REST API (/api/v1)
-│   ├── CMS.Business/                       # .NET 10 LTS services, domain rules, FluentValidation
-│   ├── CMS.DataAccess/                     # .NET 10 LTS ADO.NET repositories (usp_* SPs only)
-│   ├── CMS.Models/                         # .NET Standard 2.0 shared DTOs & envelopes
+│   ├── CMS.Web/                            # ASP.NET Core MVC / Razor Pages (.NET 10 LTS) — areas per module
+│   ├── CMS.Api/                            # ASP.NET Core 10 LTS REST API (/api/v1) + SignalR
+│   ├── CMS.Business/                       # .NET 10 LTS services, domain rules, FluentValidation, QuestPDF
+│   ├── CMS.DataAccess/                     # .NET 10 LTS EF Core 10 + Dapper repositories (SPs & TVPs)
+│   ├── CMS.Models/                         # .NET 10 LTS shared DTOs & envelopes
 │   └── CMS.Database/                       # SSDT .sqlproj (3NF tables, SPs, TVPs, seed scripts)
 └── tests/
-    ├── CMS.Tests.Unit/                     # .NET 10 LTS unit tests + CMS.Web Fx unit suite
-    ├── CMS.Tests.Integration/              # SQL + API integration tests
+    ├── CMS.Tests.Unit/                     # .NET 10 LTS unit tests
+    ├── CMS.Tests.Web/                      # .NET 10 LTS CMS.Web controller/filter tests
+    ├── CMS.Tests.Integration/              # .NET 10 LTS SQL (Testcontainers) + API integration tests
     ├── CMS.Tests.E2E/                      # Playwright 1.65.1 + postman-cli suites
     └── load/                               # Apache JMeter 5.6.3 1,500-VU test plans
 ```

@@ -13,10 +13,9 @@
 
 | Tool | `[Baseline: CMS-PRD-BRD-001 v1.0]` | `[Production-Grade Upgrade]` Verified Dec 2026 Stable | Notes |
 |---|---|---|---|
-| **Operating System** | Windows 10/11 or Windows Server 2022 | **Windows 10/11** or **Windows Server 2025 LTSC** (or WS 2022) | **Required for `CMS.Web`** (`.NET Framework 4.8.1` + IIS 10.0). macOS/Linux can build/run `CMS.Api`, unit tests, and Docker SQL Server only. |
-| **Visual Studio** | Visual Studio 2022 (17.8+) | **Visual Studio 2026 (`18.12.x` / LTSC `18.11`)** or **VS 2022 (`17.14.x`)** | Required workloads: *ASP.NET and web development*, *.NET desktop development* (includes `.NET Framework 4.8.1` targeting pack), *Data storage and processing (SSDT)*. |
-| **.NET SDK** | `.NET 8 (LTS)` *(reached EOS `10-Nov-2026`)* | **`.NET 10 LTS SDK 10.0.404`** (runtime **`10.0.15`**, supported to `14-Nov-2028`) | Used by `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models` (`netstandard2.0`), worker, and `.NET` test projects. |
-| **.NET Framework Dev Pack** | `.NET Framework 4.8` | **`.NET Framework 4.8.1 Developer Pack`** | Required by `CMS.Web` (`Microsoft.AspNet.Mvc 5.3.0`). |
+| **Operating System** | Windows 10/11 or Windows Server 2022 | **Windows 10/11, Windows Server 2025/2022, Linux, or macOS** | Cross-platform `.NET 10 LTS` runs both `CMS.Web` and `CMS.Api` on Windows, Linux/Docker, or macOS. |
+| **IDE** | Visual Studio 2022 (17.8+) | **Visual Studio 2026 (`18.12.x` / LTSC `18.11`)**, **VS 2022 (`17.14.x`)**, or **VS Code + C# Dev Kit** | For VS: *ASP.NET and web development*, *Data storage and processing (SSDT)*. |
+| **.NET SDK** | `.NET 8 (LTS)` *(reached EOS `10-Nov-2026`)* | **`.NET 10 LTS SDK 10.0.404`** (runtime **`10.0.15`**, supported to `14-Nov-2028`) | Unified SDK for `CMS.Web`, `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, worker, and all test projects. |
 | **SQL Server** | SQL Server 2019 / 2022 | **`SQL Server 2025 (17.x) CU11`** Developer/Express *(or `SQL Server 2022 CU28`)* | Enable Mixed Mode Authentication (Windows + SQL Auth) for `cms_app`. |
 | **SQL Admin / Query IDE** | SSMS 19+ | **`SSMS 22.12.1`** and/or **VS Code + `ms-mssql.mssql 1.48.0`** | Replaces Microsoft's retired standalone SQL desktop tool (retired `28-Feb-2026`). Install extension: `code --install-extension ms-mssql.mssql@1.48.0`. |
 | **IIS Express / IIS 10** | Included with VS / Windows | **IIS Express** (dev) or **IIS 10.0** + **.NET 10.0.15 Hosting Bundle** | Local IIS testing requires Hosting Bundle for `CMS.Api` (`No Managed Code` App Pool). |
@@ -37,23 +36,21 @@
 
 ---
 
-## 2. Clone and Restore (Dual-Toolchain)
+## 2. Clone and Restore
 
-`CMS.sln` mixes `.NET 10 LTS` SDK-style projects with `.NET Framework 4.8.1` (`CMS.Web`) and SSDT (`CMS.Database`). Use **both** toolchains explicitly:
+All C# projects (`CMS.Web`, `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, and `tests/*`) use **`.NET 10 LTS`** and restore/build via `dotnet` CLI. Only classic SSDT `CMS.Database` (`.sqlproj`) uses `msbuild` / `sqlpackage` (unless migrated to `Microsoft.Build.Sql`):
 
 ```powershell
 git clone <repo-url> CMS
 cd CMS
 
-# 1. Restore & build .NET 10 LTS API, Business, DataAccess, Worker, Models (netstandard2.0), and .NET 10 tests
-dotnet restore src/CMS.Api/CMS.Api.csproj
-dotnet build src/CMS.Api/CMS.Api.csproj
+# 1. Restore & build all .NET 10 LTS projects (CMS.Web, CMS.Api, Business, DataAccess, Models, and tests)
+dotnet restore CMS.sln
+dotnet build CMS.sln -c Debug
 
-# 2. Restore & build .NET Framework 4.8.1 MVC Web UI (from Developer PowerShell / Developer Command Prompt for VS)
-msbuild src\CMS.Web\CMS.Web.csproj /t:Restore,Build /p:Configuration=Debug
+# 2. Build SSDT Database project (from Developer PowerShell for VS, if building .sqlproj locally)
+msbuild src\CMS.Database\CMS.Database.sqlproj /t:Build /p:Configuration=Debug
 ```
-
-*(Alternatively, opening `<repo-root>/CMS.sln` in Visual Studio 2026 / 2022 restores and builds all 7+ projects together, or run `msbuild CMS.sln /t:Restore,Build /p:Configuration=Debug` from Developer Command Prompt.)*
 
 ---
 
@@ -67,7 +64,7 @@ msbuild src\CMS.Web\CMS.Web.csproj /t:Restore,Build /p:Configuration=Debug
 |---|---|---|
 | **`dotnet user-secrets` / `appsettings.Development.json`** | `CMS.Api` (`.NET 10 LTS`) | `ConnectionStrings:Default`, `Jwt:SigningKey`, `Jwt:Issuer`, `Jwt:Audience`, `Jwt:AccessTokenMinutes`, `Smtp:Host`, `Smtp:Port`, `Smtp:User`, `Smtp:Password`, `Smtp:From`, `Storage:Provider`, `Storage:RootPath`, `Serilog:SqlSink:ConnectionString` |
 | **OS / IIS / Docker Env Vars (`CMS_` prefix)** | `CMS.Api` & Background Worker | `CMS_ConnectionStrings__Default`, `CMS_Jwt__SigningKey`, `CMS_Jwt__Issuer`, `CMS_Jwt__Audience`, `CMS_Jwt__AccessTokenMinutes`, `CMS_Smtp__Host`, `CMS_Smtp__Port`, `CMS_Smtp__User`, `CMS_Smtp__Password`, `CMS_Smtp__From`, `CMS_Storage__Provider` (`LocalDisk` \| `AzureBlob`), `CMS_Storage__RootPath` (`D:\cms-files`), `CMS_Serilog__SqlSink__ConnectionString`, `CMS_Cors__AllowedOrigin` (non-prod only), `ASPNETCORE_ENVIRONMENT=Development` |
-| **`Web.config` / `Web.Debug.config` `<appSettings>`** | `CMS.Web` (`.NET Fx 4.8.1`) | `CMS_Api__BaseUrl`, `CMS_Api__TimeoutSeconds`, `CMS_Auth__CookieName`, `CMS_Env`, plus `<machineKey>` for multi-node IIS. **Never** store a SQL connection string in `CMS.Web`. |
+| **`appsettings.Development.json` / `dotnet user-secrets`** | `CMS.Web` (`.NET 10 LTS`) | `CMS:Api:BaseUrl`, `CMS:Api:TimeoutSeconds`, `CMS:AuthCookie:SameSite`, `CMS:AuthCookie:IdleMinutes` (and Redis Data Protection key ring in multi-node PROD). **Never** store a SQL connection string in `CMS.Web`. |
 
 ### 3.2 Create Required Out-of-Root Storage & Log Directories `[Production-Grade Upgrade]`
 
@@ -191,11 +188,8 @@ On Windows, open `<repo-root>/CMS.sln` in Visual Studio 2026 / 2022, set **`CMS.
 Full test strategy, test-case tables, and CI gates are defined in **`TESTING.md`**:
 
 ```powershell
-# 1. .NET Framework 4.8.1 MVC Web Unit Tests (via VS Test Platform)
-msbuild tests\CMS.Tests.Web\CMS.Tests.Web.csproj /t:Restore,Build /p:Configuration=Debug
-vstest.console.exe tests\CMS.Tests.Web\bin\Debug\CMS.Tests.Web.dll
-
-# 2. .NET 10 LTS Unit & Integration Tests + Cobertura Coverage (coverlet.collector 8.0.1)
+# 1. .NET 10 LTS Unit, Web, and Integration Tests + Cobertura Coverage (coverlet.collector 8.0.1)
+dotnet test tests/CMS.Tests.Web/CMS.Tests.Web.csproj --collect:"XPlat Code Coverage"
 dotnet test tests/CMS.Tests.Unit/CMS.Tests.Unit.csproj --collect:"XPlat Code Coverage"
 dotnet test tests/CMS.Tests.Integration/CMS.Tests.Integration.csproj --collect:"XPlat Code Coverage"
 reportgenerator -reports:"**/coverage.cobertura.xml" -targetdir:coverage-report -reporttypes:Html
@@ -211,7 +205,7 @@ postman collection run tests/postman/cms.postman_collection.json -e tests/postma
 
 | # | Symptom | Cause | Fix |
 |---|---|---|---|
-| 1 | `CMS.Web` fails to load / targeting pack for `.NET Framework 4.8.1` not found | `.NET Framework 4.8.1` Developer Pack missing | Install `.NET Framework 4.8.1` Developer Pack via VS Installer and reload solution. |
+| 1 | `CMS.Web` or `CMS.Api` fails to load / `NETSDK1045` | `.NET 10 LTS SDK (10.0.404)` missing or outdated | Install `.NET 10.0.404` SDK; verify with `dotnet --list-sdks`. |
 | 2 | `error NETSDK1045` or `CMS.Api` fails to build | `.NET 10 LTS SDK (10.0.404)` missing | Install `.NET 10.0.404` SDK; verify with `dotnet --list-sdks`. |
 | 3 | `MSB4019` / unsupported `.sqlproj` error on `dotnet build src/CMS.Database` | Classic SSDT `.sqlproj` is not supported by `dotnet build` | Build using `msbuild src\CMS.Database\CMS.Database.sqlproj` (or upgrade project to `Microsoft.Build.Sql 2.4.0`). |
 | 4 | `Login failed for user 'cms_app'` | Wrong password or SQL Server Mixed Mode disabled | Enable *SQL Server and Windows Authentication mode* in SSMS Server Properties, restart SQL Server, reset password. |
@@ -239,7 +233,7 @@ postman collection run tests/postman/cms.postman_collection.json -e tests/postma
     --name cms-sql2025 -d mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04
   ```
   *(Supported alternative image: `mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04`. Never use floating `:latest` or preview tags.)*  
-  **Cannot run `CMS.Web`** (`.NET Framework 4.8.1` is Windows-only) — use a Windows VM/runner for UI compilation and MVC verification.
+  **Full `.NET 10 LTS` stack (`CMS.Web`, `CMS.Api`, and all tests) runs natively on macOS and Linux** (`dotnet run` / Docker).
 
 ---
 

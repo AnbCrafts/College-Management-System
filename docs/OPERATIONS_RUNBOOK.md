@@ -27,10 +27,10 @@ This runbook governs infrastructure provisioning, CI/CD release promotion, datab
 
 ### 2.2 Verified Hosting & Infrastructure Stack (`[Production-Grade Upgrade]` — Dec 2026 GA)
 
-- **Compute & OS:** **`IIS 10.0`** on **`Windows Server 2025 LTSC`** (or `Windows Server 2022`), or **Azure App Service** + **Azure SQL Database** (for cloud PaaS deployment).
-- **Application Pools & Runtimes (`PROD` / `UAT`):**
-  - **`CMS.Web` App Pool:** `.NET CLR Version v4.0` (`Integrated` pipeline) targeting **`.NET Framework 4.8.1`** + `Microsoft.AspNet.Mvc 5.3.0`. Configure shared `<machineKey>` if horizontally scaling `CMS.Web` across multiple IIS nodes.
-  - **`CMS.Api` App Pool:** `No Managed Code` hosting **ASP.NET Core `.NET 10 LTS (10.0.15)` Hosting Bundle** (replacing EOL `.NET 8`). If scaled horizontally behind IIS ARR / Load Balancer (`NFR-02`, 1,500 concurrent users), configure Redis `IDistributedCache` backplane for permission maps and token revocation checks.
+- **Compute & OS:** **Linux/Docker containers**, **Azure App Service** + **Azure SQL Database**, or **`IIS 10.0`** on **`Windows Server 2025 LTSC`** (or `Windows Server 2022`).
+- **Application Runtimes (`PROD` / `UAT`):**
+  - **`CMS.Web` (ASP.NET Core MVC / Razor Pages `.NET 10.0.15 LTS`):** Cross-platform hosting (Kestrel/container or IIS `No Managed Code` App Pool). Configure Redis-backed ASP.NET Core Data Protection keys (`DataProtection.StackExchangeRedis`) when horizontally scaling across multiple nodes.
+  - **`CMS.Api` (`.NET 10.0.15 LTS`):** Cross-platform hosting (Kestrel/container or IIS `No Managed Code` App Pool). If scaled horizontally behind a Load Balancer (`NFR-02`, 1,500 concurrent users), configure Redis `IDistributedCache` backplane for permission maps, rate limiting, and token revocation checks.
   - **Background Worker (`IHostedService` / Dedicated Windows Service):** Processes attendance `<75%` alerts (`<= 15 min` SLA), notification outbox retries, fee due reminders, biometric sync, and bulk PDF exports. Set IIS AppPool **`StartMode = AlwaysRunning`** and **`Idle Time-out = 0`** (or host as a Windows Service) so scheduled jobs never sleep.
 - **Database Tier (`SQL Server 2025 (17.x) CU11` / `SQL Server 2022 CU28`):**
   - **High Availability:** **Always On Availability Groups** (or Azure SQL Zone-Redundant HA) with `MultiSubnetFailover=True` in `CMS_ConnectionStrings__Default`.
@@ -65,8 +65,8 @@ This runbook governs infrastructure provisioning, CI/CD release promotion, datab
 3. **Deploy `CMS.Api` & Background Worker (`.NET 10.0.15`):**
    - Stop `CMS.Api` AppPool -> swap immutable build artifact -> verify `ASPNETCORE_ENVIRONMENT=Production` -> start AppPool & Background Worker.
    - Verify `GET https://api.<college-domain>/health/live` (`200 OK`), `GET /health/ready` (`200 OK`), and `GET /swagger` returns **`404 Not Found`** (`CMS-PRD-BRD-001` §11.1).
-4. **Deploy `CMS.Web` (`.NET Framework 4.8.1` / `MVC 5.3.0`):**
-   - Deploy MSBuild WebDeploy package (`debug="false"` in `Web.config` Release transform), confirm `HttpOnly` + `Secure` + `SameSite=Lax` auth cookie flags, `HSTS`, and `CSP` headers.
+4. **Deploy `CMS.Web` (ASP.NET Core MVC `.NET 10.0.15 LTS`):**
+   - Stop `CMS.Web` AppPool / container -> swap immutable `dotnet publish` artifact -> verify `ASPNETCORE_ENVIRONMENT=Production`, `HttpOnly` + `Secure` + `SameSite=Lax` auth cookie flags, `HSTS`, and `CSP` headers -> start service.
 5. **Exit Maintenance & Post-Deploy Smoke Verification:**
    - Remove `app_offline.htm`.
    - Execute read/login/PDF smoke tests on a non-billable smoke verification account, inspect `dbo.AppLogs` and `D:\cms-logs\web\` for zero startup errors, and close the maintenance notice.
@@ -136,9 +136,8 @@ Execute **once per quarter** against an isolated DR/Staging SQL Server and app h
 ## 6. Logging, Monitoring, Health Checks & Alerting (`NFR-11` & `NFR-05`)
 
 - **Structured Logging Pipeline (aligned with `ARCHITECTURE.md` & `DEBUGGING.md`):**
-  - **`CMS.Api` & Background Worker (`.NET 10 LTS`):** **`Serilog 4.4.1`** + **`Serilog.AspNetCore 11.0.0`** + **`Serilog.Sinks.File 7.0.0`** (daily rolling JSON files, 30-day hot retention) + **`Serilog.Sinks.MSSqlServer 8.1.0`** (`dbo.AppLogs` table).
-  - **`CMS.Web` (`.NET Framework 4.8.1`):** **`NLog 6.2.2`** / **`NLog.Web 6.3.0`** + **`Elmah.Mvc 2.1.2`** (`/elmah` restricted strictly to `Super Admin` + internal admin IP).
-  - **Correlation & Privacy (`NFR-05`, `NFR-11`):** Propagate `X-Correlation-Id` (`traceId`) across every hop. Custom Serilog destructuring and NLog layout filters redact passwords, JWTs, `RefreshToken`s, Aadhaar/national IDs, mobile numbers, emails, and payment card/UPI details before writing to any sink.
+  - **`CMS.Web`, `CMS.Api` & Background Worker (`.NET 10 LTS`):** Unified **`Serilog 4.4.1`** + **`Serilog.AspNetCore 11.0.0`** + **`Serilog.Sinks.File 7.0.0`** (daily rolling JSON files, 30-day hot retention) + **`Serilog.Sinks.MSSqlServer 8.1.0`** (`dbo.AppLogs` table).
+  - **Correlation & Privacy (`NFR-05`, `NFR-11`):** Propagate `X-Correlation-Id` (`traceId`) across every hop. Custom Serilog destructuring filters redact passwords, JWTs, `RefreshToken`s, Aadhaar/national IDs, mobile numbers, emails, and payment card/UPI details before writing to any sink.
 - **Health Endpoints (`NFR-11`):**
   - `GET /health/live` — Lightweight process heartbeat (`200 OK`).
   - `GET /health/ready` — Deep readiness probe verifying SQL Server connectivity (`SELECT 1` as `cms_app`), `CMS_Storage__RootPath` read/write access, and Background Worker heartbeat (`503 Service Unavailable` when degraded).
@@ -207,6 +206,6 @@ Execute **once per quarter** against an isolated DR/Staging SQL Server and app h
 
 - [ ] Deployment guide and rollback procedure verified cleanly on `UAT/Staging` and `PROD`.
 - [ ] Backup & DR runbook complete; initial baseline DR restore drill executed and signed off (`RPO <= 1 h`, `RTO <= 4 h`).
-- [ ] Structured logging (`Serilog`/`NLog`), PII masking, `/health/live`, `/health/ready`, and `P1–P4` alerting dashboards active and tested.
+- [ ] Structured logging (`Serilog`), PII masking, `/health/live`, `/health/ready`, and `P1–P4` alerting dashboards active and tested.
 - [ ] Post-hypercare `P1–P4` SLAs and L1/L2/L3 escalation contacts formally signed off by IT Head, PM, and Project Sponsor.
 - [ ] All `P1`/`P2` hypercare defects closed; remaining `P3`/`P4` items formally transitioned to steady-state backlog.

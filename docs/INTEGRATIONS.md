@@ -13,7 +13,7 @@
 ### 0.1 Architectural Rules (`[Baseline: CMS-PRD-BRD-001 §9.1, §14]`)
 
 - Every integration lives in `CMS.Api` / `CMS.Business` behind a focused interface in `CMS.Business/Abstractions`, with the concrete adapter in `CMS.Business/Integrations/<Service>` (or `CMS.Api/Workers`).
-- **Never** call external providers from the browser or directly from `CMS.Web` (MVC 5).
+- **Never** call external providers from the browser or directly from `CMS.Web` (ASP.NET Core MVC).
 - Keep all credentials and signing secrets in Azure Key Vault or DPAPI/environment configuration (`CMS_*` env vars, see `AUTH_SECURITY.md`).
 - Common adapter pattern:
   1. Interface + real adapter + `Fake`/`Sandbox` implementation selected by configuration.
@@ -25,8 +25,7 @@
 
 | Capability | Pinned Package & Version | Target / Notes |
 |---|---|---|
-| **HTTP Resilience (API / Business)** | `Microsoft.Extensions.Http.Resilience 11.0.1` (`10.4.0` on strict `10.x` train; built on `Polly 8.9.1`) | Typed `HttpClient` adapters on `.NET 10 LTS` (`AddStandardResilienceHandler()`). Do **not** use deprecated `Microsoft.Extensions.Http.Polly`. |
-| **HTTP Resilience (`CMS.Web`)** | `Polly 8.9.1` | Direct `ResiliencePipelineBuilder<HttpResponseMessage>` for `CMS.Web` (`.NET Fx 4.8.1`) `ApiClient` calls. |
+| **HTTP Resilience (API, Business & `CMS.Web`)** | `Microsoft.Extensions.Http.Resilience 11.0.1` (`10.4.0` on strict `10.x` train; built on `Polly 8.9.1`) | Typed `HttpClient` adapters across both `CMS.Api` and `CMS.Web` (`.NET 10 LTS` `AddStandardResilienceHandler()`). Do **not** use deprecated `Microsoft.Extensions.Http.Polly`. |
 | **Email (SMTP)** | `MailKit 5.0.0` + `MimeKit 5.0.0` | Behind `IEmailSender` (note v5.0 breaking API updates vs v4.x). |
 | **Blob Storage** | `Azure.Storage.Blobs 12.30.2` | Behind `IFileStorage` (`AzureBlobStorage`); local testing via `Azurite`. |
 | **Excel & XML Exports** | `ClosedXML 0.105.1` (MIT) + `System.Xml.Linq` | Tally XML/Excel, University exports, Payroll exports, Bulk imports. |

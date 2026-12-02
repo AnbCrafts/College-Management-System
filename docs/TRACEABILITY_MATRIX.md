@@ -185,7 +185,7 @@
 | `NFR-01` | Performance | 95% page `< 2 s`, API `< 500 ms`, reports `< 10 s` | `SD-29`, `SD-30`, `SD-32` | Per-slice NFR check + `Apache JMeter 5.6.3` (`T8.2`) |
 | `NFR-02` | Scalability | `10,000` students, `1,000` staff, `1,500` concurrent users; LB scale-out | `SD-27`, `SD-28`, `SD-31` | `JMeter` `1,500`-VU load test + Redis multi-node test (`T8.2`) |
 | `NFR-03` | Availability | `99.5%` uptime (`7 AM–10 PM`); `>= 48 h` planned maintenance notice | `SD-61` | IIS/SQL Always On HA + uptime telemetry (`OPERATIONS_RUNBOOK.md`) |
-| `NFR-04` | Security | OWASP Top 10, TLS 1.2+, JWT, anti-forgery, SP-only, TDE | `SD-05..15`, `SD-42..51` | `OWASP ZAP 2.17` CI scan + independent VAPT (`T8.3`) |
+| `NFR-04` | Security | OWASP Top 10, TLS 1.2+, JWT, anti-forgery, parameterized queries & SPs (`EF Core 10` + `Dapper`), TDE | `SD-05..15`, `SD-42..51` | `OWASP ZAP 2.17` CI scan + independent VAPT (`T8.3`) |
 | `NFR-05` | Privacy | DPDP Act 2023 compliance; consent capture; PII masked in logs | `SD-49` | Log inspection + `UAT/Staging` PII masking audit (`T8.3`, `T9.2`) |
 | `NFR-06` | Usability | Responsive `360–1920 px`; `<= 3` clicks to common tasks; WCAG 2.1 AA | `DESIGN.md` | Playwright viewport + `axe-core` + keyboard audit (`T8.4`) |
 | `NFR-07` | Compatibility | Latest two versions of Chrome, Edge, Firefox, Safari | `DESIGN.md` | Cross-browser Playwright matrix (`T8.4`) |

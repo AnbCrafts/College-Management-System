@@ -5,11 +5,11 @@
 | Attribute | Value |
 |---|---|
 | **Document ID** | `CMS-PRD-BRD-001` (Engineering PRD Distillation — `docs/PRD.md`) |
-| **Baseline Version** | `1.0 (01-Dec-2026)` — aligned to `CMS_PRD_BRD_v1.0.pdf` |
+| **Baseline Version** | `1.2 (02-Dec-2026)` — aligned to `CMS_PRD_BRD_v1.0.pdf` + Updated `.NET 10 LTS` Tech Stack |
 | **Classification** | Internal - Confidential |
 | **Status** | Baseline for Stakeholder Approval & Build |
 | **Prepared By** | Project Manager, PMO (with Solution Architect & Business Analyst alignment) |
-| **Primary Authority** | `CMS-PRD-BRD-001` v1.0 is the authoritative business and product baseline. Wherever any planning document disagrees with `CMS-PRD-BRD-001` v1.0, `CMS-PRD-BRD-001` v1.0 takes precedence. |
+| **Primary Authority** | `CMS-PRD-BRD-001` v1.0 is the authoritative business and product baseline. Wherever any planning document disagrees with `CMS-PRD-BRD-001` v1.0, `CMS-PRD-BRD-001` v1.0 takes precedence (except where superseded by approved tech-stack modernization in `v1.2`). |
 
 ### Revision History `[Baseline: CMS-PRD-BRD-001 v1.0]`
 
@@ -19,6 +19,7 @@
 | `0.5` | `20-Nov-2026` | PM / Business Analyst | Module requirements, NFRs, architecture added |
 | `1.0` | `01-Dec-2026` | Project Manager | Baseline version issued for stakeholder sign-off |
 | `1.1 (Doc-Suite Sync)` | `02-Dec-2026` | PMO / Architecture Team | `[Production-Grade Upgrade]` Full alignment of all 79 FRs, BR-01..11, NFR-01..12, §18.1 acceptance scenarios, canonical `ApplicationNo` flow, and R2 Dec 2026 LTS stack standardization |
+| `1.2 (Tech Stack Modernization)` | `02-Dec-2026` | Architecture Team | `[Tech Stack Upgrade]` Upgraded `CMS.Web` to **ASP.NET Core MVC / Razor Pages (`.NET 10 LTS`)**, `CMS.Models` to **`.NET 10 LTS`**, `CMS.DataAccess` to **EF Core 10 + Dapper**, UI to **Tailwind CSS v4** (or Bootstrap 5.3), PDF/Excel to **QuestPDF + ClosedXML**, Background Jobs to **`IHostedService` / Hangfire**, and Testing to **xUnit + Testcontainers + Playwright** |
 
 ### Approval & Sign-Off Summary `[Baseline: CMS-PRD-BRD-001 v1.0]` (§2, §22)
 
@@ -27,7 +28,7 @@ Formal sign-off attestation and PMO signatory tracking live in `GOVERNANCE_RISK_
 ### Labeling Legend & Release Tier Scheme `[Baseline + Production-Grade Upgrade]`
 
 - **`[Baseline: CMS-PRD-BRD-001 v1.0]`**: Requirements, KPIs, architecture constraints, NFRs, risks, and schedules originating directly from `CMS-PRD-BRD-001` v1.0.
-- **`[Production-Grade Upgrade]`**: Engineering, security, resilience, operational, and R2 stack standardizations added beyond the baseline PDF text to make the specification production-ready.
+- **`[Production-Grade Upgrade]`**: Engineering, security, resilience, operational, and `.NET 10 LTS` stack standardizations added beyond the baseline PDF text to make the specification production-ready.
 - **Release Tier Scheme (`MoSCoW` per PDF §§4.1–4.3, §7, §16):**
   - **Release 1.0 — Must (`M`)**: **55 FRs** — Mandatory for Milestone `M4` (Feature Complete) and `M6` (Go-Live).
   - **Release 1.0 — Should (`S`)**: **21 FRs** — In Release 1.0 scope, scheduled in Phase 7 / Sprint 7 (`W20–W21`) or earlier sprints where capacity permits.
@@ -178,8 +179,8 @@ The college lacks an integrated system of record. Admissions, student records, a
 
 | Req. ID | Requirement Description | Priority | Mapped BR | Slice |
 |---|---|---|---|---|
-| `FR-AUTH-01` | Login with username/email and password; passwords hashed (PBKDF2/BCrypt) with salt. | M | `BR-10, BR-11` | `F1` |
-| `FR-AUTH-02` | JWT access token (15–30 min) + refresh token issued by Core API; MVC stores token in secure `HttpOnly` cookie. | M | `BR-11` | `F1` |
+| `FR-AUTH-01` | Login with username/email and password; passwords hashed (PBKDF2/BCrypt/Argon2) with salt. | M | `BR-10, BR-11` | `F1` |
+| `FR-AUTH-02` | JWT access token (15–30 min) + refresh token issued by Core API; ASP.NET Core MVC web app stores token in secure `HttpOnly` cookie. | M | `BR-11` | `F1` |
 | `FR-AUTH-03` | Role-based and permission-based authorization on every page and API endpoint. | M | `BR-02, BR-10` | `F1` |
 | `FR-AUTH-04` | Forgot/reset password via email OTP/link with expiry; force password change on first login. | M | `BR-11` | `F1` |
 | `FR-AUTH-05` | Account lockout after 5 failed attempts; configurable password policy. | M | `BR-10` | `F1` |
@@ -332,22 +333,35 @@ The college lacks an integrated system of record. Admissions, student records, a
 | ID | Category | Requirement |
 |---|---|---|
 | `NFR-01` | **Performance** | `95%` of page loads `< 2 s` and API responses `< 500 ms` under normal load; reports `< 10 s`. |
-| `NFR-02` | **Scalability** | Support `10,000` students, `1,000` staff and `1,500` concurrent users; horizontal scaling of API behind load balancer. |
+| `NFR-02` | **Scalability** | Support `10,000` students, `1,000` staff and `1,500` concurrent users; horizontal scaling of API & Web behind load balancer. |
 | `NFR-03` | **Availability** | `99.5%` uptime during academic hours (`7 AM - 10 PM`); planned maintenance windows announced `48 h` ahead. |
-| `NFR-04` | **Security** | OWASP Top 10 mitigations; HTTPS/TLS 1.2+; JWT; anti-forgery tokens; parameterized stored procedures only; encryption at rest (`TDE`) for PII. |
+| `NFR-04` | **Security** | OWASP Top 10 mitigations; HTTPS/TLS 1.2+; JWT; anti-forgery tokens; parameterized queries and stored procedures only (`EF Core 10` + `Dapper`); encryption at rest (`TDE`) for PII. |
 | `NFR-05` | **Privacy** | Compliance with applicable data protection law (India DPDP Act 2023); explicit consent capture; PII masked in logs. |
-| `NFR-06` | **Usability** | Responsive (Bootstrap 5 / Tailwind) UI on `360 px` to `1920 px`; max 3 clicks to common tasks; WCAG 2.1 AA. |
+| `NFR-06` | **Usability** | Responsive (`Tailwind CSS v4` / `Bootstrap 5.3`) UI on `360 px` to `1920 px`; max 3 clicks to common tasks; WCAG 2.1 AA. |
 | `NFR-07` | **Compatibility** | Latest two versions of Chrome, Edge, Firefox, Safari. |
 | `NFR-08` | **Reliability / DR** | Daily full + hourly log backups; `RPO <= 1 h`, `RTO <= 4 h`; quarterly restore drill. |
-| `NFR-09` | **Maintainability** | Layered architecture, coding standards, XML/Swagger docs, unit test coverage `>= 70%` for business logic. |
+| `NFR-09` | **Maintainability** | Layered architecture, coding standards, OpenAPI/Scalar docs, unit test coverage `>= 70%` for business logic. |
 | `NFR-10` | **Auditability** | All create/update/delete operations audited; audit retained `7 years`. |
 | `NFR-11` | **Logging & Monitoring** | Structured logging (`Serilog`), correlation IDs, health-check endpoints, alerting on errors. |
-| `NFR-12` | **Localization** | Date/currency formats configurable (default `dd-MMM-yyyy`, `INR`); English UI, resource-file ready. |
+| `NFR-12` | **Localization** | Date/currency formats configurable (default `dd-MMM-yyyy`, `INR`); English UI, `.resx` localization ready. |
 
-### 5.1 R2 Technology Stack & Production-Grade Engineering Alignment `[Production-Grade Upgrade]`
+### 5.1 Updated `.NET 10 LTS` Technology Stack & Engineering Alignment `[Tech Stack Upgrade]`
 
-- **Runtime Lifecycle Standardization (R2):** PDF §9.2/§15 cites `.NET 8 (LTS)` for the API/libraries, which reached End of Support on **`10-Nov-2026`**. To ensure zero unsupported or preview components in production, `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, and `CMS.Tests` standardize on **`.NET 10 LTS` (`10.0.15`, SDK `10.0.404`, supported through `14-Nov-2028`)**. `CMS.Web` standardizes on **`.NET Framework 4.8.1`** + `Microsoft.AspNet.Mvc 5.3.0` (Windows/IIS only), `CMS.Models` targets **`.NET Standard 2.0`**, and the database targets **`SQL Server 2025 (17.x) CU11`** (`SQL Server 2022 CU28` compatible) with `DacFx 170.6.60` and `Microsoft.Data.SqlClient 8.0.0`.
-- **Auth, Resilience & Concurrency:** MVC auth cookie uses `HttpOnly`, `Secure`, `SameSite=Lax` (preventing cross-site payment gateway POST/redirect cookie loss) paired with a per-session silent-refresh lock (`SemaphoreSlim`/distributed lock). High-contention tables use `ROWVERSION`, receipt/enrolment numbers use `SEQUENCE` / `UPDLOCK, HOLDLOCK`, and notifications/attendance alerts dispatch via an Outbox background worker (`ARCHITECTURE.md`, `SYSTEM_DESIGN.md`).
+All solution projects standardize on **`.NET 10 LTS`** (supported through `14-Nov-2028`), eliminating the legacy `.NET Framework 4.8.1` + `ASP.NET MVC 5.3.0` + `.NET Standard 2.0` bridge and enabling cross-platform deployment (Linux/Docker, Azure App Service, or Windows IIS):
+
+| Layer | Standardized Technology (`v1.2`) | Notes & Engineering Rationale |
+|---|---|---|
+| **Web Frontend (`CMS.Web`)** | **ASP.NET Core MVC / Razor Pages (`.NET 10 LTS`)** | Cross-platform, native DI, built-in Data Protection, `HttpOnly`/`Secure`/`SameSite=Lax` auth cookies, SignalR client integration |
+| **UI Styling** | **Tailwind CSS v4** *(or **Bootstrap 5.3**)* | Utility-first responsive UI (`360 px`–`1920 px`, WCAG 2.1 AA); never mix Bootstrap and Tailwind on the same page (`D-01`) |
+| **Shared Models (`CMS.Models`)** | **`.NET 10 LTS`** (C# 14) | Full C# 14 features (`required`, records, primary constructors); no `.NET Standard 2.0` bridge needed |
+| **Core API (`CMS.Api`)** | **`.NET 10 LTS`** (ASP.NET Core Web API + OpenAPI/Scalar + SignalR) | Built-in `.NET 10` OpenAPI + Scalar UI, `HybridCache` / `OutputCache`, rate limiting, and real-time SignalR hubs |
+| **Data Access (`CMS.DataAccess`)** | **EF Core 10 + Dapper** (`Microsoft.Data.SqlClient 8.0.0`) | `EF Core 10` for domain CRUD/migrations + `Dapper` for high-throughput stored procedures, TVPs, and complex MIS reports |
+| **Database** | **`SQL Server 2025 (17.x) CU11`** (`SQL Server 2022 CU28` compatible) + **SSDT (`DacFx 170.6.60`) / DbUp** | `SEQUENCE`, `TVP`, `TDE`, `ROWVERSION`, `UPDLOCK/HOLDLOCK` for receipt/enrolment concurrency |
+| **PDF / Reports / Excel** | **QuestPDF** + **ClosedXML** | Pure `.NET 10` cross-platform PDF generation (receipts, hall tickets, grade cards, certificates) and Excel bulk import/export; replaces legacy `wkhtmltopdf`/`Rotativa` |
+| **Background Jobs & Outbox** | **`IHostedService` / Hangfire** (or **Quartz.NET**) | Reliable Outbox worker for async email/SMS, `< 75%` attendance alerts, and payment webhook retries |
+| **Testing (`CMS.Tests`)** | **xUnit + FluentAssertions / Shouldly + Testcontainers (SQL Server) + Playwright** | Real SQL Server integration tests via Testcontainers + automated E2E and WCAG 2.1 AA (`axe-core`) checks |
+
+- **Auth, Resilience & Concurrency:** Web auth cookie uses `HttpOnly`, `Secure`, `SameSite=Lax` (preventing cross-site payment gateway POST/redirect cookie loss) paired with a per-session silent-refresh lock (`SemaphoreSlim`/distributed lock). High-contention tables use `ROWVERSION`, receipt/enrolment numbers use `SEQUENCE` / `UPDLOCK, HOLDLOCK`, and notifications/attendance alerts dispatch via the Outbox background worker (`ARCHITECTURE.md`, `SYSTEM_DESIGN.md`).
 
 ---
 
@@ -377,9 +391,9 @@ The college lacks an integrated system of record. Admissions, student records, a
 
 1. **Admission (`FR-ADM-01..06`):** Applicant fills online form (`ConsentGivenOn` recorded for DPDP Act 2023) → `POST /api/v1/admissions/applications` generates `ApplicationNo` immediately in `PaymentPending` state and issues a short-lived signed `applicationToken` → uploads documents (`PDF/JPG <= 2 MB`, magic-byte + AV validated) → pays application fee online → payment confirmation / verified webhook transitions status to `Submitted` → Registrar verifies → `Shortlisted` → Merit list generated → `Admitted` / `Rejected` → `Student` record + unique `EnrolmentNo` auto-created.
 2. **Attendance (`FR-ATT-01..04`):** Faculty opens today's timetable → marks period (`Present`/`Absent`/`Leave`/`OD`) via TVP bulk save → attendance % recalculated → if any student drops below threshold (`75%`), Outbox notification queued and sent to student + parent within `15 minutes` (deduplicated per day/subject).
-3. **Marks → Result (`FR-EXM-04..07`):** Faculty enters marks / uploads Excel → `IsMalpractice`/absent validated → marks locked → Exam Controller runs SGPA/CGPA processing SP → moderation/re-evaluation (if any, audited) → Exam Controller approves and publishes → PDF grade card / mark sheet available in Student/Parent portal.
-4. **Fee Payment (`FR-FEE-02..05`):** Fee demand generated → Student/Parent initiates online payment with `Idempotency-Key` → gateway checkout → signed webhook reconciled (`PaymentWebhookEvents` dedupe) → demand marked `Paid` + PDF receipt generated + email/SMS sent; counter payments use `SEQUENCE`-backed receipt numbering.
-5. **Hall Ticket (`FR-EXM-03`):** Exam Controller triggers generation → SP checks attendance (`>= 75%` or approved condonation) + unpaid dues (`= 0`) → eligible students get downloadable PDF hall tickets; ineligible students are withheld and listed in the exception report.
+3. **Marks → Result (`FR-EXM-04..07`):** Faculty enters marks / uploads Excel → `IsMalpractice`/absent validated → marks locked → Exam Controller runs SGPA/CGPA processing SP → moderation/re-evaluation (if any, audited) → Exam Controller approves and publishes → QuestPDF grade card / mark sheet available in Student/Parent portal.
+4. **Fee Payment (`FR-FEE-02..05`):** Fee demand generated → Student/Parent initiates online payment with `Idempotency-Key` → gateway checkout → signed webhook reconciled (`PaymentWebhookEvents` dedupe) → demand marked `Paid` + QuestPDF receipt generated + email/SMS sent; counter payments use `SEQUENCE`-backed receipt numbering.
+5. **Hall Ticket (`FR-EXM-03`):** Exam Controller triggers generation → SP checks attendance (`>= 75%` or approved condonation) + unpaid dues (`= 0`) → eligible students get downloadable QuestPDF hall tickets; ineligible students are withheld and listed in the exception report.
 
 ---
 
@@ -410,18 +424,18 @@ The college lacks an integrated system of record. Admissions, student records, a
 
 ## 8. Risks, Assumptions, Constraints, Dependencies & Open Questions `[Baseline: CMS-PRD-BRD-001 v1.0 §§15, 17]`
 
-- **Risks (`R-01`–`R-09`):** Scope creep (`R-01`, High/High), poor legacy data (`R-02`, High/Med), user resistance (`R-03`, Med/High), exam rule ambiguity (`R-04`, Med/High), payment gateway delays (`R-05`, Med/Med), peak-load performance (`R-06`, Med/High), security breach/leak (`R-07`, Low/High), attrition (`R-08`, Med/Med), MVC 5 LTS (`R-09`, Low/Med). Full triggers, mitigations, and contingency plans are governed in `GOVERNANCE_RISK_CHANGE.md` §6.
-- **Constraints (`C-01..05`):** Mandated SP-only ADO.NET (`no ORM`), `CMS.Web` on `.NET Fx 4.8.1` (Windows/IIS only), `CMS.Api`/libs upgraded from EOS `.NET 8` to `.NET 10 LTS` (R2), go-live before next admission cycle (`W27`), Decision `D-01` prohibiting Bootstrap + Tailwind mixing on the same page, and `EXECUTE`-only `cms_app` DB login.
+- **Risks (`R-01`–`R-09`):** Scope creep (`R-01`, High/High), poor legacy data (`R-02`, High/Med), user resistance (`R-03`, Med/High), exam rule ambiguity (`R-04`, Med/High), payment gateway delays (`R-05`, Med/Med), peak-load performance (`R-06`, Med/High), security breach/leak (`R-07`, Low/High), attrition (`R-08`, Med/Med). *(`R-09` MVC 5 LTS risk is retired by upgrading `CMS.Web` to ASP.NET Core MVC / Razor Pages on `.NET 10 LTS`.)* Full triggers, mitigations, and contingency plans are governed in `GOVERNANCE_RISK_CHANGE.md` §6.
+- **Constraints (`C-01..05`):** Parameterized queries/SPs only (`EF Core 10` + `Dapper` with `Microsoft.Data.SqlClient 8.0.0`), all projects standardized on **`.NET 10 LTS`** (`CMS.Web`, `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, `CMS.Tests`), go-live before next admission cycle (`W27`), Decision `D-01` prohibiting Bootstrap + Tailwind mixing on the same page, and least-privilege `cms_app` DB login.
 
 ### 8.1 Open Questions & Bound Closure Dates
 
 | ID | Open Question | Owner | Target Closure | Baseline Recommendation & Blocked Work |
 |---|---|---|---|---|
-| `Q1` (`OD-01` / `D-01`) | UI framework: Bootstrap 5 vs. Tailwind CSS | **Solution Architect** | `M1` (`End W4`) / `M2` (`End W7` wireframe sign-off) | Standardize `Bootstrap 5.3.9` primary; `Tailwind CSS 4.3.5` optional on public admissions site only (never mixed on same page). |
+| `Q1` (`OD-01` / `D-01`) | UI framework: Tailwind CSS v4 vs. Bootstrap 5.3 | **Solution Architect** | `M1` (`End W4`) / `M2` (`End W7` wireframe sign-off) | Standardize **Tailwind CSS v4** primary (or Bootstrap 5.3 if preferred — never mixed on the same page). |
 | `Q2` (`OD-02`) | Payment gateway selection: Razorpay, PayU, or CCAvenue | **Finance Controller & PM** | `M1` (`End W4`); KYC starts `W2` | Select single primary gateway behind `IPaymentGateway` abstraction (`INTEGRATIONS.md`). |
 | `Q3` (`OD-03`) | Governing university grading regulations & pass criteria | **Controller of Examinations & BA** | `M1` (`End W4`); workshop `W3` | Replace sample 10-point seed with COE-signed regulation & golden test datasets (`R-04`). |
 | `Q4` (`OD-04`) | SMS provider selection & TRAI DLT Entity/Template registration | **IT Head & Registrar** | `M1` (`End W4`) submit / `M2` (`End W7`) approved | Initiate DLT registration in `W2` ahead of Sprint 3–4 alerting (`W12`). |
-| `Q5` (`OD-05`) | Hosting topology: On-prem IIS 10 (WS 2025/2022 + SQL 2025/2022) vs. Azure App Service + Azure SQL | **IT Head / Solution Architect & Sponsor** | `M2` (`End W7`) | Evaluate licensing (`A-01`), campus bandwidth, HA, and WAF cost (`OPERATIONS_RUNBOOK.md`). |
+| `Q5` (`OD-05`) | Hosting topology: On-prem / Linux Containers / Azure App Service + SQL Server 2025/2022 | **IT Head / Solution Architect & Sponsor** | `M2` (`End W7`) | Cross-platform `.NET 10 LTS` supports Linux Docker, Azure App Service, or Windows IIS; evaluate campus bandwidth, HA, and WAF cost (`OPERATIONS_RUNBOOK.md`). |
 | `Q6` (`OD-06`) | Release 1.0 `Should` scope confirmation (Hostel, Transport, Library OPAC, Sprint 7 items) | **Project Sponsor & Business Owners** | `M1` (`End W4`) | Confirm all 21 `Should` FRs remain in Release 1.0 Sprint 7 (`W20–W21`) with priority order; `Release 2.0` remains native mobile apps. |
 
 ---
@@ -430,15 +444,15 @@ The college lacks an integrated system of record. Admissions, student records, a
 
 | Term | Definition |
 |---|---|
-| **ADO.NET** | Microsoft data-access library used to execute SQL commands/stored procedures against SQL Server |
-| **API** | Application Programming Interface — here, the ASP.NET Core REST service (`/api/v1`) |
+| **ADO.NET / Dapper / EF Core** | Data-access stack (`EF Core 10` + `Dapper` over `Microsoft.Data.SqlClient`) for parameterized queries and stored procedures |
+| **API** | Application Programming Interface — here, the ASP.NET Core `.NET 10` REST service (`/api/v1`) |
 | **BRD / PRD** | Business Requirements Document / Product Requirements Document |
 | **CGPA / SGPA** | Cumulative / Semester Grade Point Average |
 | **CIA** | Continuous Internal Assessment |
 | **COE** | Controller of Examinations |
 | **JWT** | JSON Web Token — signed token used for stateless API authentication |
 | **MoSCoW** | Prioritization: Must, Should, Could, Won't |
-| **MVC** | Model-View-Controller web application pattern |
+| **MVC / Razor Pages** | ASP.NET Core Model-View-Controller / Razor Pages web application pattern on `.NET 10 LTS` |
 | **RBAC** | Role-Based Access Control |
 | **RTM** | Requirements Traceability Matrix (`TRACEABILITY_MATRIX.md`) |
 | **SP / `usp_`** | Stored Procedure / user stored procedure naming prefix |
@@ -446,4 +460,4 @@ The college lacks an integrated system of record. Admissions, student records, a
 | **UAT / SIT** | User Acceptance Testing / System Integration Testing |
 | **VAPT** | Vulnerability Assessment and Penetration Testing |
 
-** Supplemental Engineering & Compliance Terms `[Production-Grade Upgrade]`:** `DACPAC` (versioned SSDT deployment package), `DLT` (TRAI telecom template/sender registry), `DPDP Act 2023` (India Digital Personal Data Protection Act governing consent & PII protection), `IDOR` (Insecure Direct Object Reference prevented by server-side record ownership checks), `Outbox Pattern` (transactional queue for reliable async email/SMS/alert dispatch), `RPO / RTO` (`<= 1 h` recovery point / `<= 4 h` recovery time under `NFR-08`).
+**Supplemental Engineering & Compliance Terms `[Production-Grade Upgrade]`:** `DACPAC` (versioned SSDT deployment package), `DLT` (TRAI telecom template/sender registry), `DPDP Act 2023` (India Digital Personal Data Protection Act governing consent & PII protection), `IDOR` (Insecure Direct Object Reference prevented by server-side record ownership checks), `Outbox Pattern` (transactional queue for reliable async email/SMS/alert dispatch), `RPO / RTO` (`<= 1 h` recovery point / `<= 4 h` recovery time under `NFR-08`).

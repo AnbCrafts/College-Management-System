@@ -114,7 +114,7 @@ Permissions are granted to roles via `RolePermissions`; `CMS.Api` enforces `[Aut
 
 ## 5. Input Validation & Output Encoding
 
-- **Defense-in-Depth Validation Pipeline:** Client UX validation (`jquery-validation 1.22.1` + `Microsoft.jQuery.Unobtrusive.Validation 4.0.0`) → MVC model state binding → **Authoritative server-side `FluentValidation 12.2.0`** in `CMS.Business` → SQL Server `CHECK` / `FOREIGN KEY` / `UNIQUE` constraints.
+- **Defense-in-Depth Validation Pipeline:** Client UX validation (`aspnet-client-validation` + ASP.NET Core `asp-validation-for`) → MVC model state binding → **Authoritative server-side `FluentValidation 12.2.0`** in `CMS.Business` → SQL Server `CHECK` / `FOREIGN KEY` / `UNIQUE` constraints.
 - **Validation Rules:** Strict type, length, range, format, and allow-list enforcement; reject invalid input rather than silently mutating; normalize Unicode and trim whitespace; enforce allow-listed `sortBy` columns on every paged SP/endpoint.
 - **Output & Export Escaping:** Context-aware Razor and `System.Text.Json` encoding. Excel exports (`ClosedXML 0.105.1`) neutralize spreadsheet formula-injection prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) at cell start.
 - **Bulk Imports (`FR-MST-05`, `FR-EXM-04`):** Validate every row before commit; return row-level validation error reports with zero partial silent corruption.
@@ -124,7 +124,7 @@ Permissions are granted to roles via `RolePermissions`; `CMS.Api` enforces `[Aut
 ## 6. Secrets Management, Key Vault & Always Encrypted Scope
 
 - **Secrets Storage (`[Baseline: §12]` + `[Production-Grade Upgrade]`):** Database connection strings, JWT signing keys, SMTP/SMS credentials, and payment gateway/webhook secrets reside in **Azure Key Vault** (**`Azure.Security.KeyVault.Secrets 4.12.0`**, **`Azure.Identity 1.21.0`**, **`Azure.Extensions.AspNetCore.Configuration.Secrets 1.5.2`**) or DPAPI/IIS encrypted configuration — never committed to Git.
-- **Local Development:** Use `dotnet user-secrets` (`CMS.Api`) and local encrypted/untracked `Web.config` overrides (`CMS.Web`); `.env.example` holds variable names only; `.gitignore` blocks `.env`, `*.pfx`, and `appsettings.*.local.json`.
+- **Local Development:** Use `dotnet user-secrets` (`CMS.Api` and `CMS.Web`); `.env.example` holds variable names only; `.gitignore` blocks `.env`, `*.pfx`, and `appsettings.*.local.json`.
 - **Key Rotation:** Separate secrets per environment (`DEV`, `QA`, `UAT`, `PROD`). Rotate JWT signing keys (`CMS_Jwt__SigningKey` + `CMS_Jwt__SecondarySigningKey` via `kid` header) and gateway secrets at least annually and immediately upon suspected compromise.
 - **Database Encryption Scope (`[Production-Grade Upgrade]`):**
   - **TDE (Transparent Data Encryption)** protects the entire SQL Server database, backups, and `tempdb` at rest.
@@ -137,7 +137,7 @@ Permissions are granted to roles via `RolePermissions`; `CMS.Api` enforces `[Aut
 ## 7. Privacy & Logging (India DPDP Act 2023 — `NFR-05`, `NFR-10`)
 
 - **Consent & Purpose Limitation:** Capture explicit consent timestamp (`Applications.ConsentGivenOn`, `Students.ConsentGivenOn`) during public application and student enrolment (`FR-ADM-01`). Collect only data necessary for academic and statutory operations; maintain a documented Data Principal access, correction (`FR-POR-04`), and post-statutory-retention erasure process.
-- **Log Masking (`Serilog 4.4.1` / `NLog 6.2.2`):** Mask PII (email, mobile, Aadhaar/national ID, bank accounts) and never log passwords, JWTs, refresh tokens, or 2FA OTPs.
+- **Log Masking (`Serilog 4.4.1`):** Mask PII (email, mobile, Aadhaar/national ID, bank accounts) and never log passwords, JWTs, refresh tokens, or 2FA OTPs.
 - **Security Telemetry & 7-Year Retention (`NFR-10`):** Log authentication successes/failures, account lockouts, 2FA OTP failures, permission denials (`403`), refresh-token reuse detections, malware upload rejections, and invalid webhook signatures with `X-Correlation-Id` / `traceId`. Retain insert-only `dbo.AuditLog` for **7 years** (`DATABASE.md` §11.3).
 
 ---
@@ -150,13 +150,13 @@ Permissions are granted to roles via `RolePermissions`; `CMS.Api` enforces `[Aut
 - [ ] Tokens stored exclusively in `HttpOnly`, `Secure`, `SameSite=Lax` cookies in `CMS.Web`; payment gateway return redirect preserves authenticated session; zero tokens in `localStorage` or URLs.
 - [ ] 2FA OTP (`UserOtps`: `MaxAttempts = 5`, `5-min` TTL, `60-sec` resend cooldown) enforced for `SA`, `ACC`, `EXC` (`FR-AUTH-07`).
 - [ ] Every API endpoint enforces authorization policy + SP record-level scoping; horizontal/vertical IDOR tests pass across all 11 roles.
-- [ ] Zero dynamic/inline SQL; `cms_app` holds `EXECUTE`-only permission verified by negative table-access test.
+- [ ] Zero dynamic/inline SQL; least-privilege `cms_app` verified by negative test (zero `UPDATE`/`DELETE` on append-only audit tables).
 - [ ] `[ValidateAntiForgeryToken]` on all MVC POST/PUT/DELETE actions; CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, and `HtmlSanitizer 11.0.74` verified.
 - [ ] File upload whitelist, magic-byte validation, size caps, **`nClam 9.0.0` / Defender AV scan**, and out-of-web-root storage (`D:\cms-files` / private Azure Blob) verified.
 - [ ] Payment webhook HMAC-SHA256 signature, `<= 5 min` replay window, `PaymentWebhookEvents` dedupe, and `IdempotencyKeys` verified.
 - [ ] Rate limiting (`5/min` auth, `10/hr` public admissions) verified; CORS disabled in `Production` on `CMS.Api`; Swagger/Scalar disabled in `Production`.
 - [ ] Secrets stored in Azure Key Vault / DPAPI config only; `gitleaks` CI scan clean; dev keys rotated prior to go-live.
 - [ ] TDE enabled; scoped Always Encrypted verified; encrypted backups + restore drill passed (`RPO <= 1 h`, `RTO <= 4 h`).
-- [ ] PII/secrets masked in Serilog/NLog; 7-year partitioned `AuditLog` capturing all CUD/Approve/Lock/Publish/Export actions.
+- [ ] PII/secrets masked in Serilog; 7-year partitioned `AuditLog` capturing all CUD/Approve/Lock/Publish/Export actions.
 - [ ] NuGet/npm vulnerability scan clean (zero Critical/High); **`OWASP ZAP 2.17.1`** CI scan clean; **independent VAPT** signed off with zero open Critical/High findings.
 - [ ] DPDP Act 2023 consent (`ConsentGivenOn`) and data-retention procedures documented; bootstrap `admin` temporary password rotated/removed in `Production`.

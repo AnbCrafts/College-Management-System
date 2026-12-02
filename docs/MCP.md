@@ -15,7 +15,7 @@ Purpose: Define how AI coding assistants connect to local development tools via 
 | **Filesystem** (`<repo-root>` only) | Read `docs/*.md` (`PRD.md`, `DATABASE.md`, `API.md`, `AGENTS.md`) and `<repo-root>/src/` code; apply scoped edits | Read/write inside `<repo-root>` only; zero access outside repo |
 | **GitHub or Azure DevOps** (`CMS-PRD-BRD-001` §9.2) | Inspect issues/work items, PRs, branches, and CI status; open PRs on explicit request | Read-only by default; PR/branch writes only on request |
 | **SQL Server (Read-Only `DEV`)** | Inspect `CMS_DEV` tables, `sys.*` metadata, and `usp_*` definitions (`sp_helptext` / `sys.sql_modules`); run `SELECT` diagnostics | Read-only `cms_mcp_ro` login against local/shared **`DEV` only** |
-| **Microsoft Learn Docs** | Official live reference for `.NET 10 LTS`, `.NET Framework 4.8.1`, `SQL Server 2025`, `DacFx 170.6.60`, and `Microsoft.Data.SqlClient 8.0.0` | Read-only (`https://learn.microsoft.com/api/mcp`) |
+| **Microsoft Learn Docs** | Official live reference for `.NET 10 LTS`, `ASP.NET Core MVC`, `EF Core 10`, `SQL Server 2025`, `DacFx 170.6.60`, and `Microsoft.Data.SqlClient 8.0.0` | Read-only (`https://learn.microsoft.com/api/mcp`) |
 | **Browser / Playwright** | Drive and visually inspect `CMS.Web` / `CMS.Api` UI flows in local `DEV` | Local `DEV` origins allow-listed only |
 | **Fetch (HTTP)** | Call local `CMS.Api` `/health/live`, `/health/ready`, or Swagger JSON in `DEV` | Local `DEV` URLs only |
 
@@ -130,7 +130,7 @@ Select either **`github`** or **`azure-devops`** matching your organization's Gi
      DENY INSERT, UPDATE, DELETE, ALTER, CONTROL ON SCHEMA::dbo TO cms_mcp_ro;
      GO
      ```
-6. **Playwright (`@playwright/mcp@0.0.86`) & Fetch (`mcp-server-fetch==2026.11.27`):** Both pinned to exact Dec 2026 GA versions (`Node.js v26.13.1` + `uv`). Align `--allowed-origins` with your local `CMS.Web` (`44300`) and `CMS.Api` (`7001`) HTTPS ports from `launchSettings.json` / `Web.config`.
+6. **Playwright (`@playwright/mcp@0.0.86`) & Fetch (`mcp-server-fetch==2026.11.27`):** Both pinned to exact Dec 2026 GA versions (`Node.js v26.13.1` + `uv`). Align `--allowed-origins` with your local `CMS.Web` (`44300`) and `CMS.Api` (`7001`) HTTPS ports from `launchSettings.json`.
 
 ---
 
