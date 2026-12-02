@@ -61,7 +61,7 @@ Read the relevant specification files **before** designing or writing code. Foll
 - **Engineering Operations & Migration:** `SETUP.md`, `DEBUGGING.md`, `OPERATIONS_RUNBOOK.md`, `DATA_MIGRATION.md`, `README.md`
 - **Local AI Dev-Tooling:** `MCP.md` *(**Non-Runtime Dev-Tooling Only** — strictly excluded from CMS production runtime, `QA/UAT/PROD` environments, and BRD functional scope)*
 
-*(Path note: Peer documentation lives in `<repo-root>/docs/*.md`; target application projects live under `<repo-root>/src/` and `<repo-root>/tests/` as defined in `ARCHITECTURE.md`. Pre-existing `DB\` and `Web\` directories at `<repo-root>` are superseded during Phase 3 / Slice 0 `T0.1` scaffolding.)*
+*(Path note: Peer documentation lives in `<repo-root>/docs/*.md`; database SQL scripts live in `<repo-root>/DB/` (`CMS_tables.sql`, `CMS_sample_data.sql`, `CMS_Procedures_<module>.sql`) under the `CMS` schema; web/application code lives under `<repo-root>/Web/` / `<repo-root>/src/` as coordinated across chats.)*
 
 ---
 
@@ -72,8 +72,8 @@ Read the relevant specification files **before** designing or writing code. Foll
 - `[Baseline]` Write small, focused functions; add comments only where non-obvious invariants or regulatory formulas require explanation.
 - `[Baseline]` Handle error, loading, empty, and validation states on every screen (`DESIGN.md`).
 - `[Baseline]` Use typed `SqlParameter`s (`CommandType.StoredProcedure`), User-Defined Table Types (`TVP`) for bulk attendance (`FR-ATT-01`) and bulk marks (`FR-EXM-04`), and perform paging (`OFFSET/FETCH`), sorting, and filtering inside stored procedures.
-- `[Baseline]` Name stored procedures `usp_<Module>_<Entity>_<Action>`; include `SET NOCOUNT ON`, `TRY...CATCH` with `THROW`, `SET XACT_ABORT ON`, and explicit transactions for multi-table writes.
-- `[Baseline + Reconciled]` Add audit columns (`CreatedBy`, `CreatedOn`, `ModifiedBy`, `ModifiedOn`) and soft delete (`IsDeleted`) to **mutable** domain tables; **exempt append-only/immutable audit and log tables (`AuditLog`, `LoginAudit`, `ApplicationStatusHistory`, `PaymentWebhookEvents`, `BiometricSyncLogs`)**, which are insert-only and never carry `IsDeleted` or `Modified*`. Write `AuditLog` JSON-diff rows (`OldValue`, `NewValue`, `UserId`, `IP`, `CorrelationId`, `Timestamp`) from SPs.
+- `[Baseline]` Name stored procedures `CMS.usp_<Module>_<Entity>_<Action>`; include `SET NOCOUNT ON`, `TRY...CATCH` with `THROW`, `SET XACT_ABORT ON`, explicit transactions for multi-table writes, and the compulsory comment header (1. name & purpose, 2. parameters/fields, 3. creation/update timestamp & user `anb`/`avi`, 4. related tables used).
+- `[Baseline + Reconciled]` All tables live in the **`CMS` schema** (`CMS.<TableName>`) with compulsory header comments (1. table name & purpose, 2. every field's name, type & use, 3. creation/update timestamp & user `anb`/`avi`) and carry standard columns (`createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `active`, `isDeleted`, `logs`, `correlationId`, plus `rowVersion` on mutable tables). Append-only audit/log tables (`AuditLog`, `LoginAudit`, `ApplicationStatusHistory`, `PaymentWebhookEvents`, `BiometricSyncLogs`, `FeeReminders`) remain insert-only in SPs. Write `CMS.AuditLog` JSON-diff rows (`OldValue`, `NewValue`, `UserId`, `IP`, `CorrelationId`, `Timestamp`) from SPs.
 - `[Baseline + Reconciled]` Enforce RBAC + policy authorization **and all 4 record-level ownership scopes** in `CMS.Api` (never trust client-supplied IDs):
   1. **Student:** sees own records only.
   2. **Parent / Guardian:** sees linked wards only (`WardId` verified server-side).
