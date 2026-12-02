@@ -9,7 +9,7 @@
 > - **Naming & File Convention (`anb` / Team Standard):** All project database objects live in the **`CMS`** schema (`CMS.<TableName>`, `CMS.usp_<Module>_<Entity>_<Action>`, `CMS.Seq_*`). Domain columns use `PascalCase` (`UserId`, `EnrolmentNo`), while standard lifecycle/audit columns on **every table** use `createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `active`, `isDeleted`, `logs`, `correlationId` (plus `rowVersion` on mutable tables). SQL scripts live under `DB/`:
 >   - `DB/CMS_tables.sql` — `CMS` schema, storage partition function/scheme, sequences, TVPs, all tables, foreign keys, and indexes
 >   - `DB/CMS_sample_data.sql` — seed and sample `INSERT` statements
->   - `DB/CMS_Procedures.sql` — stored procedures (`CMS.usp_*`)
+>   - `DB/CMS_Procedures_<module>.sql` — modular stored procedure files per domain (`CMS_Procedures_auth.sql`, `CMS_Procedures_mst.sql`, `CMS_Procedures_adm.sql`, `CMS_Procedures_stu.sql`, `CMS_Procedures_fac.sql`, `CMS_Procedures_tt.sql`, `CMS_Procedures_att.sql`, `CMS_Procedures_exm.sql`, `CMS_Procedures_fee.sql`, `CMS_Procedures_lib.sql`, `CMS_Procedures_hst_trn.sql`, `CMS_Procedures_com_por.sql`, `CMS_Procedures_rpt_aud.sql`)
 
 ---
 
@@ -17,7 +17,7 @@
 
 - **Normalization & Schema (`CMS`):** 3NF under the **`CMS` schema** (`CREATE SCHEMA CMS AUTHORIZATION dbo;`). Primary keys are `<Entity>Id INT IDENTITY(1,1)` (`BIGINT IDENTITY(1,1)` for high-volume tables: `AuditLog`, `LoginAudit`, `AttendanceSessions`, `AttendanceDetails`, `Marks`, `StudentFeeDemands`, `Payments`, `Notifications`, `UserOtps`, `BiometricSyncLogs`, `BiometricRawPunches`, `EmployeeAttendance`, `FeeReminders`, `IdempotencyKeys`, `FeedbackSubmissions`, `FeedbackResponses`, `GrievanceComments`).
 - **Compulsory Table & Procedure Comment Headers (`anb` / `avi` Governance Rule):**
-  - Every `CREATE TABLE` in `DB/CMS_tables.sql` and every `CREATE OR ALTER PROCEDURE` in `DB/CMS_Procedures.sql` **must** carry an up-to-date header comment block, updated on every modification:
+  - Every `CREATE TABLE` in `DB/CMS_tables.sql` and every `CREATE OR ALTER PROCEDURE` in `DB/CMS_Procedures_<module>.sql` **must** carry an up-to-date header comment block, updated on every modification:
     1. **Name & Purpose:** Table or procedure name and its business purpose.
     2. **Fields / Parameters:** Every column (name, SQL data type, use) or parameter.
     3. **Creation & Update Metadata:** Creation date, time (`IST`), and author (`anb` or `avi`), plus a `Last Updated` log whenever altered.
@@ -471,7 +471,7 @@ All **12 sample SPs from `CMS-PRD-BRD-001` v1.0 §10.2** appear verbatim below a
 
 ---
 
-## 12. Migration & Deployment Order (`DB/CMS_tables.sql`, `DB/CMS_sample_data.sql`, `DB/CMS_Procedures.sql`)
+## 12. Migration & Deployment Order (`DB/CMS_tables.sql`, `DB/CMS_sample_data.sql`, `DB/CMS_Procedures_<module>.sql`)
 
 0. Schema (`CMS`) & Database Options (`READ_COMMITTED_SNAPSHOT ON`)
 1. Partition Functions & Schemes (`PF_AuditLog_Yearly`, `PS_AuditLog_Yearly`)
@@ -490,4 +490,4 @@ All **12 sample SPs from `CMS-PRD-BRD-001` v1.0 §10.2** appear verbatim below a
 14. Library tables (`CMS.Books`, `CMS.BookCopies`, `CMS.Members`, `CMS.Issues`, `CMS.Reservations`, `CMS.Fines`)
 15. Hostel & Transport tables (`CMS.Hostels`, `CMS.HostelRooms`, `CMS.HostelAllocations`, `CMS.Routes`, `CMS.Stops`, `CMS.Vehicles`, `CMS.TransportAllocations`)
 16. Audit table (`CMS.AuditLog` on `PS_AuditLog_Yearly`)
-17. Nonclustered FK & query indexes → 18. Stored Procedures (`DB/CMS_Procedures.sql`) → 19. Seed & Sample Data (`DB/CMS_sample_data.sql`) → 20. Permissions (`GRANT EXECUTE ON SCHEMA::CMS TO cms_app`).
+17. Nonclustered FK & query indexes → 18. Modular Stored Procedures (`DB/CMS_Procedures_*.sql`) → 19. Seed & Sample Data (`DB/CMS_sample_data.sql`) → 20. Permissions (`GRANT EXECUTE ON SCHEMA::CMS TO cms_app`).

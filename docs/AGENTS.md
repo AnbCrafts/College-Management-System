@@ -62,7 +62,7 @@ Read the relevant specification files **before** designing or writing code. Foll
 - **Engineering Operations & Migration:** `SETUP.md`, `DEBUGGING.md`, `OPERATIONS_RUNBOOK.md`, `DATA_MIGRATION.md`, `README.md`
 - **Local AI Dev-Tooling:** `MCP.md` *(**Non-Runtime Dev-Tooling Only** — strictly excluded from CMS production runtime, `QA/UAT/PROD` environments, and BRD functional scope)*
 
-*(Path note: Peer documentation lives in `<repo-root>/docs/*.md`; database SQL scripts live in `<repo-root>/DB/` (`CMS_tables.sql`, `CMS_sample_data.sql`, `CMS_Procedures.sql`) under the `CMS` schema; web/application code lives under `<repo-root>/Web/` / `<repo-root>/src/` as coordinated across chats.)*
+*(Path note: Peer documentation lives in `<repo-root>/docs/*.md`; database SQL scripts live in `<repo-root>/DB/` (`CMS_tables.sql`, `CMS_sample_data.sql`, `CMS_Procedures_<module>.sql`) under the `CMS` schema; web/application code lives under `<repo-root>/Web/` / `<repo-root>/src/` as coordinated across chats.)*
 
 ---
 
