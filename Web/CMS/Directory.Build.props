@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Git repository uses SHA-256 object hashes; disable SourceLink SCM queries so .NET 10 SDK SourceLink does not fail on 64-char RevisionId. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+</Project>
