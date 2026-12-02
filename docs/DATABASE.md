@@ -5,28 +5,41 @@
 
 > **Labeling Convention (`R1` / `R2`):**
 > - **`[Baseline: CMS-PRD-BRD-001 v1.0]`** denotes tables, stored procedure standards, data types, and retention mandated by `CMS-PRD-BRD-001` v1.0 (`SQL Server 2019 / 2022`).
-> - **`[Production-Grade Upgrade]`** denotes the verified December 2026 database platform (`SQL Server 2025 (17.x) CU11`, GA `18-Nov-2025`, supported to `07-Jan-2036`; `SQL Server 2022 CU28` also supported), `DacFx 170.6.60`, `Microsoft.Data.SqlClient 8.0.0`, `READ COMMITTED SNAPSHOT` (`RCSI`), `ROWVERSION` optimistic concurrency, SQL `SEQUENCE` objects, `IdempotencyKeys`, and 7-year yearly partitioning with `PAGE` compression on `AuditLog`.
-> - **Naming Convention Note (`[Baseline: CMS-PRD-BRD-001 v1.0 §9.5, §10]`):** This database uses `PascalCase` table/column names, `usp_<Module>_<Entity>_<Action>` stored procedures, and `CreatedBy`, `CreatedOn`, `ModifiedBy`, `ModifiedOn` audit columns as mandated by the BRD/PRD.
+> - **`[Production-Grade Upgrade]`** denotes the verified December 2026 database platform (`SQL Server 2025 (17.x) CU11`, GA `18-Nov-2025`, supported to `07-Jan-2036`; `SQL Server 2022 CU28` and `SQL Server 2019` baseline also supported), `DacFx 170.6.60`, `Microsoft.Data.SqlClient 8.0.0`, `READ COMMITTED SNAPSHOT` (`RCSI`), `ROWVERSION` optimistic concurrency, SQL `SEQUENCE` objects, `IdempotencyKeys`, and 7-year yearly partitioning with `PAGE` compression on `CMS.AuditLog`.
+> - **Naming & File Convention (`anb` / Team Standard):** All project database objects live in the **`CMS`** schema (`CMS.<TableName>`, `CMS.usp_<Module>_<Entity>_<Action>`, `CMS.Seq_*`). Domain columns use `PascalCase` (`UserId`, `EnrolmentNo`), while standard lifecycle/audit columns on **every table** use `createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `active`, `isDeleted`, `logs`, `correlationId` (plus `rowVersion` on mutable tables). SQL scripts live under `DB/`:
+>   - `DB/CMS_tables.sql` — `CMS` schema, storage partition function/scheme, sequences, TVPs, all tables, foreign keys, and indexes
+>   - `DB/CMS_sample_data.sql` — seed and sample `INSERT` statements
+>   - `DB/CMS_Procedures.sql` — stored procedures (`CMS.usp_*`)
 
 ---
 
 ## 1. Global Standards
 
-- **Normalization & Schema (`[Baseline]`):** 3NF under `dbo` schema. Primary keys are `<Entity>Id INT IDENTITY(1,1)` (`BIGINT IDENTITY(1,1)` for high-volume tables: `AuditLog`, `LoginAudit`, `AttendanceSessions`, `AttendanceDetails`, `Marks`, `StudentFeeDemands`, `Payments`, `Notifications`, `UserOtps`, `BiometricSyncLogs`, `BiometricRawPunches`, `EmployeeAttendance`, `FeeReminders`, `IdempotencyKeys`, `FeedbackSubmissions`, `FeedbackResponses`, `GrievanceComments`).
-- **Standard Audit & Soft-Delete Columns (Mutable Tables):** Every mutable operational and master table carries:
-  - `IsDeleted BIT NOT NULL DEFAULT 0`
-  - `CreatedBy INT NULL`
-  - `CreatedOn DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME()`
-  - `ModifiedBy INT NULL`
-  - `ModifiedOn DATETIME2(0) NULL`
+- **Normalization & Schema (`CMS`):** 3NF under the **`CMS` schema** (`CREATE SCHEMA CMS AUTHORIZATION dbo;`). Primary keys are `<Entity>Id INT IDENTITY(1,1)` (`BIGINT IDENTITY(1,1)` for high-volume tables: `AuditLog`, `LoginAudit`, `AttendanceSessions`, `AttendanceDetails`, `Marks`, `StudentFeeDemands`, `Payments`, `Notifications`, `UserOtps`, `BiometricSyncLogs`, `BiometricRawPunches`, `EmployeeAttendance`, `FeeReminders`, `IdempotencyKeys`, `FeedbackSubmissions`, `FeedbackResponses`, `GrievanceComments`).
+- **Compulsory Table & Procedure Comment Headers (`anb` / `avi` Governance Rule):**
+  - Every `CREATE TABLE` in `DB/CMS_tables.sql` and every `CREATE OR ALTER PROCEDURE` in `DB/CMS_Procedures.sql` **must** carry an up-to-date header comment block, updated on every modification:
+    1. **Name & Purpose:** Table or procedure name and its business purpose.
+    2. **Fields / Parameters:** Every column (name, SQL data type, use) or parameter.
+    3. **Creation & Update Metadata:** Creation date, time (`IST`), and author (`anb` or `avi`), plus a `Last Updated` log whenever altered.
+    4. **Related Tables Used *(Procedures only)*:** All tables read/written by the procedure.
+- **Standard Audit, Status & Concurrency Columns (Every Table):** Every table in the `CMS` schema includes:
+  - `createdBy NVARCHAR(100) NOT NULL DEFAULT N'anb'` *(acting username; developer/seed username `'anb'`/`'avi'`/`'SYSTEM'` on initial seed, application username at runtime)*
+  - `createdAt DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME()`
+  - `updatedBy NVARCHAR(100) NULL`
+  - `updatedAt DATETIME2(0) NULL`
+  - `active BIT NOT NULL DEFAULT 1` *(`1` = active, `0` = inactive)*
+  - `isDeleted BIT NOT NULL DEFAULT 0` *(soft-delete flag, kept distinct from `active`)*
+  - `logs NVARCHAR(MAX) NULL` *(notes/remarks regarding any subsequent change)*
+  - `correlationId UNIQUEIDENTIFIER NULL` *(distributed trace ID linking row changes to `CMS.AuditLog`)*
+  - `rowVersion ROWVERSION NOT NULL` *(optimistic concurrency on mutable tables)*
   *(Omitted from per-table column summaries below for brevity unless overridden.)*
-- **Exempted Append-Only Audit & Event Tables (`[Production-Grade Upgrade]`):** The following immutable/event tables are **strictly insert-only** and **exempt from `IsDeleted`, `ModifiedBy`, and `ModifiedOn`**:
-  - `AuditLog`, `LoginAudit`, `ApplicationStatusHistory`, `PaymentWebhookEvents`, `BiometricSyncLogs`, `FeeReminders`.
-  - `AuditLog` and `LoginAudit` permit zero `UPDATE` or `DELETE` statements in any stored procedure (`AuditLog` archival uses partition `SWITCH` + cold export). `PaymentWebhookEvents` updates only `ProcessedOn` and `ProcessingStatus` without soft deletion.
-- **Data Types:** Strings `NVARCHAR`; money `DECIMAL(12,2)` (batch totals `DECIMAL(14,2)`); percentages `DECIMAL(5,2)`; dates `DATE` / `DATETIME2(0)`.
-- **Filtered Unique Indexes:** Business keys (`EnrolmentNo`, `ApplicationNo`, `ReceiptNo`, `Email`, `IdempotencyKey`, `GatewayTxnId`, `UserId` on `Guardians`, `ConvertedStudentId` on `Applications`) use **filtered unique indexes** (`WHERE <Col> IS NOT NULL AND IsDeleted = 0`) so soft-deleted records and multiple `NULL` rows do not collide.
+- **Append-Only Audit & Event Governance (`[Production-Grade Upgrade]`):** The following immutable/event tables carry the standard schema columns for uniformity (`createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `active`, `isDeleted`, `logs`, `correlationId`) but are **strictly insert-only** in application code and stored procedures:
+  - `CMS.AuditLog`, `CMS.LoginAudit`, `CMS.ApplicationStatusHistory`, `CMS.PaymentWebhookEvents`, `CMS.BiometricSyncLogs`, `CMS.FeeReminders`.
+  - `CMS.AuditLog` and `CMS.LoginAudit` permit zero `UPDATE` or `DELETE` statements in any stored procedure (`AuditLog` archival uses partition `SWITCH` + cold export). `CMS.PaymentWebhookEvents` updates only `ProcessedOn`, `ProcessingStatus`, `updatedBy`, `updatedAt`, and `logs` without soft deletion.
+- **Data Types:** Strings `NVARCHAR`; money `DECIMAL(12,2)` (batch totals `DECIMAL(14,2)`); percentages `DECIMAL(5,2)`; dates `DATE` / `DATETIME2(0)` (UTC).
+- **Filtered Unique Indexes:** Business keys (`EnrolmentNo`, `ApplicationNo`, `ReceiptNo`, `Email`, `IdempotencyKey`, `GatewayTxnId`, `UserId` on `Guardians`, `ConvertedStudentId` on `Applications`) use **filtered unique indexes** (`WHERE <Col> IS NOT NULL AND isDeleted = 0`) so soft-deleted records and multiple `NULL` rows do not collide.
 - **Least Privilege & Encryption (`[Baseline]` + `[Production-Grade Upgrade]`):**
-  - Application SQL login `cms_app` holds `EXECUTE` permission on stored procedures **only** — zero direct `SELECT`/`INSERT`/`UPDATE`/`DELETE` table permissions.
+  - Application SQL login `cms_app` holds `EXECUTE` permission on `CMS` stored procedures **only** (`GRANT EXECUTE ON SCHEMA::CMS TO cms_app`) — zero direct `SELECT`/`INSERT`/`UPDATE`/`DELETE` table permissions.
   - **TDE (Transparent Data Encryption)** encrypts the entire database, backups, and `tempdb` at rest.
   - **Always Encrypted Scope:** Strictly scoped to **non-searchable high-sensitivity government/financial identifiers** (e.g., national ID/Aadhaar token if collected, refund bank account number) using Column Encryption Keys in Azure Key Vault or Windows Certificate Store. **Never** applied to searchable/indexed columns (`FirstName`, `LastName`, `Email`, `Mobile`, `EnrolmentNo`, `ApplicationNo`), which remain queryable via SP index seeks and protected by TDE + TLS + RBAC.
 - **Isolation Level (`[Production-Grade Upgrade]`):** Enable `READ_COMMITTED_SNAPSHOT ON` (`RCSI`) so read-heavy MIS dashboards and reports do not block concurrent attendance, marks, or fee payment writes.
@@ -313,21 +326,21 @@ erDiagram
 
 ## 5. Indexes (High-Frequency Queries & Filtered Uniques)
 
-Every business-key index on mutable tables includes `WHERE IsDeleted = 0`.
+Every business-key index on mutable tables includes `WHERE isDeleted = 0`.
 
 | Query / Pattern | Index Definition |
 |---|---|
-| **Student search** | `UX_Students_EnrolmentNo ON dbo.Students(EnrolmentNo) WHERE IsDeleted = 0`; `IX_Students_Search ON dbo.Students(ProgramId, BatchId, SectionId, Status) INCLUDE (FirstName, LastName, EnrolmentNo) WHERE IsDeleted = 0` |
-| **Login & 2FA OTP** | `UX_Users_UserName`; `UX_Users_Email` (`WHERE Email IS NOT NULL AND IsDeleted = 0`); `UX_UserOtps_ChallengeTokenHash`; `IX_UserOtps_User_Active` |
-| **Refresh token family** | `UX_RefreshTokens_TokenHash`; `IX_RefreshTokens_TokenFamilyId ON dbo.RefreshTokens(TokenFamilyId) INCLUDE (RevokedOn)` |
-| **Timetable clash & view** | `UX_TT_Section`, `UX_TT_Faculty`, `UX_TT_Room` (`WHERE IsDeleted = 0`) |
-| **Attendance % & shortage** | `IX_AttendanceSessions_Lookup ON dbo.AttendanceSessions(SectionId, CourseId, SessionDate) INCLUDE (IsLocked) WHERE IsDeleted = 0`; `IX_AttendanceDetails_Student ON dbo.AttendanceDetails(StudentId, SessionId) INCLUDE (Status)` |
-| **Marks & results** | `UX_Marks_Composite`; `IX_Results_Student ON dbo.Results(StudentId, ExamId) INCLUDE (Sgpa, Cgpa, ResultStatus) WHERE IsDeleted = 0` |
-| **Dues, defaulters & demands** | `IX_StudentFeeDemands_Dues ON dbo.StudentFeeDemands(StudentId, Status) INCLUDE (Amount, ConcessionAmount, LateFee, PaidAmount, DueDate) WHERE IsDeleted = 0`; `IX_StudentFeeDemands_DueDate ON dbo.StudentFeeDemands(DueDate, Status) WHERE IsDeleted = 0` |
+| **Student search** | `UX_Students_EnrolmentNo ON CMS.Students(EnrolmentNo) WHERE isDeleted = 0`; `IX_Students_Search ON CMS.Students(ProgramId, BatchId, SectionId, Status) INCLUDE (FirstName, LastName, EnrolmentNo) WHERE isDeleted = 0` |
+| **Login & 2FA OTP** | `UX_Users_UserName`; `UX_Users_Email` (`WHERE Email IS NOT NULL AND isDeleted = 0`); `UX_UserOtps_ChallengeTokenHash`; `IX_UserOtps_User_Active` |
+| **Refresh token family** | `UX_RefreshTokens_TokenHash`; `IX_RefreshTokens_TokenFamilyId ON CMS.RefreshTokens(TokenFamilyId) INCLUDE (RevokedOn)` |
+| **Timetable clash & view** | `UX_TT_Section`, `UX_TT_Faculty`, `UX_TT_Room` (`WHERE isDeleted = 0`) |
+| **Attendance % & shortage** | `IX_AttendanceSessions_Lookup ON CMS.AttendanceSessions(SectionId, CourseId, SessionDate) INCLUDE (IsLocked) WHERE isDeleted = 0`; `IX_AttendanceDetails_Student ON CMS.AttendanceDetails(StudentId, SessionId) INCLUDE (Status)` |
+| **Marks & results** | `UX_Marks_Composite`; `IX_Results_Student ON CMS.Results(StudentId, ExamId) INCLUDE (Sgpa, Cgpa, ResultStatus) WHERE isDeleted = 0` |
+| **Dues, defaulters & demands** | `IX_StudentFeeDemands_Dues ON CMS.StudentFeeDemands(StudentId, Status) INCLUDE (Amount, ConcessionAmount, LateFee, PaidAmount, DueDate) WHERE isDeleted = 0`; `IX_StudentFeeDemands_DueDate ON CMS.StudentFeeDemands(DueDate, Status) WHERE isDeleted = 0` |
 | **Payments & idempotency** | `UX_Payments_ReceiptNo`; `UX_Payments_GatewayTxnId`; `UX_Payments_IdempotencyKey`; `UX_IdempotencyKeys_Key_Scope` |
-| **Library circulation** | `UX_BookCopies_Barcode`; `IX_Issues_Member_Open ON dbo.Issues(MemberId, ReturnDate) INCLUDE (CopyId, DueDate) WHERE IsDeleted = 0` |
-| **Notification outbox** | `UX_Notifications_DedupeKey`; `IX_Notifications_Queue ON dbo.Notifications(Status, NextRetryOn) INCLUDE (Channel, Attempts, MaxAttempts) WHERE Status = 'Queued' AND IsDeleted = 0` |
-| **Audit viewer** | `IX_AuditLog_Entity ON dbo.AuditLog(Entity, EntityId, Timestamp DESC)`; `IX_AuditLog_User ON dbo.AuditLog(UserId, Timestamp DESC)` |
+| **Library circulation** | `UX_BookCopies_Barcode`; `IX_Issues_Member_Open ON CMS.Issues(MemberId, ReturnDate) INCLUDE (CopyId, DueDate) WHERE isDeleted = 0` |
+| **Notification outbox** | `UX_Notifications_DedupeKey`; `IX_Notifications_Queue ON CMS.Notifications(Status, NextRetryOn) INCLUDE (Channel, Attempts, MaxAttempts) WHERE Status = 'Queued' AND isDeleted = 0` |
+| **Audit viewer** | `IX_AuditLog_Entity ON CMS.AuditLog(Entity, EntityId, Timestamp DESC)`; `IX_AuditLog_User ON CMS.AuditLog(UserId, Timestamp DESC)` |
 
 ---
 
@@ -335,7 +348,7 @@ Every business-key index on mutable tables includes `WHERE IsDeleted = 0`.
 
 Row-level scoping is enforced **inside stored procedures** via `@RequestingUserId INT` and `@RequestingRole VARCHAR(10)` supplied by `CMS.Api` from verified JWT claims — never from client-sent parameters:
 - **Student (`STU`):** Sees own profile, attendance, marks/results, fee demands, library issues, and grievances (`StudentId = @LinkedStudentId`).
-- **Parent (`PAR`):** Sees linked ward records only (`EXISTS (SELECT 1 FROM dbo.StudentGuardians sg JOIN dbo.Guardians g ON g.GuardianId = sg.GuardianId WHERE sg.StudentId = s.StudentId AND g.UserId = @RequestingUserId)`).
+- **Parent (`PAR`):** Sees linked ward records only (`EXISTS (SELECT 1 FROM CMS.StudentGuardians sg JOIN CMS.Guardians g ON g.GuardianId = sg.GuardianId WHERE sg.StudentId = s.StudentId AND g.UserId = @RequestingUserId)`).
 - **Faculty (`FAC`):** Sees students/attendance/marks strictly for sections and courses assigned in `SubjectAllocations` for the active academic year.
 - **HOD (`HOD`):** Sees students, faculty, timetable, attendance, and approvals strictly within `Departments.HodEmployeeId = @LinkedEmployeeId`.
 - **Defence-in-Depth (`[Production-Grade Upgrade]`):** SQL Server Row-Level Security (`CREATE SECURITY POLICY`) using `SESSION_CONTEXT(N'UserId')` set on connection open by `SqlHelper` may be layered on `Students`, `Payments`, and `Results` without altering SP signatures.
@@ -344,8 +357,8 @@ Row-level scoping is enforced **inside stored procedures** via `@RequestingUserI
 
 ## 7. Audit & Append-Only Governance
 
-- Stored procedures performing Create, Update, Delete, Approve, Reject, Lock, Publish, or Export operations insert into `dbo.AuditLog` with `OldValue` and `NewValue` JSON (`FOR JSON PATH, WITHOUT_ARRAY_WRAPPER`) and `@CorrelationId` inside the same explicit SQL transaction.
-- `dbo.LoginAudit` records all authentication attempts (success, wrong credentials, account lockout, 2FA OTP verification failures).
+- Stored procedures performing Create, Update, Delete, Approve, Reject, Lock, Publish, or Export operations insert into `CMS.AuditLog` with `OldValue` and `NewValue` JSON (`FOR JSON PATH, WITHOUT_ARRAY_WRAPPER`) and `@CorrelationId` inside the same explicit SQL transaction.
+- `CMS.LoginAudit` records all authentication attempts (success, wrong credentials, account lockout, 2FA OTP verification failures).
 - `AuditLog`, `LoginAudit`, `ApplicationStatusHistory`, `PaymentWebhookEvents`, `BiometricSyncLogs`, and `FeeReminders` are strictly append-only (`cms_app` cannot execute `UPDATE` or `DELETE` on `AuditLog` or `LoginAudit`).
 
 ---
@@ -363,19 +376,19 @@ Row-level scoping is enforced **inside stored procedures** via `@RequestingUserI
 
 ---
 
-## 9. User-Defined Table Types / TVPs (`UserDefinedTypes/`)
+## 9. User-Defined Table Types / TVPs (`CMS` Schema)
 
-Defined in `CMS.Database/UserDefinedTypes/` and passed from `CMS.DataAccess` via `SqlDbType.Structured`:
+Defined in `DB/CMS_tables.sql` (and mirrored in `CMS.Database/UserDefinedTypes/` if SSDT is added) and passed from `CMS.DataAccess` via `SqlDbType.Structured`:
 
 ```sql
-CREATE TYPE dbo.AttendanceDetailType AS TABLE (
+CREATE TYPE CMS.AttendanceDetailType AS TABLE (
     StudentId INT NOT NULL,
     Status    CHAR(2) NOT NULL CHECK (Status IN ('P','A','L','OD')),
     Remarks   NVARCHAR(200) NULL,
     PRIMARY KEY (StudentId)
 );
 
-CREATE TYPE dbo.MarkEntryType AS TABLE (
+CREATE TYPE CMS.MarkEntryType AS TABLE (
     StudentId     INT NOT NULL,
     MarksObtained DECIMAL(6,2) NULL,
     IsAbsent      BIT NOT NULL DEFAULT 0,
@@ -383,11 +396,11 @@ CREATE TYPE dbo.MarkEntryType AS TABLE (
     PRIMARY KEY (StudentId)
 );
 
-CREATE TYPE dbo.IdListType AS TABLE (
+CREATE TYPE CMS.IdListType AS TABLE (
     Id INT NOT NULL PRIMARY KEY
 );
 
-CREATE TYPE dbo.BigIntIdListType AS TABLE (
+CREATE TYPE CMS.BigIntIdListType AS TABLE (
     Id BIGINT NOT NULL PRIMARY KEY
 );
 ```
@@ -413,16 +426,16 @@ All **12 sample SPs from `CMS-PRD-BRD-001` v1.0 §10.2** appear verbatim below a
 | 11 | `ADM` | `usp_ADM_Application_ConfirmToStudent` | Convert `Admitted` application to `Students` (`Seq_EnrolmentNo`) + `Users` + `Guardians` | `@ApplicationId INT`, `@BatchId INT`, `@SectionId INT`, `@RequestingUserId INT`, `@StudentId INT OUTPUT`, `@EnrolmentNo NVARCHAR(30) OUTPUT` |
 | 12 | `STU` | **`usp_STU_Student_Search`** *(PDF §10.2)* | Paged search scoped by `@RequestingUserId`/`@RequestingRole` (`OFFSET/FETCH`) | `@Search NVARCHAR(100)`, `@ProgramId INT NULL`, `@BatchId INT NULL`, `@SectionId INT NULL`, `@Status VARCHAR(15) NULL`, `@RequestingUserId INT`, `@RequestingRole VARCHAR(10)`, `@PageNo INT`, `@PageSize INT`, `@TotalCount INT OUTPUT` |
 | 13 | `STU` | `usp_STU_Student_Get360` | Multi-resultset 360 view (profile, attendance %, results, dues, library, hostel) | `@StudentId INT`, `@RequestingUserId INT`, `@RequestingRole VARCHAR(10)` |
-| 14 | `STU` | `usp_STU_Promotion_Execute` | Bulk semester promotion (`IdListType` TVP) + `Promotions` + `StudentEnrollments` | `@FromYearId INT`, `@ToYearId INT`, `@ToSemesterNo TINYINT`, `@StudentIds dbo.IdListType READONLY`, `@RequestingUserId INT`, `@CorrelationId UNIQUEIDENTIFIER` |
+| 14 | `STU` | `usp_STU_Promotion_Execute` | Bulk semester promotion (`IdListType` TVP) + `Promotions` + `StudentEnrollments` | `@FromYearId INT`, `@ToYearId INT`, `@ToSemesterNo TINYINT`, `@StudentIds CMS.IdListType READONLY`, `@RequestingUserId INT`, `@CorrelationId UNIQUEIDENTIFIER` |
 | 15 | `STU` | `usp_STU_ProfileUpdateRequest_Decide` | Approve/reject `ProfileUpdateRequests` with `RowVer` check + update `Students` + `AuditLog` | `@RequestId INT`, `@Decision VARCHAR(20)`, `@ReviewRemarks NVARCHAR(500)`, `@RowVer BINARY(8)`, `@RequestingUserId INT`, `@CorrelationId UNIQUEIDENTIFIER` |
 | 16 | `FAC` | `usp_FAC_Leave_Apply` | Validate available `LeaveBalances` and insert pending `LeaveApplications` | `@EmployeeId INT`, `@LeaveTypeId INT`, `@FromDate DATE`, `@ToDate DATE`, `@Days DECIMAL(4,1)`, `@Reason NVARCHAR(500)`, `@RequestingUserId INT`, `@LeaveId INT OUTPUT` |
 | 17 | `FAC` | `usp_FAC_Leave_Decide` | Approve/reject `LeaveApplications` with `RowVer` check and deduct `LeaveBalances` | `@LeaveId INT`, `@Decision VARCHAR(20)`, `@RowVer BINARY(8)`, `@RequestingUserId INT`, `@CorrelationId UNIQUEIDENTIFIER` |
 | 18 | `TT` | `usp_TT_Entry_Upsert` | 3-way clash check (Section/Faculty/Room) + upsert `TimetableEntries` + `AuditLog` | `@AcademicYearId INT`, `@SectionId INT`, `@DayOfWeek TINYINT`, `@PeriodId INT`, `@CourseId INT`, `@EmployeeId INT`, `@RoomId INT`, `@RequestingUserId INT`, `@CorrelationId UNIQUEIDENTIFIER` |
-| 19 | `ATT` | **`usp_ATT_Attendance_SaveBulk`** *(PDF §10.2)* | Insert `AttendanceSessions` + `AttendanceDetails` (`TVP`), detect `<75%`, queue `AttendanceAlerts` & `Notifications` | `@SessionInfo NVARCHAR(MAX)` (`AcademicYearId`, `SectionId`, `CourseId`, `EmployeeId`, `PeriodId`, `SessionDate`, `TimetableEntryId`), `@Details dbo.AttendanceDetailType READONLY`, `@SessionId BIGINT OUTPUT`, `@AlertsQueued INT OUTPUT` |
+| 19 | `ATT` | **`usp_ATT_Attendance_SaveBulk`** *(PDF §10.2)* | Insert `AttendanceSessions` + `AttendanceDetails` (`TVP`), detect `<75%`, queue `AttendanceAlerts` & `Notifications` | `@SessionInfo NVARCHAR(MAX)` (`AcademicYearId`, `SectionId`, `CourseId`, `EmployeeId`, `PeriodId`, `SessionDate`, `TimetableEntryId`), `@Details CMS.AttendanceDetailType READONLY`, `@SessionId BIGINT OUTPUT`, `@AlertsQueued INT OUTPUT` |
 | 20 | `ATT` | **`usp_ATT_Report_Shortage`** *(PDF §10.2)* | List students below threshold factoring approved `AttendanceCondonations` | `@SectionId INT`, `@CourseId INT NULL`, `@Threshold DECIMAL(5,2)`, `@FromDate DATE`, `@ToDate DATE` |
 | 21 | `ATT` | `usp_ATT_Biometric_SyncBatch` | Upsert `EmployeeAttendance` + write `BiometricSyncLogs` idempotently (`FR-ATT-06`) | `@DeviceId NVARCHAR(50)`, `@SourceType VARCHAR(20)`, `@BatchRef NVARCHAR(100)`, `@RowsJson NVARCHAR(MAX)`, `@SyncLogId BIGINT OUTPUT` |
 | 22 | `EXM` | `usp_EXM_HallTicket_Generate` | Check attendance % & fee dues; generate eligible + exception list (`Seq_HallTicketNo`) | `@ExamId INT`, `@ProgramId INT`, `@RequestingUserId INT` |
-| 23 | `EXM` | **`usp_EXM_Marks_SaveBulk`** *(PDF §10.2)* | Validate `MaxMarks` & lock state; merge `Marks` (`TVP`, incl. `IsMalpractice`) + `AuditLog` | `@ExamId INT`, `@CourseId INT`, `@ExamTypeId INT`, `@Marks dbo.MarkEntryType READONLY`, `@RequestingUserId INT`, `@CorrelationId UNIQUEIDENTIFIER` |
+| 23 | `EXM` | **`usp_EXM_Marks_SaveBulk`** *(PDF §10.2)* | Validate `MaxMarks` & lock state; merge `Marks` (`TVP`, incl. `IsMalpractice`) + `AuditLog` | `@ExamId INT`, `@CourseId INT`, `@ExamTypeId INT`, `@Marks CMS.MarkEntryType READONLY`, `@RequestingUserId INT`, `@CorrelationId UNIQUEIDENTIFIER` |
 | 24 | `EXM` | **`usp_EXM_Result_Process`** *(PDF §10.2)* | Verify all marks locked; compute weighted totals, grades, SGPA, CGPA, backlogs | `@ExamId INT`, `@ProgramId INT`, `@Semester TINYINT`, `@RequestingUserId INT`, `@ProcessedCount INT OUTPUT` |
 | 25 | `FEE` | **`usp_FEE_Demand_Generate`** *(PDF §10.2)* | Bulk generate `StudentFeeDemands` for term from `FeeStructureDetails` | `@AcademicYearId INT`, `@ProgramId INT`, `@Term TINYINT`, `@RequestingUserId INT`, `@DemandsCreated INT OUTPUT` |
 | 26 | `FEE` | **`usp_FEE_Payment_Insert`** *(PDF §10.2)* | Atomic payment + `PaymentDetails` + update `StudentFeeDemands` (`RowVer`) + `Seq_ReceiptNo` + `IdempotencyKeys` + queue receipt notification | `@StudentId INT`, `@Amount DECIMAL(12,2)`, `@Mode VARCHAR(15)`, `@TxnRef NVARCHAR(100)`, `@GatewayTxnId NVARCHAR(100) NULL`, `@IdempotencyKey NVARCHAR(100) NULL`, `@AllocationsJson NVARCHAR(MAX)`, `@RequestingUserId INT`, `@PaymentId BIGINT OUTPUT`, `@ReceiptNo NVARCHAR(30) OUTPUT` |
@@ -440,40 +453,41 @@ All **12 sample SPs from `CMS-PRD-BRD-001` v1.0 §10.2** appear verbatim below a
 ## 11. Concurrency, Sequences & 7-Year `AuditLog` Partitioning (`[Production-Grade Upgrade]`)
 
 ### 11.1 `ROWVERSION` Optimistic Concurrency
-- `RowVer ROWVERSION NOT NULL` is enforced on high-contention mutable tables: `StudentFeeDemands`, `Payments`, `Marks`, `BookCopies`, `HostelRooms`, `ProfileUpdateRequests`, `AttendanceCondonations`, `LeaveApplications`, `Revaluations`.
-- Every update SP accepts `@RowVer BINARY(8)` and filters `WHERE <PK> = @Id AND RowVer = @RowVer`. When `@@ROWCOUNT = 0`, the SP throws SQL error `50009` (`CONCURRENCY_CONFLICT`), which `CMS.DataAccess` / `CMS.Api` maps to HTTP `409 Conflict`.
+- `rowVersion ROWVERSION NOT NULL` is enforced on mutable tables (including high-contention tables: `StudentFeeDemands`, `Payments`, `Marks`, `BookCopies`, `HostelRooms`, `ProfileUpdateRequests`, `AttendanceCondonations`, `LeaveApplications`, `Revaluations`).
+- Every update SP accepts `@RowVer BINARY(8)` and filters `WHERE <PK> = @Id AND rowVersion = @RowVer`. When `@@ROWCOUNT = 0`, the SP throws SQL error `50009` (`CONCURRENCY_CONFLICT`), which `CMS.DataAccess` / `CMS.Api` maps to HTTP `409 Conflict`.
 
 ### 11.2 SQL `SEQUENCE` Objects & Gap-Safe Sequential Numbering
-- Define four schema sequences in `CMS.Database/Sequences/` (`START WITH 1 INCREMENT BY 1 NO CYCLE`):
-  - `dbo.Seq_ApplicationNo` (e.g., `APP-2026-000001`)
-  - `dbo.Seq_EnrolmentNo` (e.g., `ENR-2026-000001`)
-  - `dbo.Seq_HallTicketNo` (e.g., `HT-2026-000001`)
-  - `dbo.Seq_ReceiptNo` (e.g., `RCP-2627-000001`)
-- **Trade-off Note:** `NEXT VALUE FOR dbo.Seq_*` provides high-throughput lock-free uniqueness under peak load (`1,500` concurrent users). If statutory accounting audit requires zero numeric gaps on `ReceiptNo` (even across rolled-back payments), maintain a `ReceiptCounters(AcademicYearId INT PK, LastNumber INT NOT NULL)` row updated with `UPDLOCK, HOLDLOCK` inside the payment commit transaction.
+- Define four schema sequences in `DB/CMS_tables.sql` (`START WITH 1 INCREMENT BY 1 NO CYCLE`):
+  - `CMS.Seq_ApplicationNo` (e.g., `APP-2026-000001`)
+  - `CMS.Seq_EnrolmentNo` (e.g., `ENR-2026-000001`)
+  - `CMS.Seq_HallTicketNo` (e.g., `HT-2026-000001`)
+  - `CMS.Seq_ReceiptNo` (e.g., `RCP-2627-000001`)
+- **Trade-off Note:** `NEXT VALUE FOR CMS.Seq_*` provides high-throughput lock-free uniqueness under peak load (`1,500` concurrent users). If statutory accounting audit requires zero numeric gaps on `ReceiptNo` (even across rolled-back payments), maintain a `CMS.ReceiptCounters(AcademicYearId INT PK, LastNumber INT NOT NULL)` row updated with `UPDLOCK, HOLDLOCK` inside the payment commit transaction.
 
 ### 11.3 7-Year `AuditLog` Partitioning & Archival (`NFR-10`)
-- Partition `dbo.AuditLog` on `Timestamp DATETIME2(0)` using yearly range boundaries (`PF_AuditLog_Yearly` + `PS_AuditLog_Yearly` — supported in SQL Server 2016 SP1+ Standard through **SQL Server 2022/2025**).
+- Partition `CMS.AuditLog` on `Timestamp DATETIME2(0)` using yearly range boundaries (`PF_AuditLog_Yearly` + `PS_AuditLog_Yearly` — supported in SQL Server 2016 SP1+ Standard through **SQL Server 2019/2022/2025**).
 - Enable **`DATA_COMPRESSION = PAGE`** on historical yearly partitions (`> 1 year` old), reducing storage footprint by ~`60–75%`.
-- **Annual Retention & Purge Workflow:** Keep 7 active yearly partitions online (`NFR-10`). Annually, a scheduled DBA job executes `ALTER TABLE dbo.AuditLog SWITCH PARTITION 1 TO dbo.AuditLog_Archive_YYYY`, exports the switched staging table to immutable compressed Parquet/JSON in cold archive storage with SHA-256 verification, and `TRUNCATE`s the staging partition with **zero locking** on active transactions.
+- **Annual Retention & Purge Workflow:** Keep 7 active yearly partitions online (`NFR-10`). Annually, a scheduled DBA job executes `ALTER TABLE CMS.AuditLog SWITCH PARTITION 1 TO CMS.AuditLog_Archive_YYYY`, exports the switched staging table to immutable compressed Parquet/JSON in cold archive storage with SHA-256 verification, and `TRUNCATE`s the staging partition with **zero locking** on active transactions.
 
 ---
 
-## 12. Migration & SSDT Deployment Order (`CMS.Database`, `DacFx 170.6.60`)
+## 12. Migration & Deployment Order (`DB/CMS_tables.sql`, `DB/CMS_sample_data.sql`, `DB/CMS_Procedures.sql`)
 
-1. Partition Functions & Schemes (`Storage/PF_AuditLog_Yearly.sql`, `PS_AuditLog_Yearly.sql`)
-2. Sequences (`Sequences/Seq_ApplicationNo.sql`, `Seq_EnrolmentNo.sql`, `Seq_HallTicketNo.sql`, `Seq_ReceiptNo.sql`)
-3. User-Defined Table Types (`UserDefinedTypes/AttendanceDetailType.sql`, `MarkEntryType.sql`, `IdListType.sql`, `BigIntIdListType.sql`)
-4. Security tables (`Users`, `Roles`, `Permissions`, `UserRoles`, `RolePermissions`, `RefreshTokens`, `LoginAudit`, `PasswordResetTokens`, `UserOtps`)
-5. Master tables (`GradeSchemes`, `GradeSchemeDetails`, `AcademicYears`, `Semesters`, `Departments`, `Programs`, `Courses`, `Sections`, `Batches`, `Holidays`, `InstitutionProfile`)
-6. Staff tables (`Employees`, `Qualifications`, `SubjectAllocations`, `LeaveTypes`, `LeaveApplications`, `LeaveBalances`, `FeedbackCycles`, `FeedbackSubmissions`, `FeedbackResponses`) — *alter `Departments.HodEmployeeId` FK afterwards*
-7. Admissions tables (`Applications`, `ApplicationDocuments`, `ApplicationStatusHistory`, `Quotas`, `MeritLists`, `MeritListItems`)
-8. Student tables (`Students`, `Guardians`, `StudentGuardians`, `StudentDocuments`, `StudentAcademicHistory`, `StudentEnrollments`, `Promotions`, `ProfileUpdateRequests`)
-9. Timetable tables (`Periods`, `Rooms`, `TimetableEntries`, `Substitutions`)
-10. Attendance tables (`AttendanceSessions`, `AttendanceDetails`, `AttendanceEditRequests`, `AttendanceAlerts`, `AttendanceCondonations`, `BiometricSyncLogs`, `EmployeeAttendance`, `BiometricRawPunches`)
-11. Exams tables (`ExamTypes`, `Exams`, `ExamSchedules`, `HallTickets`, `Marks`, `Results`, `ResultDetails`, `Revaluations`)
-12. Fees tables (`FeeHeads`, `FeeStructures`, `FeeStructureDetails`, `StudentFeeDemands`, `Payments`, `PaymentDetails`, `Concessions`, `Refunds`, `PaymentWebhookEvents`, `LateFeeRules`, `FeeReminders`, `AccountingExports`, `IdempotencyKeys`) — *deployed before Library fines & Hostel/Transport fee linkages*
-13. Library tables (`Books`, `BookCopies`, `Members`, `Issues`, `Reservations`, `Fines`)
-14. Hostel & Transport tables (`Hostels`, `HostelRooms`, `HostelAllocations`, `Routes`, `Stops`, `Vehicles`, `TransportAllocations`)
-15. Communication tables (`Notices`, `NoticeTargets`, `Notifications`, `MessageTemplates`, `Events`, `Grievances`, `GrievanceComments`)
-16. Audit table (`AuditLog` on `PS_AuditLog_Yearly`)
-17. Views & Functions → 18. Stored Procedures (`usp_*`) → 19. Post-Deployment Seed Scripts → 20. Permissions (`GRANT EXECUTE` on `dbo` stored procedures to `cms_app`; deny direct table `SELECT`/`INSERT`/`UPDATE`/`DELETE`).
+0. Schema (`CMS`) & Database Options (`READ_COMMITTED_SNAPSHOT ON`)
+1. Partition Functions & Schemes (`PF_AuditLog_Yearly`, `PS_AuditLog_Yearly`)
+2. Sequences (`CMS.Seq_ApplicationNo`, `CMS.Seq_EnrolmentNo`, `CMS.Seq_HallTicketNo`, `CMS.Seq_ReceiptNo`)
+3. User-Defined Table Types (`CMS.AttendanceDetailType`, `CMS.MarkEntryType`, `CMS.IdListType`, `CMS.BigIntIdListType`)
+4. Security tables (`CMS.Users`, `CMS.Roles`, `CMS.Permissions`, `CMS.UserRoles`, `CMS.RolePermissions`, `CMS.RefreshTokens`, `CMS.LoginAudit`, `CMS.PasswordResetTokens`, `CMS.UserOtps`)
+5. Master tables (`CMS.GradeSchemes`, `CMS.GradeSchemeDetails`, `CMS.AcademicYears`, `CMS.Semesters`, `CMS.Departments`, `CMS.Programs`, `CMS.Courses`, `CMS.Sections`, `CMS.Batches`, `CMS.Holidays`, `CMS.InstitutionProfile`)
+6. Staff tables (`CMS.Employees`, `CMS.Qualifications`, `CMS.SubjectAllocations`, `CMS.LeaveTypes`, `CMS.LeaveApplications`, `CMS.LeaveBalances`, `CMS.FeedbackCycles`, `CMS.FeedbackSubmissions`, `CMS.FeedbackResponses`) — *alter `CMS.Departments.HodEmployeeId` FK afterwards*
+7. Admissions & Fees foundation — *note circular/cross-reference: `CMS.Applications.ApplicationFeePaymentId` FK -> `CMS.Payments` and `CMS.Applications.ConvertedStudentId` FK -> `CMS.Students` are added via `ALTER TABLE` after `Students` and `Payments` are created* (`CMS.Applications`, `CMS.ApplicationDocuments`, `CMS.ApplicationStatusHistory`, `CMS.Quotas`, `CMS.MeritLists`, `CMS.MeritListItems`)
+8. Student tables (`CMS.Students`, `CMS.Guardians`, `CMS.StudentGuardians`, `CMS.StudentDocuments`, `CMS.StudentAcademicHistory`, `CMS.StudentEnrollments`, `CMS.Promotions`, `CMS.ProfileUpdateRequests`)
+9. Timetable tables (`CMS.Periods`, `CMS.Rooms`, `CMS.TimetableEntries`, `CMS.Substitutions`)
+10. Attendance tables (`CMS.AttendanceSessions`, `CMS.AttendanceDetails`, `CMS.AttendanceEditRequests`, `CMS.AttendanceAlerts`, `CMS.AttendanceCondonations`, `CMS.BiometricSyncLogs`, `CMS.EmployeeAttendance`, `CMS.BiometricRawPunches`)
+11. Exams tables (`CMS.ExamTypes`, `CMS.Exams`, `CMS.ExamSchedules`, `CMS.HallTickets`, `CMS.Marks`, `CMS.Results`, `CMS.ResultDetails`, `CMS.Revaluations`)
+12. Communication & Notifications (`CMS.Notices`, `CMS.NoticeTargets`, `CMS.Notifications`, `CMS.MessageTemplates`, `CMS.Events`, `CMS.Grievances`, `CMS.GrievanceComments`) — *deployed before `CMS.FeeReminders` which references `CMS.Notifications`*
+13. Fees tables (`CMS.FeeHeads`, `CMS.FeeStructures`, `CMS.FeeStructureDetails`, `CMS.StudentFeeDemands`, `CMS.Payments`, `CMS.PaymentDetails`, `CMS.Concessions`, `CMS.Refunds`, `CMS.PaymentWebhookEvents`, `CMS.LateFeeRules`, `CMS.FeeReminders`, `CMS.AccountingExports`, `CMS.IdempotencyKeys`) — *deployed before Library fines & Hostel/Transport fee linkages*
+14. Library tables (`CMS.Books`, `CMS.BookCopies`, `CMS.Members`, `CMS.Issues`, `CMS.Reservations`, `CMS.Fines`)
+15. Hostel & Transport tables (`CMS.Hostels`, `CMS.HostelRooms`, `CMS.HostelAllocations`, `CMS.Routes`, `CMS.Stops`, `CMS.Vehicles`, `CMS.TransportAllocations`)
+16. Audit table (`CMS.AuditLog` on `PS_AuditLog_Yearly`)
+17. Nonclustered FK & query indexes → 18. Stored Procedures (`DB/CMS_Procedures.sql`) → 19. Seed & Sample Data (`DB/CMS_sample_data.sql`) → 20. Permissions (`GRANT EXECUTE ON SCHEMA::CMS TO cms_app`).
