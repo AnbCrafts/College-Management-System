@@ -1,0 +1,56 @@
+# Visual Studio / IDE
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# .NET Build Artifacts
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Ll]og/
+[Ll]ogs/
+*.nupkg
+*.snupkg
+artifacts/
+TestResults/
+coverage*/
+
+# SQL Server / SSDT
+*.dbmdl
+*.jfm
+*.dacpac
+*.refactorlog
+
+# Local Secrets & Environment Files
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+Web.Debug.config
+Web.Release.config
+
+# Node / Frontend Tooling
+node_modules/
+npm-debug.log*
+
+# OS Files
+Thumbs.db
+.DS_Store
