@@ -1,0 +1,1492 @@
+/* ============================================================================
+   Project     : College Management System (CMS)
+   File        : DB/CMS_Procedures_exm.sql
+   Purpose     : Examinations & Results stored procedures (ExamTypes, Exams,
+                 ExamSchedules, HallTickets eligibility & generation, Bulk TVP
+                 Marks entry/lock/approval, Revaluations, SGPA/CGPA Result
+                 Processing, Result Publication, and Exam Analytics) under CMS.
+   Standards   :
+     - Schema: CMS (CMS.usp_EXM_*)
+     - SET NOCOUNT ON, SET XACT_ABORT ON, TRY...CATCH + THROW
+     - Compulsory 4-part header comment on EVERY stored procedure:
+       1. Procedure Name & Purpose
+       2. Parameters (Name | Type | Use)
+       3. Created On / Created By (anb/avi) / Last Updated
+       4. Related Tables Used
+   Created On  : 2026-12-02 14:48:00 IST
+   Created By  : anb
+   Last Updated: 2026-12-02 14:48:00 IST (anb) - Initial EXM procedures creation
+   ============================================================================ */
+
+USE [CMS];
+GO
+
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_HallTicket_Generate
+      Purpose        : Evaluates attendance (>=75% or condoned) and fee-due
+                       eligibility for students in an Exam, issues HallTickets
+                       via CMS.Seq_HallTicketNo for eligible students, records
+                       withheld reasons for ineligible students, and logs AuditLog.
+   2. Parameters     :
+      - @ExamId               | INT                   | INPUT | Target ExamId
+      - @ProgramId            | INT NULL              | INPUT | Optional ProgramId override
+      - @RequireClearDues     | BIT = 1               | INPUT | Block if unpaid dues > 0
+      - @RequireMinAttendance | BIT = 1               | INPUT | Block if attendance < threshold
+      - @MinAttendancePercent | DECIMAL(5,2) = 75.00  | INPUT | Attendance threshold %
+      - @RequestingUserId     | INT                   | INPUT | Exam Controller UserId
+      - @ActingUserName       | NVARCHAR(100)         | INPUT | Acting username
+      - @CorrelationId        | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+   3. Created On     : 2026-12-02 14:48:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-02 14:48:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.Exams (Read)
+      - CMS.AcademicYears (Read)
+      - CMS.Students (Read)
+      - CMS.StudentFeeDemands (Read)
+      - CMS.AttendanceDetails (Read)
+      - CMS.AttendanceSessions (Read)
+      - CMS.AttendanceCondonations (Read)
+      - CMS.HallTickets (Read, Insert, Update)
+      - CMS.AuditLog (Insert)
+      - CMS.Seq_HallTicketNo (Sequence)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_HallTicket_Generate
+    @ExamId               INT,
+    @ProgramId            INT = NULL,
+    @RequireClearDues     BIT = 1,
+    @RequireMinAttendance BIT = 1,
+    @MinAttendancePercent DECIMAL(5,2) = 75.00,
+    @RequestingUserId     INT,
+    @ActingUserName       NVARCHAR(100) = N'anb',
+    @CorrelationId        UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @AcademicYearId INT;
+    DECLARE @SemesterNo TINYINT;
+    DECLARE @ExamProgramId INT;
+    DECLARE @YearStart INT;
+
+    SELECT
+        @AcademicYearId = e.AcademicYearId,
+        @SemesterNo     = e.SemesterNo,
+        @ExamProgramId  = e.ProgramId,
+        @YearStart      = YEAR(ay.StartDate)
+    FROM CMS.Exams e
+    JOIN CMS.AcademicYears ay ON ay.AcademicYearId = e.AcademicYearId
+    WHERE e.ExamId = @ExamId AND e.isDeleted = 0;
+
+    IF @ExamProgramId IS NULL
+        THROW 50001, 'Exam not found.', 1;
+
+    IF @ProgramId IS NULL SET @ProgramId = @ExamProgramId;
+
+    DECLARE @Candidates TABLE (
+        StudentId      INT NOT NULL PRIMARY KEY,
+        IsEligible     BIT NOT NULL,
+        WithheldReason NVARCHAR(300) NULL
+    );
+
+    INSERT INTO @Candidates (StudentId, IsEligible, WithheldReason)
+    SELECT
+        s.StudentId,
+        CASE
+            WHEN s.Status <> 'Active' THEN 0
+            WHEN @RequireClearDues = 1 AND COALESCE(dues.TotalDue, 0) > 0 THEN 0
+            WHEN @RequireMinAttendance = 1 AND att.TotalSessions > 0 AND COALESCE(cond.CondonedPercent, att.AttPct) < @MinAttendancePercent THEN 0
+            ELSE 1
+        END,
+        CASE
+            WHEN s.Status <> 'Active' THEN CONCAT(N'Student status is ', s.Status)
+            WHEN @RequireClearDues = 1 AND COALESCE(dues.TotalDue, 0) > 0 THEN CONCAT(N'Pending fee dues: INR ', COALESCE(dues.TotalDue, 0))
+            WHEN @RequireMinAttendance = 1 AND att.TotalSessions > 0 AND COALESCE(cond.CondonedPercent, att.AttPct) < @MinAttendancePercent THEN CONCAT(N'Attendance shortage: ', att.AttPct, N'% (< ', @MinAttendancePercent, N'%)')
+            ELSE NULL
+        END
+    FROM CMS.Students s
+    OUTER APPLY (
+        SELECT SUM(d.Amount - d.ConcessionAmount + d.LateFee - d.PaidAmount) AS TotalDue
+        FROM CMS.StudentFeeDemands d
+        WHERE d.StudentId = s.StudentId AND d.Status IN ('Pending','Partial') AND d.isDeleted = 0
+    ) dues
+    OUTER APPLY (
+        SELECT
+            COUNT(ad.SessionId) AS TotalSessions,
+            CAST(ROUND(100.0 * SUM(CASE WHEN ad.Status IN ('P','L','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(ad.SessionId), 0), 2) AS DECIMAL(5,2)) AS AttPct
+        FROM CMS.AttendanceDetails ad
+        JOIN CMS.AttendanceSessions ats ON ats.SessionId = ad.SessionId
+        WHERE ad.StudentId = s.StudentId AND ats.AcademicYearId = @AcademicYearId
+          AND ad.isDeleted = 0 AND ats.isDeleted = 0
+    ) att
+    OUTER APPLY (
+        SELECT TOP (1) ac.CondonedPercent
+        FROM CMS.AttendanceCondonations ac
+        WHERE ac.StudentId = s.StudentId AND ac.AcademicYearId = @AcademicYearId
+          AND ac.SemesterNo = @SemesterNo AND ac.CourseId IS NULL
+          AND ac.Status = 'Approved' AND ac.isDeleted = 0
+    ) cond
+    WHERE s.ProgramId = @ProgramId
+      AND s.CurrentSemesterNo = @SemesterNo
+      AND s.isDeleted = 0;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        -- Update existing records if eligibility changed
+        UPDATE ht
+        SET ht.IsEligible     = c.IsEligible,
+            ht.WithheldReason = c.WithheldReason,
+            ht.GeneratedOn    = @Now,
+            ht.updatedBy      = @ActingUserName,
+            ht.updatedAt      = @Now,
+            ht.correlationId  = @CorrelationId,
+            ht.logs           = N'Hall ticket eligibility refreshed'
+        FROM CMS.HallTickets ht
+        JOIN @Candidates c ON c.StudentId = ht.StudentId
+        WHERE ht.ExamId = @ExamId AND ht.isDeleted = 0;
+
+        -- Insert new hall tickets using Seq_HallTicketNo
+        INSERT INTO CMS.HallTickets (
+            ExamId, StudentId, HallTicketNo, IsEligible, WithheldReason, GeneratedOn,
+            createdBy, createdAt, logs, correlationId
+        )
+        SELECT
+            @ExamId,
+            c.StudentId,
+            CONCAT(N'HT-', @YearStart, N'-', RIGHT(CONCAT(N'000000', NEXT VALUE FOR CMS.Seq_HallTicketNo), 6)),
+            c.IsEligible,
+            c.WithheldReason,
+            @Now,
+            @ActingUserName,
+            @Now,
+            N'Hall ticket generated',
+            @CorrelationId
+        FROM @Candidates c
+        WHERE NOT EXISTS (
+            SELECT 1 FROM CMS.HallTickets ht
+            WHERE ht.ExamId = @ExamId AND ht.StudentId = c.StudentId AND ht.isDeleted = 0
+        );
+
+        INSERT INTO CMS.AuditLog (
+            Entity, EntityId, [Action], OldValue, NewValue, UserId,
+            correlationId, [Timestamp], createdBy, createdAt, logs
+        )
+        VALUES (
+            N'HallTickets', CONVERT(NVARCHAR(50), @ExamId), 'Create', NULL,
+            (SELECT COUNT(1) AS Total, SUM(CASE WHEN IsEligible = 1 THEN 1 ELSE 0 END) AS Eligible, SUM(CASE WHEN IsEligible = 0 THEN 1 ELSE 0 END) AS Withheld FROM @Candidates FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
+            @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,
+            N'Hall tickets generated for exam'
+        );
+
+        COMMIT TRANSACTION;
+
+        SELECT
+            COUNT(1) AS TotalCandidates,
+            SUM(CASE WHEN IsEligible = 1 THEN 1 ELSE 0 END) AS EligibleCount,
+            SUM(CASE WHEN IsEligible = 0 THEN 1 ELSE 0 END) AS WithheldCount
+        FROM @Candidates;
+
+        SELECT ht.HallTicketId, ht.StudentId, s.EnrolmentNo, CONCAT(s.FirstName, N' ', s.LastName) AS StudentName, ht.WithheldReason
+        FROM CMS.HallTickets ht
+        JOIN CMS.Students s ON s.StudentId = ht.StudentId
+        WHERE ht.ExamId = @ExamId AND ht.IsEligible = 0 AND ht.isDeleted = 0
+        ORDER BY s.EnrolmentNo;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_Marks_SaveBulk
+      Purpose        : Validates faculty allocation scope, ExamSchedules.MaxMarks,
+                       malpractice rules, and lock state, then merges bulk student
+                       marks via CMS.MarkEntryType TVP + AuditLog (FR-EXM-04).
+   2. Parameters     :
+      - @ExamId           | INT                   | INPUT | Target ExamId
+      - @CourseId         | INT                   | INPUT | Target CourseId
+      - @ExamTypeId       | INT                   | INPUT | Target ExamTypeId
+      - @Marks            | CMS.MarkEntryType TVP | INPUT | Bulk student marks rows
+      - @RequestingUserId | INT                   | INPUT | Faculty/caller UserId
+      - @RequestingRole   | VARCHAR(10)           | INPUT | Caller RoleCode
+      - @ActingUserName   | NVARCHAR(100)         | INPUT | Caller username
+      - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+   3. Created On     : 2026-12-02 14:48:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-02 14:48:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.Exams (Read)
+      - CMS.ExamSchedules (Read)
+      - CMS.Marks (Read, Insert, Update)
+      - CMS.SubjectAllocations (Read)
+      - CMS.Users (Read)
+      - CMS.AuditLog (Insert)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_Marks_SaveBulk
+    @ExamId           INT,
+    @CourseId         INT,
+    @ExamTypeId       INT,
+    @Marks            CMS.MarkEntryType READONLY,
+    @RequestingUserId INT,
+    @RequestingRole   VARCHAR(10) = 'FAC',
+    @ActingUserName   NVARCHAR(100) = N'anb',
+    @CorrelationId    UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @ScheduleId INT;
+    DECLARE @MaxMarks DECIMAL(6,2);
+    DECLARE @AcademicYearId INT;
+    DECLARE @ExamStatus VARCHAR(20);
+    DECLARE @LinkedEmpId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+
+    SELECT @AcademicYearId = AcademicYearId, @ExamStatus = Status
+    FROM CMS.Exams WHERE ExamId = @ExamId AND isDeleted = 0;
+
+    IF @ExamStatus IS NULL
+        THROW 50001, 'Exam not found.', 1;
+
+    IF @ExamStatus IN ('MarksLocked','Processed','Published')
+        THROW 50004, 'MARKS_LOCKED: Exam is already locked or processed.', 1;
+
+    SELECT @ScheduleId = ScheduleId, @MaxMarks = MaxMarks
+    FROM CMS.ExamSchedules
+    WHERE ExamId = @ExamId AND CourseId = @CourseId AND ExamTypeId = @ExamTypeId AND isDeleted = 0;
+
+    IF @ScheduleId IS NULL
+        THROW 50001, 'ExamSchedule not found for this exam, course, and exam type.', 1;
+
+    IF @RequestingRole = 'FAC'
+    BEGIN
+        IF NOT EXISTS (
+            SELECT 1 FROM CMS.SubjectAllocations sa
+            WHERE sa.EmployeeId = @LinkedEmpId AND sa.CourseId = @CourseId AND sa.AcademicYearId = @AcademicYearId AND sa.isDeleted = 0
+        )
+            THROW 50003, 'Forbidden: faculty is not allocated to this course.', 1;
+    END
+
+    IF EXISTS (
+        SELECT 1 FROM @Marks m
+        WHERE (m.IsAbsent = 0 AND m.IsMalpractice = 0 AND (m.MarksObtained IS NULL OR m.MarksObtained < 0 OR m.MarksObtained > @MaxMarks))
+           OR (m.MarksObtained IS NOT NULL AND (m.MarksObtained < 0 OR m.MarksObtained > @MaxMarks))
+    )
+        THROW 50004, 'MAX_EXCEEDED: MarksObtained must be between 0 and ExamSchedules.MaxMarks.', 1;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF EXISTS (
+            SELECT 1 FROM CMS.Marks mk WITH (UPDLOCK, HOLDLOCK)
+            JOIN @Marks m ON m.StudentId = mk.StudentId
+            WHERE mk.ExamId = @ExamId AND mk.CourseId = @CourseId AND mk.ExamTypeId = @ExamTypeId
+              AND mk.IsLocked = 1 AND mk.isDeleted = 0
+        )
+            THROW 50004, 'MARKS_LOCKED: One or more student mark entries are already locked.', 1;
+
+        UPDATE mk
+        SET mk.ExamScheduleId = @ScheduleId,
+            mk.MarksObtained  = CASE WHEN m.IsAbsent = 1 OR m.IsMalpractice = 1 THEN 0.00 ELSE m.MarksObtained END,
+            mk.IsAbsent       = m.IsAbsent,
+            mk.IsMalpractice  = m.IsMalpractice,
+            mk.EnteredBy      = @RequestingUserId,
+            mk.EnteredOn      = @Now,
+            mk.updatedBy      = @ActingUserName,
+            mk.updatedAt      = @Now,
+            mk.correlationId  = @CorrelationId,
+            mk.logs           = N'Marks updated in bulk'
+        FROM CMS.Marks mk
+        JOIN @Marks m ON m.StudentId = mk.StudentId
+        WHERE mk.ExamId = @ExamId AND mk.CourseId = @CourseId AND mk.ExamTypeId = @ExamTypeId AND mk.isDeleted = 0;
+
+        INSERT INTO CMS.Marks (
+            ExamId, CourseId, ExamTypeId, ExamScheduleId, StudentId, MarksObtained,
+            IsAbsent, IsMalpractice, IsLocked, EnteredBy, EnteredOn,
+            createdBy, createdAt, logs, correlationId
+        )
+        SELECT
+            @ExamId, @CourseId, @ExamTypeId, @ScheduleId, m.StudentId,
+            CASE WHEN m.IsAbsent = 1 OR m.IsMalpractice = 1 THEN 0.00 ELSE m.MarksObtained END,
+            m.IsAbsent, m.IsMalpractice, 0, @RequestingUserId, @Now,
+            @ActingUserName, @Now, N'Marks entered in bulk', @CorrelationId
+        FROM @Marks m
+        WHERE NOT EXISTS (
+            SELECT 1 FROM CMS.Marks mk
+            WHERE mk.ExamId = @ExamId AND mk.CourseId = @CourseId AND mk.ExamTypeId = @ExamTypeId
+              AND mk.StudentId = m.StudentId AND mk.isDeleted = 0
+        );
+
+        DECLARE @SavedCount INT = (SELECT COUNT(1) FROM @Marks);
+
+        INSERT INTO CMS.AuditLog (
+            Entity, EntityId, [Action], OldValue, NewValue, UserId,
+            correlationId, [Timestamp], createdBy, createdAt, logs
+        )
+        VALUES (
+            N'Marks', CONCAT(@ExamId, N'-', @CourseId, N'-', @ExamTypeId), 'Update', NULL,
+            CONCAT(N'{"examId":', @ExamId, N',"courseId":', @CourseId, N',"rowsSaved":', @SavedCount, N'}'),
+            @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,
+            N'Bulk marks saved'
+        );
+
+        COMMIT TRANSACTION;
+
+        SELECT @SavedCount AS RowsSaved;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_Result_Process
+      Purpose        : Verifies all exam marks are locked, computes course
+                       internal/external totals, letter grades & grade points via
+                       GradeSchemes, calculates SGPA, CGPA, and backlogs into
+                       CMS.Results and CMS.ResultDetails, and logs AuditLog.
+   2. Parameters     :
+      - @ExamId           | INT                   | INPUT  | Target ExamId
+      - @ProgramId        | INT NULL              | INPUT  | Target ProgramId
+      - @Semester         | TINYINT NULL          | INPUT  | Target SemesterNo
+      - @RequestingUserId | INT                   | INPUT  | Exam Controller UserId
+      - @ActingUserName   | NVARCHAR(100)         | INPUT  | Acting username
+      - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @ProcessedCount   | INT OUTPUT            | OUTPUT | Students processed count
+   3. Created On     : 2026-12-02 14:48:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-02 14:48:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.Exams (Read, Update)
+      - CMS.Programs (Read)
+      - CMS.GradeSchemes (Read)
+      - CMS.GradeSchemeDetails (Read)
+      - CMS.Courses (Read)
+      - CMS.ExamTypes (Read)
+      - CMS.ExamSchedules (Read)
+      - CMS.Marks (Read)
+      - CMS.Results (Read, Insert, Update)
+      - CMS.ResultDetails (Insert, Update)
+      - CMS.AuditLog (Insert)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_Result_Process
+    @ExamId           INT,
+    @ProgramId        INT = NULL,
+    @Semester         TINYINT = NULL,
+    @RequestingUserId INT,
+    @ActingUserName   NVARCHAR(100) = N'anb',
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @ProcessedCount   INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @ExamStatus VARCHAR(20);
+    DECLARE @GradeSchemeId INT;
+    DECLARE @PassPct DECIMAL(5,2);
+    DECLARE @MinIntPct DECIMAL(5,2);
+    DECLARE @MinExtPct DECIMAL(5,2);
+
+    SELECT
+        @ExamStatus    = e.Status,
+        @ProgramId     = COALESCE(@ProgramId, e.ProgramId),
+        @Semester      = COALESCE(@Semester, e.SemesterNo),
+        @GradeSchemeId = p.GradeSchemeId,
+        @PassPct       = gs.PassMarksPercent,
+        @MinIntPct     = gs.MinSubjectInternalPercent,
+        @MinExtPct     = gs.MinSubjectExternalPercent
+    FROM CMS.Exams e
+    JOIN CMS.Programs p ON p.ProgramId = e.ProgramId
+    JOIN CMS.GradeSchemes gs ON gs.GradeSchemeId = p.GradeSchemeId
+    WHERE e.ExamId = @ExamId AND e.isDeleted = 0;
+
+    IF @ExamStatus IS NULL
+        THROW 50001, 'Exam not found.', 1;
+
+    IF @ExamStatus = 'Published'
+        THROW 50004, 'INVALID_STATE_TRANSITION: Cannot reprocess an already published exam.', 1;
+
+    IF NOT EXISTS (SELECT 1 FROM CMS.Marks WHERE ExamId = @ExamId AND isDeleted = 0)
+        THROW 50004, 'MARKS_NOT_FOUND: No marks entered for this exam.', 1;
+
+    IF EXISTS (SELECT 1 FROM CMS.Marks WHERE ExamId = @ExamId AND IsLocked = 0 AND isDeleted = 0)
+        THROW 50004, 'MARKS_NOT_LOCKED: All marks must be locked before processing results.', 1;
+
+    SET @ProcessedCount = 0;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        -- Aggregate per student, per course
+        DECLARE @CourseAgg TABLE (
+            StudentId      INT NOT NULL,
+            CourseId       INT NOT NULL,
+            Credits        DECIMAL(4,1) NOT NULL,
+            InternalMarks  DECIMAL(6,2) NOT NULL,
+            ExternalMarks  DECIMAL(6,2) NOT NULL,
+            TotalMarks     DECIMAL(6,2) NOT NULL,
+            MaxTotal       DECIMAL(6,2) NOT NULL,
+            HasMalpractice BIT NOT NULL,
+            HasAbsent      BIT NOT NULL,
+            CoursePct      DECIMAL(5,2) NOT NULL,
+            InternalPct    DECIMAL(5,2) NOT NULL,
+            ExternalPct    DECIMAL(5,2) NOT NULL,
+            Grade          NVARCHAR(4) NOT NULL,
+            GradePoint     DECIMAL(4,2) NOT NULL,
+            IsPass         BIT NOT NULL,
+            PRIMARY KEY (StudentId, CourseId)
+        );
+
+        ;WITH RawCourse AS (
+            SELECT
+                mk.StudentId,
+                mk.CourseId,
+                c.Credits,
+                c.MaxInternalMarks,
+                c.MaxExternalMarks,
+                c.PassMarksPercent AS CoursePassPct,
+                SUM(CASE WHEN et.Category IN ('Internal','MidTerm','Practical') THEN COALESCE(mk.MarksObtained, 0) ELSE 0 END) AS IntMarks,
+                SUM(CASE WHEN et.Category = 'SemesterEnd' THEN COALESCE(mk.MarksObtained, 0) ELSE 0 END) AS ExtMarks,
+                SUM(CASE WHEN et.Category IN ('Internal','MidTerm','Practical') THEN COALESCE(es.MaxMarks, 0) ELSE 0 END) AS SchedIntMax,
+                SUM(CASE WHEN et.Category = 'SemesterEnd' THEN COALESCE(es.MaxMarks, 0) ELSE 0 END) AS SchedExtMax,
+                MAX(CAST(mk.IsMalpractice AS INT)) AS HasMal,
+                MAX(CAST(mk.IsAbsent AS INT)) AS HasAbs
+            FROM CMS.Marks mk
+            JOIN CMS.Courses c ON c.CourseId = mk.CourseId
+            JOIN CMS.ExamTypes et ON et.ExamTypeId = mk.ExamTypeId
+            LEFT JOIN CMS.ExamSchedules es ON es.ScheduleId = mk.ExamScheduleId
+            WHERE mk.ExamId = @ExamId AND mk.isDeleted = 0
+            GROUP BY mk.StudentId, mk.CourseId, c.Credits, c.MaxInternalMarks, c.MaxExternalMarks, c.PassMarksPercent
+        ),
+        Computed AS (
+            SELECT
+                rc.StudentId,
+                rc.CourseId,
+                rc.Credits,
+                CAST(rc.IntMarks AS DECIMAL(6,2)) AS InternalMarks,
+                CAST(rc.ExtMarks AS DECIMAL(6,2)) AS ExternalMarks,
+                CAST(rc.IntMarks + rc.ExtMarks AS DECIMAL(6,2)) AS TotalMarks,
+                CAST(NULLIF(rc.SchedIntMax + rc.SchedExtMax, 0) AS DECIMAL(6,2)) AS MaxTotal,
+                CAST(rc.HasMal AS BIT) AS HasMalpractice,
+                CAST(rc.HasAbs AS BIT) AS HasAbsent,
+                CAST(ROUND(100.0 * (rc.IntMarks + rc.ExtMarks) / NULLIF(rc.SchedIntMax + rc.SchedExtMax, 0), 2) AS DECIMAL(5,2)) AS CoursePct,
+                CAST(CASE WHEN rc.SchedIntMax > 0 THEN ROUND(100.0 * rc.IntMarks / rc.SchedIntMax, 2) ELSE 100.00 END AS DECIMAL(5,2)) AS InternalPct,
+                CAST(CASE WHEN rc.SchedExtMax > 0 THEN ROUND(100.0 * rc.ExtMarks / rc.SchedExtMax, 2) ELSE 100.00 END AS DECIMAL(5,2)) AS ExternalPct,
+                rc.CoursePassPct
+            FROM RawCourse rc
+        )
+        INSERT INTO @CourseAgg (
+            StudentId, CourseId, Credits, InternalMarks, ExternalMarks, TotalMarks, MaxTotal,
+            HasMalpractice, HasAbsent, CoursePct, InternalPct, ExternalPct, Grade, GradePoint, IsPass
+        )
+        SELECT
+            cp.StudentId, cp.CourseId, cp.Credits, cp.InternalMarks, cp.ExternalMarks, cp.TotalMarks, COALESCE(cp.MaxTotal, 100.00),
+            cp.HasMalpractice, cp.HasAbsent, COALESCE(cp.CoursePct, 0.00), cp.InternalPct, cp.ExternalPct,
+            CASE
+                WHEN cp.HasMalpractice = 1 OR cp.HasAbsent = 1 THEN N'F'
+                WHEN cp.CoursePct < COALESCE(cp.CoursePassPct, @PassPct) THEN N'F'
+                WHEN @MinIntPct IS NOT NULL AND cp.InternalPct < @MinIntPct THEN N'F'
+                WHEN @MinExtPct IS NOT NULL AND cp.ExternalPct < @MinExtPct THEN N'F'
+                ELSE COALESCE(gsd.Grade, N'F')
+            END,
+            CASE
+                WHEN cp.HasMalpractice = 1 OR cp.HasAbsent = 1 THEN 0.00
+                WHEN cp.CoursePct < COALESCE(cp.CoursePassPct, @PassPct) THEN 0.00
+                WHEN @MinIntPct IS NOT NULL AND cp.InternalPct < @MinIntPct THEN 0.00
+                WHEN @MinExtPct IS NOT NULL AND cp.ExternalPct < @MinExtPct THEN 0.00
+                ELSE COALESCE(gsd.GradePoint, 0.00)
+            END,
+            CASE
+                WHEN cp.HasMalpractice = 1 OR cp.HasAbsent = 1 THEN 0
+                WHEN cp.CoursePct < COALESCE(cp.CoursePassPct, @PassPct) THEN 0
+                WHEN @MinIntPct IS NOT NULL AND cp.InternalPct < @MinIntPct THEN 0
+                WHEN @MinExtPct IS NOT NULL AND cp.ExternalPct < @MinExtPct THEN 0
+                ELSE COALESCE(gsd.IsPassGrade, 0)
+            END
+        FROM Computed cp
+        OUTER APPLY (
+            SELECT TOP (1) d.Grade, d.GradePoint, d.IsPassGrade
+            FROM CMS.GradeSchemeDetails d
+            WHERE d.GradeSchemeId = @GradeSchemeId AND d.isDeleted = 0
+              AND cp.CoursePct BETWEEN d.MinPercent AND d.MaxPercent
+            ORDER BY d.MinPercent DESC
+        ) gsd;
+
+        -- Upsert CMS.Results per student
+        DECLARE @StuSummary TABLE (
+            StudentId    INT NOT NULL PRIMARY KEY,
+            TotalMarks   DECIMAL(8,2) NOT NULL,
+            Pct          DECIMAL(5,2) NOT NULL,
+            Sgpa         DECIMAL(4,2) NOT NULL,
+            Cgpa         DECIMAL(4,2) NOT NULL,
+            ResultStatus VARCHAR(15) NOT NULL,
+            Backlogs     INT NOT NULL
+        );
+
+        ;WITH StuAgg AS (
+            SELECT
+                ca.StudentId,
+                CAST(SUM(ca.TotalMarks) AS DECIMAL(8,2)) AS TotalMarks,
+                CAST(ROUND(100.0 * SUM(ca.TotalMarks) / NULLIF(SUM(ca.MaxTotal), 0), 2) AS DECIMAL(5,2)) AS Pct,
+                CAST(ROUND(SUM(ca.Credits * ca.GradePoint) / NULLIF(SUM(ca.Credits), 0), 2) AS DECIMAL(4,2)) AS Sgpa,
+                SUM(CASE WHEN ca.IsPass = 0 THEN 1 ELSE 0 END) AS Backlogs,
+                MAX(CAST(ca.HasMalpractice AS INT)) AS AnyMal
+            FROM @CourseAgg ca
+            GROUP BY ca.StudentId
+        )
+        INSERT INTO @StuSummary (StudentId, TotalMarks, Pct, Sgpa, Cgpa, ResultStatus, Backlogs)
+        SELECT
+            sa.StudentId,
+            sa.TotalMarks,
+            COALESCE(sa.Pct, 0.00),
+            COALESCE(sa.Sgpa, 0.00),
+            CAST(ROUND((COALESCE(prior.SumSgpa, 0) + COALESCE(sa.Sgpa, 0)) / (COALESCE(prior.Cnt, 0) + 1), 2) AS DECIMAL(4,2)),
+            CASE
+                WHEN sa.AnyMal = 1 THEN 'Withheld'
+                WHEN sa.Backlogs > 0 THEN 'Fail'
+                ELSE 'Pass'
+            END,
+            sa.Backlogs
+        FROM StuAgg sa
+        OUTER APPLY (
+            SELECT SUM(r.Sgpa) AS SumSgpa, COUNT(1) AS Cnt
+            FROM CMS.Results r
+            WHERE r.StudentId = sa.StudentId AND r.ExamId <> @ExamId AND r.isDeleted = 0
+        ) prior;
+
+        -- Soft-delete prior ResultDetails for re-processed unlocked results
+        UPDATE rd
+        SET rd.isDeleted = 1, rd.active = 0, rd.updatedBy = @ActingUserName, rd.updatedAt = @Now, rd.correlationId = @CorrelationId
+        FROM CMS.ResultDetails rd
+        JOIN CMS.Results r ON r.ResultId = rd.ResultId
+        WHERE r.ExamId = @ExamId AND rd.isDeleted = 0;
+
+        UPDATE r
+        SET r.TotalMarks   = ss.TotalMarks,
+            r.[Percentage] = ss.Pct,
+            r.Sgpa         = ss.Sgpa,
+            r.Cgpa         = ss.Cgpa,
+            r.ResultStatus = ss.ResultStatus,
+            r.BacklogCount = ss.Backlogs,
+            r.updatedBy    = @ActingUserName,
+            r.updatedAt    = @Now,
+            r.correlationId = @CorrelationId,
+            r.logs         = N'Result reprocessed'
+        FROM CMS.Results r
+        JOIN @StuSummary ss ON ss.StudentId = r.StudentId
+        WHERE r.ExamId = @ExamId AND r.isDeleted = 0;
+
+        INSERT INTO CMS.Results (
+            ExamId, StudentId, TotalMarks, [Percentage], Sgpa, Cgpa, ResultStatus, BacklogCount,
+            createdBy, createdAt, logs, correlationId
+        )
+        SELECT
+            @ExamId, ss.StudentId, ss.TotalMarks, ss.Pct, ss.Sgpa, ss.Cgpa, ss.ResultStatus, ss.Backlogs,
+            @ActingUserName, @Now, N'Result processed', @CorrelationId
+        FROM @StuSummary ss
+        WHERE NOT EXISTS (
+            SELECT 1 FROM CMS.Results r WHERE r.ExamId = @ExamId AND r.StudentId = ss.StudentId AND r.isDeleted = 0
+        );
+
+        INSERT INTO CMS.ResultDetails (
+            ResultId, CourseId, Credits, InternalMarks, ExternalMarks, TotalMarks, Grade, GradePoint, IsPass,
+            createdBy, createdAt, logs, correlationId
+        )
+        SELECT
+            r.ResultId, ca.CourseId, ca.Credits, ca.InternalMarks, ca.ExternalMarks, ca.TotalMarks, ca.Grade, ca.GradePoint, ca.IsPass,
+            @ActingUserName, @Now, N'Course result detail processed', @CorrelationId
+        FROM @CourseAgg ca
+        JOIN CMS.Results r ON r.ExamId = @ExamId AND r.StudentId = ca.StudentId AND r.isDeleted = 0;
+
+        SELECT @ProcessedCount = COUNT(1) FROM @StuSummary;
+
+        UPDATE CMS.Exams
+        SET Status = 'Processed', updatedBy = @ActingUserName, updatedAt = @Now,
+            correlationId = @CorrelationId, logs = N'Exam results processed'
+        WHERE ExamId = @ExamId;
+
+        INSERT INTO CMS.AuditLog (
+            Entity, EntityId, [Action], OldValue, NewValue, UserId,
+            correlationId, [Timestamp], createdBy, createdAt, logs
+        )
+        VALUES (
+            N'Exams', CONVERT(NVARCHAR(50), @ExamId), 'Update', NULL,
+            CONCAT(N'{"status":"Processed","processedCount":', @ProcessedCount, N'}'),
+            @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,
+            N'Examination results processed'
+        );
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_ExamAndSchedule_Manage
+      Purpose        : Manages CRUD for ExamTypes, Exams, and ExamSchedules
+                       (date sheet, MaxMarks, room, invigilator) + AuditLog.
+   2. Parameters     :
+      - @Action                | VARCHAR(25)           | INPUT  | ListTypes/UpsertType/DeleteType/ListExams/UpsertExam/DeleteExam/ListSchedules/UpsertSchedule/DeleteSchedule
+      - @ExamTypeId            | INT NULL OUTPUT       | IN/OUT | ExamTypeId PK
+      - @ExamId                | INT NULL OUTPUT       | IN/OUT | ExamId PK
+      - @ScheduleId            | INT NULL OUTPUT       | IN/OUT | ScheduleId PK
+      - @AcademicYearId        | INT NULL              | INPUT  | AcademicYearId
+      - @SemesterNo            | TINYINT NULL          | INPUT  | Semester number
+      - @ProgramId             | INT NULL              | INPUT  | ProgramId
+      - @Name                  | NVARCHAR(120) NULL    | INPUT  | Exam or ExamType name
+      - @Category              | VARCHAR(20) NULL      | INPUT  | Internal/MidTerm/Practical/SemesterEnd
+      - @WeightagePercent      | DECIMAL(5,2) NULL     | INPUT  | Weightage (0..100]
+      - @Status                | VARCHAR(20) NULL      | INPUT  | Exam status
+      - @CourseId              | INT NULL              | INPUT  | CourseId for schedule
+      - @ExamDate              | DATE NULL             | INPUT  | Scheduled exam date
+      - @StartTime             | TIME(0) NULL          | INPUT  | Start time
+      - @EndTime               | TIME(0) NULL          | INPUT  | End time
+      - @MaxMarks              | DECIMAL(6,2) NULL     | INPUT  | Maximum marks (> 0)
+      - @RoomId                | INT NULL              | INPUT  | Exam room ID
+      - @InvigilatorEmployeeId | INT NULL              | INPUT  | Invigilator EmployeeId
+      - @RowVer                | BINARY(8) NULL        | INPUT  | Optimistic concurrency token
+      - @RequestingUserId      | INT                   | INPUT  | Caller UserId
+      - @ActingUserName        | NVARCHAR(100)         | INPUT  | Caller username
+      - @CorrelationId         | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+   3. Created On     : 2026-12-02 14:48:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-02 14:48:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.ExamTypes (Read, Insert, Update)
+      - CMS.Exams (Read, Insert, Update)
+      - CMS.ExamSchedules (Read, Insert, Update)
+      - CMS.Courses (Read)
+      - CMS.Rooms (Read)
+      - CMS.Employees (Read)
+      - CMS.Programs (Read)
+      - CMS.AcademicYears (Read)
+      - CMS.AuditLog (Insert)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_ExamAndSchedule_Manage
+    @Action                VARCHAR(25),
+    @ExamTypeId            INT = NULL OUTPUT,
+    @ExamId                INT = NULL OUTPUT,
+    @ScheduleId            INT = NULL OUTPUT,
+    @AcademicYearId        INT = NULL,
+    @SemesterNo            TINYINT = NULL,
+    @ProgramId             INT = NULL,
+    @Name                  NVARCHAR(120) = NULL,
+    @Category              VARCHAR(20) = NULL,
+    @WeightagePercent      DECIMAL(5,2) = NULL,
+    @Status                VARCHAR(20) = 'Draft',
+    @CourseId              INT = NULL,
+    @ExamDate              DATE = NULL,
+    @StartTime             TIME(0) = NULL,
+    @EndTime               TIME(0) = NULL,
+    @MaxMarks              DECIMAL(6,2) = NULL,
+    @RoomId                INT = NULL,
+    @InvigilatorEmployeeId INT = NULL,
+    @RowVer                BINARY(8) = NULL,
+    @RequestingUserId      INT = 1,
+    @ActingUserName        NVARCHAR(100) = N'anb',
+    @CorrelationId         UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF @Action = 'ListTypes'
+    BEGIN
+        SELECT ExamTypeId, Name, Category, WeightagePercent, active, rowVersion
+        FROM CMS.ExamTypes WHERE isDeleted = 0 ORDER BY ExamTypeId;
+        RETURN;
+    END;
+
+    IF @Action = 'ListExams'
+    BEGIN
+        SELECT
+            ex.ExamId, ex.AcademicYearId, ay.Name AS AcademicYearName, ex.SemesterNo,
+            ex.ProgramId, p.Code AS ProgramCode, p.Name AS ProgramName, ex.Name, ex.Status, ex.rowVersion
+        FROM CMS.Exams ex
+        JOIN CMS.AcademicYears ay ON ay.AcademicYearId = ex.AcademicYearId
+        JOIN CMS.Programs p ON p.ProgramId = ex.ProgramId
+        WHERE ex.isDeleted = 0
+          AND (@AcademicYearId IS NULL OR ex.AcademicYearId = @AcademicYearId)
+          AND (@ProgramId IS NULL OR ex.ProgramId = @ProgramId)
+          AND (@SemesterNo IS NULL OR ex.SemesterNo = @SemesterNo)
+        ORDER BY ex.ExamId DESC;
+        RETURN;
+    END;
+
+    IF @Action = 'ListSchedules'
+    BEGIN
+        SELECT
+            es.ScheduleId, es.ExamId, es.CourseId, c.Code AS CourseCode, c.Name AS CourseName,
+            es.ExamTypeId, et.Name AS ExamTypeName, et.Category, es.ExamDate, es.StartTime, es.EndTime,
+            es.MaxMarks, es.RoomId, rm.Code AS RoomCode, es.InvigilatorEmployeeId,
+            CONCAT(e.FirstName, N' ', e.LastName) AS InvigilatorName, es.rowVersion
+        FROM CMS.ExamSchedules es
+        JOIN CMS.Courses c ON c.CourseId = es.CourseId
+        JOIN CMS.ExamTypes et ON et.ExamTypeId = es.ExamTypeId
+        LEFT JOIN CMS.Rooms rm ON rm.RoomId = es.RoomId
+        LEFT JOIN CMS.Employees e ON e.EmployeeId = es.InvigilatorEmployeeId
+        WHERE es.ExamId = @ExamId AND es.isDeleted = 0
+        ORDER BY es.ExamDate ASC, es.StartTime ASC;
+        RETURN;
+    END;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @AuditEntity NVARCHAR(100) = N'Exams';
+    DECLARE @AuditId NVARCHAR(50) = N'0';
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF @Action = 'UpsertType'
+        BEGIN
+            SET @AuditEntity = N'ExamTypes';
+            IF @ExamTypeId IS NULL
+            BEGIN
+                INSERT INTO CMS.ExamTypes (Name, Category, WeightagePercent, createdBy, createdAt, logs, correlationId)
+                VALUES (@Name, @Category, @WeightagePercent, @ActingUserName, @Now, N'ExamType created', @CorrelationId);
+                SET @ExamTypeId = SCOPE_IDENTITY();
+            END
+            ELSE
+            BEGIN
+                UPDATE CMS.ExamTypes
+                SET Name = @Name, Category = @Category, WeightagePercent = @WeightagePercent,
+                    updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'ExamType updated'
+                WHERE ExamTypeId = @ExamTypeId AND isDeleted = 0 AND (@RowVer IS NULL OR rowVersion = @RowVer);
+                IF @@ROWCOUNT = 0 THROW 50009, 'Concurrency conflict or ExamType not found.', 1;
+            END
+            SET @AuditId = CONVERT(NVARCHAR(50), @ExamTypeId);
+        END
+        ELSE IF @Action = 'DeleteType'
+        BEGIN
+            SET @AuditEntity = N'ExamTypes';
+            UPDATE CMS.ExamTypes SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
+            WHERE ExamTypeId = @ExamTypeId AND isDeleted = 0;
+            IF @@ROWCOUNT = 0 THROW 50001, 'ExamType not found.', 1;
+            SET @AuditId = CONVERT(NVARCHAR(50), @ExamTypeId);
+        END
+        ELSE IF @Action = 'UpsertExam'
+        BEGIN
+            SET @AuditEntity = N'Exams';
+            IF @ExamId IS NULL
+            BEGIN
+                INSERT INTO CMS.Exams (AcademicYearId, SemesterNo, ProgramId, Name, Status, createdBy, createdAt, logs, correlationId)
+                VALUES (@AcademicYearId, @SemesterNo, @ProgramId, @Name, COALESCE(@Status, 'Draft'), @ActingUserName, @Now, N'Exam created', @CorrelationId);
+                SET @ExamId = SCOPE_IDENTITY();
+            END
+            ELSE
+            BEGIN
+                UPDATE CMS.Exams
+                SET AcademicYearId = @AcademicYearId, SemesterNo = @SemesterNo, ProgramId = @ProgramId, Name = @Name, Status = @Status,
+                    updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'Exam updated'
+                WHERE ExamId = @ExamId AND isDeleted = 0 AND (@RowVer IS NULL OR rowVersion = @RowVer);
+                IF @@ROWCOUNT = 0 THROW 50009, 'Concurrency conflict or Exam not found.', 1;
+            END
+            SET @AuditId = CONVERT(NVARCHAR(50), @ExamId);
+        END
+        ELSE IF @Action = 'DeleteExam'
+        BEGIN
+            SET @AuditEntity = N'Exams';
+            UPDATE CMS.Exams SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
+            WHERE ExamId = @ExamId AND isDeleted = 0;
+            IF @@ROWCOUNT = 0 THROW 50001, 'Exam not found.', 1;
+            SET @AuditId = CONVERT(NVARCHAR(50), @ExamId);
+        END
+        ELSE IF @Action = 'UpsertSchedule'
+        BEGIN
+            SET @AuditEntity = N'ExamSchedules';
+            IF @ScheduleId IS NULL
+            BEGIN
+                IF EXISTS (SELECT 1 FROM CMS.ExamSchedules WHERE ExamId = @ExamId AND CourseId = @CourseId AND ExamTypeId = @ExamTypeId AND isDeleted = 0)
+                    THROW 50002, 'ExamSchedule already exists for this Exam, Course, and ExamType.', 1;
+
+                INSERT INTO CMS.ExamSchedules (
+                    ExamId, CourseId, ExamTypeId, ExamDate, StartTime, EndTime, MaxMarks, RoomId, InvigilatorEmployeeId,
+                    createdBy, createdAt, logs, correlationId
+                )
+                VALUES (
+                    @ExamId, @CourseId, @ExamTypeId, @ExamDate, @StartTime, @EndTime, @MaxMarks, @RoomId, @InvigilatorEmployeeId,
+                    @ActingUserName, @Now, N'Exam schedule created', @CorrelationId
+                );
+                SET @ScheduleId = SCOPE_IDENTITY();
+            END
+            ELSE
+            BEGIN
+                UPDATE CMS.ExamSchedules
+                SET CourseId = @CourseId, ExamTypeId = @ExamTypeId, ExamDate = @ExamDate, StartTime = @StartTime, EndTime = @EndTime,
+                    MaxMarks = @MaxMarks, RoomId = @RoomId, InvigilatorEmployeeId = @InvigilatorEmployeeId,
+                    updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'Exam schedule updated'
+                WHERE ScheduleId = @ScheduleId AND ExamId = @ExamId AND isDeleted = 0 AND (@RowVer IS NULL OR rowVersion = @RowVer);
+                IF @@ROWCOUNT = 0 THROW 50009, 'Concurrency conflict or ExamSchedule not found.', 1;
+            END
+            SET @AuditId = CONVERT(NVARCHAR(50), @ScheduleId);
+        END
+        ELSE IF @Action = 'DeleteSchedule'
+        BEGIN
+            SET @AuditEntity = N'ExamSchedules';
+            UPDATE CMS.ExamSchedules SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
+            WHERE ScheduleId = @ScheduleId AND isDeleted = 0;
+            IF @@ROWCOUNT = 0 THROW 50001, 'ExamSchedule not found.', 1;
+            SET @AuditId = CONVERT(NVARCHAR(50), @ScheduleId);
+        END
+        ELSE
+            THROW 50004, 'Unsupported ExamAndSchedule action.', 1;
+
+        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@AuditEntity, @AuditId, CASE WHEN @Action LIKE 'Delete%' THEN 'Delete' ELSE 'Update' END,
+                NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(@AuditEntity, N' ', @Action));
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_HallTicket_Query
+      Purpose        : Retrieves a student's hall ticket + exam timetable
+                       (role-scoped for STU/PAR/EXC/RG) or lists withheld
+                       hall ticket exceptions for an Exam (FR-EXM-03).
+   2. Parameters     :
+      - @Action           | VARCHAR(25) | INPUT | GetStudentHallTicket or ListExceptions
+      - @ExamId           | INT         | INPUT | Target ExamId
+      - @StudentId        | INT NULL    | INPUT | Target StudentId (for GetStudentHallTicket)
+      - @RequestingUserId | INT         | INPUT | Caller UserId
+      - @RequestingRole   | VARCHAR(10) | INPUT | Caller RoleCode
+   3. Created On     : 2026-12-02 14:48:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-02 14:48:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.HallTickets (Read)
+      - CMS.Exams (Read)
+      - CMS.ExamSchedules (Read)
+      - CMS.Courses (Read)
+      - CMS.Rooms (Read)
+      - CMS.Students (Read)
+      - CMS.Programs (Read)
+      - CMS.Departments (Read)
+      - CMS.Guardians (Read)
+      - CMS.StudentGuardians (Read)
+      - CMS.Users (Read)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_HallTicket_Query
+    @Action           VARCHAR(25),
+    @ExamId           INT,
+    @StudentId        INT = NULL,
+    @RequestingUserId INT,
+    @RequestingRole   VARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+
+    IF @Action = 'ListExceptions'
+    BEGIN
+        SELECT
+            ht.HallTicketId, ht.ExamId, ht.StudentId, s.EnrolmentNo, s.RollNo,
+            CONCAT(s.FirstName, N' ', s.LastName) AS StudentName,
+            p.Code AS ProgramCode, ht.IsEligible, ht.WithheldReason, ht.GeneratedOn
+        FROM CMS.HallTickets ht
+        JOIN CMS.Students s ON s.StudentId = ht.StudentId
+        JOIN CMS.Programs p ON p.ProgramId = s.ProgramId
+        JOIN CMS.Departments d ON d.DepartmentId = p.DepartmentId
+        WHERE ht.ExamId = @ExamId
+          AND ht.IsEligible = 0
+          AND ht.isDeleted = 0
+          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEntityId)
+        ORDER BY s.EnrolmentNo;
+        RETURN;
+    END;
+
+    IF @Action <> 'GetStudentHallTicket' OR @StudentId IS NULL
+        THROW 50004, 'Invalid action or missing StudentId.', 1;
+
+    IF NOT (
+        @RequestingRole IN ('SA','RG','EXC','MG')
+        OR (@RequestingRole = 'STU' AND @StudentId = @LinkedEntityId)
+        OR (@RequestingRole = 'PAR' AND EXISTS (
+            SELECT 1 FROM CMS.StudentGuardians sg
+            JOIN CMS.Guardians g ON g.GuardianId = sg.GuardianId
+            WHERE sg.StudentId = @StudentId AND g.UserId = @RequestingUserId AND sg.isDeleted = 0 AND g.isDeleted = 0
+        ))
+    )
+        THROW 50003, 'Forbidden: cannot access hall ticket for this student.', 1;
+
+    SELECT
+        ht.HallTicketId, ht.HallTicketNo, ht.IsEligible, ht.WithheldReason, ht.GeneratedOn,
+        ex.ExamId, ex.Name AS ExamName, ex.SemesterNo,
+        s.StudentId, s.EnrolmentNo, s.RollNo, CONCAT(s.FirstName, N' ', s.LastName) AS StudentName,
+        s.PhotoPath, p.Code AS ProgramCode, p.Name AS ProgramName
+    FROM CMS.HallTickets ht
+    JOIN CMS.Exams ex ON ex.ExamId = ht.ExamId
+    JOIN CMS.Students s ON s.StudentId = ht.StudentId
+    JOIN CMS.Programs p ON p.ProgramId = s.ProgramId
+    WHERE ht.ExamId = @ExamId AND ht.StudentId = @StudentId AND ht.isDeleted = 0;
+
+    SELECT
+        es.ScheduleId, c.Code AS CourseCode, c.Name AS CourseName,
+        es.ExamDate, es.StartTime, es.EndTime, rm.Code AS RoomCode
+    FROM CMS.ExamSchedules es
+    JOIN CMS.Courses c ON c.CourseId = es.CourseId
+    LEFT JOIN CMS.Rooms rm ON rm.RoomId = es.RoomId
+    WHERE es.ExamId = @ExamId AND es.isDeleted = 0
+    ORDER BY es.ExamDate ASC, es.StartTime ASC;
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_Marks_QueryAndLock
+      Purpose        : Fetches marks entry grid, completion/lock status matrix,
+                       locks marks by faculty, or HOD-approves/unlocks marks
+                       prior to result processing + AuditLog (FR-EXM-04).
+   2. Parameters     :
+      - @Action           | VARCHAR(25)           | INPUT | GetGrid / GetStatus / FacultyLock / HodApprove / HodUnlock
+      - @ExamId           | INT                   | INPUT | Target ExamId
+      - @CourseId         | INT NULL              | INPUT | Target CourseId
+      - @SectionId        | INT NULL              | INPUT | Optional SectionId filter
+      - @ExamTypeId       | INT NULL              | INPUT | Target ExamTypeId
+      - @DepartmentId     | INT NULL              | INPUT | Optional Dept filter for GetStatus
+      - @RequestingUserId | INT                   | INPUT | Caller UserId
+      - @RequestingRole   | VARCHAR(10)           | INPUT | Caller RoleCode
+      - @ActingUserName   | NVARCHAR(100)         | INPUT | Caller username
+      - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+   3. Created On     : 2026-12-02 14:48:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-02 14:48:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.Marks (Read, Update)
+      - CMS.Students (Read)
+      - CMS.Exams (Read)
+      - CMS.ExamSchedules (Read)
+      - CMS.ExamTypes (Read)
+      - CMS.Courses (Read)
+      - CMS.Programs (Read)
+      - CMS.Departments (Read)
+      - CMS.Users (Read)
+      - CMS.AuditLog (Insert)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_Marks_QueryAndLock
+    @Action           VARCHAR(25),
+    @ExamId           INT,
+    @CourseId         INT = NULL,
+    @SectionId        INT = NULL,
+    @ExamTypeId       INT = NULL,
+    @DepartmentId     INT = NULL,
+    @RequestingUserId INT,
+    @RequestingRole   VARCHAR(10) = 'FAC',
+    @ActingUserName   NVARCHAR(100) = N'anb',
+    @CorrelationId    UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @LinkedEmpId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+
+    IF @Action = 'GetGrid'
+    BEGIN
+        DECLARE @ProgramId INT;
+        DECLARE @SemesterNo TINYINT;
+        SELECT @ProgramId = ProgramId, @SemesterNo = SemesterNo FROM CMS.Exams WHERE ExamId = @ExamId AND isDeleted = 0;
+
+        SELECT
+            st.StudentId, st.EnrolmentNo, st.RollNo, CONCAT(st.FirstName, N' ', st.LastName) AS StudentName,
+            es.MaxMarks,
+            mk.MarkId, mk.MarksObtained, COALESCE(mk.IsAbsent, 0) AS IsAbsent,
+            COALESCE(mk.IsMalpractice, 0) AS IsMalpractice, COALESCE(mk.IsLocked, 0) AS IsLocked,
+            mk.ApprovedBy, mk.ApprovedOn, mk.rowVersion
+        FROM CMS.Students st
+        LEFT JOIN CMS.ExamSchedules es
+          ON es.ExamId = @ExamId AND es.CourseId = @CourseId AND es.ExamTypeId = @ExamTypeId AND es.isDeleted = 0
+        LEFT JOIN CMS.Marks mk
+          ON mk.ExamId = @ExamId AND mk.CourseId = @CourseId AND mk.ExamTypeId = @ExamTypeId
+         AND mk.StudentId = st.StudentId AND mk.isDeleted = 0
+        WHERE st.ProgramId = @ProgramId
+          AND st.CurrentSemesterNo = @SemesterNo
+          AND (@SectionId IS NULL OR st.SectionId = @SectionId)
+          AND st.Status = 'Active' AND st.isDeleted = 0
+        ORDER BY st.RollNo, st.EnrolmentNo;
+        RETURN;
+    END;
+
+    IF @Action = 'GetStatus'
+    BEGIN
+        SELECT
+            es.CourseId, c.Code AS CourseCode, c.Name AS CourseName,
+            es.ExamTypeId, et.Name AS ExamTypeName,
+            COUNT(mk.MarkId) AS EnteredCount,
+            SUM(CASE WHEN mk.IsLocked = 1 THEN 1 ELSE 0 END) AS LockedCount,
+            SUM(CASE WHEN mk.ApprovedBy IS NOT NULL THEN 1 ELSE 0 END) AS ApprovedCount
+        FROM CMS.ExamSchedules es
+        JOIN CMS.Courses c ON c.CourseId = es.CourseId
+        JOIN CMS.Programs p ON p.ProgramId = c.ProgramId
+        JOIN CMS.Departments d ON d.DepartmentId = p.DepartmentId
+        JOIN CMS.ExamTypes et ON et.ExamTypeId = es.ExamTypeId
+        LEFT JOIN CMS.Marks mk
+          ON mk.ExamId = es.ExamId AND mk.CourseId = es.CourseId AND mk.ExamTypeId = es.ExamTypeId AND mk.isDeleted = 0
+        WHERE es.ExamId = @ExamId AND es.isDeleted = 0
+          AND (@DepartmentId IS NULL OR d.DepartmentId = @DepartmentId)
+          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId)
+        GROUP BY es.CourseId, c.Code, c.Name, es.ExamTypeId, et.Name
+        ORDER BY c.Code, et.Name;
+        RETURN;
+    END;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF @Action = 'FacultyLock'
+        BEGIN
+            UPDATE mk
+            SET mk.IsLocked = 1, mk.updatedBy = @ActingUserName, mk.updatedAt = @Now,
+                mk.correlationId = @CorrelationId, mk.logs = N'Marks locked by faculty'
+            FROM CMS.Marks mk
+            JOIN CMS.Students st ON st.StudentId = mk.StudentId
+            WHERE mk.ExamId = @ExamId AND mk.CourseId = @CourseId AND mk.ExamTypeId = @ExamTypeId
+              AND (@SectionId IS NULL OR st.SectionId = @SectionId)
+              AND mk.isDeleted = 0;
+
+            IF @@ROWCOUNT = 0 THROW 50001, 'No mark rows found to lock.', 1;
+        END
+        ELSE IF @Action = 'HodApprove'
+        BEGIN
+            UPDATE mk
+            SET mk.IsLocked = 1, mk.ApprovedBy = @RequestingUserId, mk.ApprovedOn = @Now,
+                mk.updatedBy = @ActingUserName, mk.updatedAt = @Now, mk.correlationId = @CorrelationId,
+                mk.logs = N'Marks approved by HOD'
+            FROM CMS.Marks mk
+            JOIN CMS.Students st ON st.StudentId = mk.StudentId
+            WHERE mk.ExamId = @ExamId AND mk.CourseId = @CourseId AND mk.ExamTypeId = @ExamTypeId
+              AND (@SectionId IS NULL OR st.SectionId = @SectionId)
+              AND mk.isDeleted = 0;
+        END
+        ELSE IF @Action = 'HodUnlock'
+        BEGIN
+            IF EXISTS (SELECT 1 FROM CMS.Exams WHERE ExamId = @ExamId AND Status IN ('Processed','Published'))
+                THROW 50004, 'Cannot unlock marks after exam results are processed or published.', 1;
+
+            UPDATE mk
+            SET mk.IsLocked = 0, mk.ApprovedBy = NULL, mk.ApprovedOn = NULL,
+                mk.updatedBy = @ActingUserName, mk.updatedAt = @Now, mk.correlationId = @CorrelationId,
+                mk.logs = N'Marks unlocked by HOD'
+            FROM CMS.Marks mk
+            JOIN CMS.Students st ON st.StudentId = mk.StudentId
+            WHERE mk.ExamId = @ExamId AND mk.CourseId = @CourseId AND mk.ExamTypeId = @ExamTypeId
+              AND (@SectionId IS NULL OR st.SectionId = @SectionId)
+              AND mk.isDeleted = 0;
+        END
+        ELSE
+            THROW 50004, 'Unsupported Marks action.', 1;
+
+        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (N'Marks', CONCAT(@ExamId, N'-', COALESCE(@CourseId, 0), N'-', COALESCE(@ExamTypeId, 0)),
+                CASE WHEN @Action = 'HodApprove' THEN 'Approve' WHEN @Action = 'HodUnlock' THEN 'Unlock' ELSE 'Lock' END,
+                NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Marks ', @Action));
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_Revaluation_Manage
+      Purpose        : Lists, submits, or approves/rejects student revaluation
+                       requests with RowVersion concurrency check, updating
+                       CMS.Marks on approval + AuditLog (FR-EXM-05).
+   2. Parameters     :
+      - @Action           | VARCHAR(15)           | INPUT  | List / Submit / Decide
+      - @RevaluationId    | INT NULL OUTPUT       | IN/OUT | RevaluationId PK
+      - @ExamId           | INT NULL              | INPUT  | Optional ExamId filter
+      - @MarkId           | BIGINT NULL           | INPUT  | Target MarkId for Submit
+      - @NewMarks         | DECIMAL(6,2) NULL     | INPUT  | Revised marks on Approve
+      - @Decision         | VARCHAR(20) NULL      | INPUT  | Approved or Rejected
+      - @StatusFilter     | VARCHAR(20) NULL      | INPUT  | List status filter
+      - @Remarks          | NVARCHAR(500) NULL    | INPUT  | Request or decision remarks
+      - @RowVer           | BINARY(8) NULL        | INPUT  | Optimistic concurrency token
+      - @RequestingUserId | INT                   | INPUT  | Caller UserId
+      - @RequestingRole   | VARCHAR(10)           | INPUT  | Caller RoleCode
+      - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
+      - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+   3. Created On     : 2026-12-02 14:48:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-02 14:48:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.Revaluations (Read, Insert, Update)
+      - CMS.Marks (Read, Update)
+      - CMS.ExamSchedules (Read)
+      - CMS.Students (Read)
+      - CMS.Courses (Read)
+      - CMS.Users (Read)
+      - CMS.AuditLog (Insert)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_Revaluation_Manage
+    @Action           VARCHAR(15),
+    @RevaluationId    INT = NULL OUTPUT,
+    @ExamId           INT = NULL,
+    @MarkId           BIGINT = NULL,
+    @NewMarks         DECIMAL(6,2) = NULL,
+    @Decision         VARCHAR(20) = NULL,
+    @StatusFilter     VARCHAR(20) = NULL,
+    @Remarks          NVARCHAR(500) = NULL,
+    @RowVer           BINARY(8) = NULL,
+    @RequestingUserId INT,
+    @RequestingRole   VARCHAR(10),
+    @ActingUserName   NVARCHAR(100) = N'anb',
+    @CorrelationId    UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+
+    IF @Action = 'List'
+    BEGIN
+        SELECT
+            rv.RevaluationId, rv.MarkId, mk.ExamId, mk.StudentId, s.EnrolmentNo,
+            CONCAT(s.FirstName, N' ', s.LastName) AS StudentName,
+            c.Code AS CourseCode, c.Name AS CourseName,
+            rv.OldMarks, rv.NewMarks, rv.Status, rv.Remarks, rv.DecisionBy, rv.DecisionOn, rv.rowVersion
+        FROM CMS.Revaluations rv
+        JOIN CMS.Marks mk ON mk.MarkId = rv.MarkId
+        JOIN CMS.Students s ON s.StudentId = mk.StudentId
+        JOIN CMS.Courses c ON c.CourseId = mk.CourseId
+        WHERE rv.isDeleted = 0
+          AND (@ExamId IS NULL OR mk.ExamId = @ExamId)
+          AND (@StatusFilter IS NULL OR rv.Status = @StatusFilter)
+          AND (@RequestingRole <> 'STU' OR mk.StudentId = @LinkedEntityId)
+        ORDER BY rv.createdAt DESC;
+        RETURN;
+    END;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF @Action = 'Submit'
+        BEGIN
+            DECLARE @MarkStudentId INT;
+            DECLARE @OldMarks DECIMAL(6,2);
+            SELECT @MarkStudentId = StudentId, @OldMarks = COALESCE(MarksObtained, 0)
+            FROM CMS.Marks WHERE MarkId = @MarkId AND isDeleted = 0;
+
+            IF @MarkStudentId IS NULL THROW 50001, 'Mark entry not found.', 1;
+            IF @RequestingRole = 'STU' AND @MarkStudentId <> @LinkedEntityId
+                THROW 50003, 'Forbidden: cannot request revaluation for another student.', 1;
+
+            INSERT INTO CMS.Revaluations (MarkId, RequestedBy, OldMarks, Status, Remarks, createdBy, createdAt, logs, correlationId)
+            VALUES (@MarkId, @RequestingUserId, @OldMarks, 'Pending', @Remarks, @ActingUserName, @Now, N'Revaluation requested', @CorrelationId);
+            SET @RevaluationId = SCOPE_IDENTITY();
+        END
+        ELSE IF @Action = 'Decide'
+        BEGIN
+            IF @Decision NOT IN ('Approved','Rejected')
+                THROW 50004, 'Decision must be Approved or Rejected.', 1;
+
+            DECLARE @TargetMarkId BIGINT;
+            DECLARE @CurrStatus VARCHAR(20);
+            DECLARE @CurrRowVer BINARY(8);
+
+            SELECT @TargetMarkId = MarkId, @CurrStatus = Status, @CurrRowVer = rowVersion
+            FROM CMS.Revaluations WITH (UPDLOCK, HOLDLOCK)
+            WHERE RevaluationId = @RevaluationId AND isDeleted = 0;
+
+            IF @CurrStatus IS NULL THROW 50001, 'Revaluation not found.', 1;
+            IF @CurrStatus <> 'Pending' THROW 50004, 'Revaluation already decided.', 1;
+            IF @RowVer IS NOT NULL AND @CurrRowVer <> @RowVer THROW 50009, 'Concurrency conflict on Revaluations.', 1;
+
+            IF @Decision = 'Approved'
+            BEGIN
+                DECLARE @MaxMarks DECIMAL(6,2) = (
+                    SELECT es.MaxMarks FROM CMS.Marks mk
+                    JOIN CMS.ExamSchedules es ON es.ScheduleId = mk.ExamScheduleId
+                    WHERE mk.MarkId = @TargetMarkId
+                );
+                IF @NewMarks IS NULL OR @NewMarks < 0 OR (@MaxMarks IS NOT NULL AND @NewMarks > @MaxMarks)
+                    THROW 50004, 'MAX_EXCEEDED: NewMarks exceeds schedule MaxMarks.', 1;
+
+                UPDATE CMS.Marks
+                SET MarksObtained = @NewMarks, IsAbsent = 0, updatedBy = @ActingUserName, updatedAt = @Now,
+                    correlationId = @CorrelationId, logs = N'Updated via approved revaluation'
+                WHERE MarkId = @TargetMarkId;
+            END
+
+            UPDATE CMS.Revaluations
+            SET Status = @Decision, NewMarks = @NewMarks, Remarks = COALESCE(@Remarks, Remarks),
+                DecisionBy = @RequestingUserId, DecisionOn = @Now,
+                updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId,
+                logs = CONCAT(N'Revaluation ', @Decision)
+            WHERE RevaluationId = @RevaluationId;
+        END
+        ELSE
+            THROW 50004, 'Unsupported Revaluation action.', 1;
+
+        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (N'Revaluations', CONVERT(NVARCHAR(50), @RevaluationId),
+                CASE WHEN @Action = 'Submit' THEN 'Create' WHEN @Decision = 'Approved' THEN 'Approve' ELSE 'Reject' END,
+                NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Revaluation ', @Action));
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_Result_Publish
+      Purpose        : Publishes processed Results for an Exam, updates
+                       Exams.Status to Published, queues deduplicated InApp
+                       notifications for students & parents, and logs AuditLog.
+   2. Parameters     :
+      - @ExamId           | INT                   | INPUT | Target ExamId
+      - @RequestingUserId | INT                   | INPUT | Exam Controller UserId
+      - @ActingUserName   | NVARCHAR(100)         | INPUT | Acting username
+      - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+   3. Created On     : 2026-12-02 14:48:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-02 14:48:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.Exams (Read, Update)
+      - CMS.Results (Read, Update)
+      - CMS.Users (Read)
+      - CMS.Guardians (Read)
+      - CMS.StudentGuardians (Read)
+      - CMS.Notifications (Read, Insert)
+      - CMS.AuditLog (Insert)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_Result_Publish
+    @ExamId           INT,
+    @RequestingUserId INT,
+    @ActingUserName   NVARCHAR(100) = N'anb',
+    @CorrelationId    UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @ExamName NVARCHAR(120);
+    DECLARE @ExamStatus VARCHAR(20);
+
+    SELECT @ExamName = Name, @ExamStatus = Status FROM CMS.Exams WHERE ExamId = @ExamId AND isDeleted = 0;
+
+    IF @ExamStatus IS NULL THROW 50001, 'Exam not found.', 1;
+    IF @ExamStatus <> 'Processed' THROW 50004, 'INVALID_STATE_TRANSITION: Exam results must be Processed before publishing.', 1;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        UPDATE CMS.Results
+        SET PublishedOn = @Now, updatedBy = @ActingUserName, updatedAt = @Now,
+            correlationId = @CorrelationId, logs = N'Result published'
+        WHERE ExamId = @ExamId AND isDeleted = 0;
+
+        DECLARE @PublishedCount INT = @@ROWCOUNT;
+
+        UPDATE CMS.Exams
+        SET Status = 'Published', updatedBy = @ActingUserName, updatedAt = @Now,
+            correlationId = @CorrelationId, logs = N'Exam published'
+        WHERE ExamId = @ExamId;
+
+        INSERT INTO CMS.Notifications (UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
+        SELECT
+            u.UserId, 'InApp', N'Semester Results Published',
+            CONCAT(N'Results for ', @ExamName, N' have been published. SGPA: ', r.Sgpa, N'.'),
+            CONCAT(N'RES:STU:', @ExamId, N':', r.StudentId), 'Queued', @ActingUserName, @Now,
+            N'Result published notification queued', @CorrelationId
+        FROM CMS.Results r
+        JOIN CMS.Users u ON u.LinkedEntityType = 'Student' AND u.LinkedEntityId = r.StudentId AND u.isDeleted = 0 AND u.IsActive = 1
+        WHERE r.ExamId = @ExamId AND r.isDeleted = 0
+          AND NOT EXISTS (SELECT 1 FROM CMS.Notifications n WHERE n.DedupeKey = CONCAT(N'RES:STU:', @ExamId, N':', r.StudentId));
+
+        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (N'Exams', CONVERT(NVARCHAR(50), @ExamId), 'Publish', N'{"status":"Processed"}',
+                CONCAT(N'{"status":"Published","publishedCount":', @PublishedCount, N'}'),
+                @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Exam results published');
+
+        COMMIT TRANSACTION;
+
+        SELECT @PublishedCount AS PublishedCount;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_Result_GetStudent
+      Purpose        : Returns role-scoped published examination results and
+                       subject-wise ResultDetails grade card dataset for a
+                       student (FR-EXM-07).
+   2. Parameters     :
+      - @StudentId        | INT         | INPUT | Target StudentId
+      - @ExamId           | INT NULL    | INPUT | Optional ExamId for grade card
+      - @RequestingUserId | INT         | INPUT | Caller UserId
+      - @RequestingRole   | VARCHAR(10) | INPUT | Caller RoleCode
+   3. Created On     : 2026-12-02 14:48:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-02 14:48:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.Results (Read)
+      - CMS.ResultDetails (Read)
+      - CMS.Exams (Read)
+      - CMS.Courses (Read)
+      - CMS.Students (Read)
+      - CMS.Programs (Read)
+      - CMS.Guardians (Read)
+      - CMS.StudentGuardians (Read)
+      - CMS.Users (Read)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_Result_GetStudent
+    @StudentId        INT,
+    @ExamId           INT = NULL,
+    @RequestingUserId INT,
+    @RequestingRole   VARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+
+    IF NOT (
+        @RequestingRole IN ('SA','RG','EXC','MG','HOD')
+        OR (@RequestingRole = 'STU' AND @StudentId = @LinkedEntityId)
+        OR (@RequestingRole = 'PAR' AND EXISTS (
+            SELECT 1 FROM CMS.StudentGuardians sg
+            JOIN CMS.Guardians g ON g.GuardianId = sg.GuardianId
+            WHERE sg.StudentId = @StudentId AND g.UserId = @RequestingUserId AND sg.isDeleted = 0 AND g.isDeleted = 0
+        ))
+    )
+        THROW 50003, 'Forbidden: cannot view results for this student.', 1;
+
+    SELECT
+        r.ResultId, r.ExamId, ex.Name AS ExamName, ex.SemesterNo,
+        s.EnrolmentNo, s.RollNo, CONCAT(s.FirstName, N' ', s.LastName) AS StudentName,
+        p.Code AS ProgramCode, p.Name AS ProgramName,
+        r.TotalMarks, r.[Percentage], r.Sgpa, r.Cgpa, r.ResultStatus, r.BacklogCount, r.PublishedOn
+    FROM CMS.Results r
+    JOIN CMS.Exams ex ON ex.ExamId = r.ExamId
+    JOIN CMS.Students s ON s.StudentId = r.StudentId
+    JOIN CMS.Programs p ON p.ProgramId = s.ProgramId
+    WHERE r.StudentId = @StudentId
+      AND (@ExamId IS NULL OR r.ExamId = @ExamId)
+      AND r.isDeleted = 0
+      AND (@RequestingRole NOT IN ('STU','PAR') OR r.PublishedOn IS NOT NULL)
+    ORDER BY ex.SemesterNo DESC, r.ResultId DESC;
+
+    IF @ExamId IS NOT NULL
+    BEGIN
+        SELECT
+            rd.ResultDetailId, rd.CourseId, c.Code AS CourseCode, c.Name AS CourseName,
+            rd.Credits, rd.InternalMarks, rd.ExternalMarks, rd.TotalMarks, rd.Grade, rd.GradePoint, rd.IsPass
+        FROM CMS.ResultDetails rd
+        JOIN CMS.Results r ON r.ResultId = rd.ResultId
+        JOIN CMS.Courses c ON c.CourseId = rd.CourseId
+        WHERE r.StudentId = @StudentId AND r.ExamId = @ExamId
+          AND rd.isDeleted = 0 AND r.isDeleted = 0
+          AND (@RequestingRole NOT IN ('STU','PAR') OR r.PublishedOn IS NOT NULL)
+        ORDER BY c.Code;
+    END
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_Analytics_Get
+      Purpose        : Returns exam pass %, grade distribution, subject-wise
+                       performance, and top-10 SGPA toppers for an Exam
+                       (FR-EXM-08).
+   2. Parameters     :
+      - @ExamId | INT | INPUT | Target ExamId
+   3. Created On     : 2026-12-02 14:48:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-02 14:48:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.Results (Read)
+      - CMS.ResultDetails (Read)
+      - CMS.Courses (Read)
+      - CMS.Students (Read)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_Analytics_Get
+    @ExamId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    -- 1. Overall pass/fail summary
+    SELECT
+        COUNT(1) AS TotalStudents,
+        SUM(CASE WHEN ResultStatus = 'Pass' THEN 1 ELSE 0 END) AS PassedCount,
+        SUM(CASE WHEN ResultStatus = 'Fail' THEN 1 ELSE 0 END) AS FailedCount,
+        SUM(CASE WHEN ResultStatus = 'Withheld' THEN 1 ELSE 0 END) AS WithheldCount,
+        CAST(ROUND(100.0 * SUM(CASE WHEN ResultStatus = 'Pass' THEN 1 ELSE 0 END) / NULLIF(COUNT(1), 0), 2) AS DECIMAL(5,2)) AS PassPercent,
+        CAST(AVG(Sgpa) AS DECIMAL(4,2)) AS AverageSgpa
+    FROM CMS.Results
+    WHERE ExamId = @ExamId AND isDeleted = 0;
+
+    -- 2. Grade distribution
+    SELECT
+        rd.Grade, COUNT(1) AS SubjectGradeCount
+    FROM CMS.ResultDetails rd
+    JOIN CMS.Results r ON r.ResultId = rd.ResultId
+    WHERE r.ExamId = @ExamId AND r.isDeleted = 0 AND rd.isDeleted = 0
+    GROUP BY rd.Grade
+    ORDER BY rd.Grade;
+
+    -- 3. Subject-wise pass % and average marks
+    SELECT
+        c.CourseId, c.Code AS CourseCode, c.Name AS CourseName,
+        COUNT(1) AS AppearedCount,
+        SUM(CASE WHEN rd.IsPass = 1 THEN 1 ELSE 0 END) AS PassedCount,
+        CAST(ROUND(100.0 * SUM(CASE WHEN rd.IsPass = 1 THEN 1 ELSE 0 END) / NULLIF(COUNT(1), 0), 2) AS DECIMAL(5,2)) AS PassPercent,
+        CAST(AVG(rd.TotalMarks) AS DECIMAL(6,2)) AS AverageMarks
+    FROM CMS.ResultDetails rd
+    JOIN CMS.Results r ON r.ResultId = rd.ResultId
+    JOIN CMS.Courses c ON c.CourseId = rd.CourseId
+    WHERE r.ExamId = @ExamId AND r.isDeleted = 0 AND rd.isDeleted = 0
+    GROUP BY c.CourseId, c.Code, c.Name
+    ORDER BY c.Code;
+
+    -- 4. Top 10 Toppers
+    SELECT TOP (10)
+        r.StudentId, s.EnrolmentNo, CONCAT(s.FirstName, N' ', s.LastName) AS StudentName,
+        r.TotalMarks, r.[Percentage], r.Sgpa, r.Cgpa
+    FROM CMS.Results r
+    JOIN CMS.Students s ON s.StudentId = r.StudentId
+    WHERE r.ExamId = @ExamId AND r.ResultStatus = 'Pass' AND r.isDeleted = 0
+    ORDER BY r.Sgpa DESC, r.TotalMarks DESC;
+END;
+GO
