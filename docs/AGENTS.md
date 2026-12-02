@@ -104,7 +104,7 @@ Read the relevant specification files **before** designing or writing code. Foll
 - `[Baseline]` Do not expose Swagger/OpenAPI/Scalar in `PROD` (`ASPNETCORE_ENVIRONMENT=Production`) or return raw exception stack traces to clients (use RFC 7807 / standard envelope with `traceId`).
 - `[Baseline]` Do not skip `[ValidateAntiForgeryToken]` on MVC state-changing POST/PUT/DELETE actions.
 - `[Production-Grade Upgrade]` Do not run `dotnet build` on classic SSDT `.sqlproj` (`CMS.Database`) or `.NET Framework 4.8.1` (`CMS.Web`) — use `msbuild` (see `SETUP.md`), unless `.sqlproj` is explicitly migrated to SDK-style `Microsoft.Build.Sql 2.4.0`.
-- `[Production-Grade Upgrade]` Do not add `IsDeleted` or `UPDATE`/`DELETE` stored procedures to immutable audit/log tables (`AuditLog`, `LoginAudit`, `ApplicationStatusHistory`, `PaymentWebhookEvents`, `BiometricSyncLogs`).
+- `[Production-Grade Upgrade]` Do not add `UPDATE`/`DELETE` stored procedures to immutable audit/log tables (`CMS.AuditLog`, `CMS.LoginAudit`, `CMS.ApplicationStatusHistory`, `CMS.PaymentWebhookEvents`, `CMS.BiometricSyncLogs`).
 - `[Production-Grade Upgrade]` Do not bypass `Idempotency-Key` verification on payment/webhook flows or mark a fee/application payment `Paid` from a browser redirect without signed server-to-server webhook verification.
 - `[Baseline]` Do not start the next feature slice in `FEATURES.md` until the current slice passes verification and receives user/lead confirmation.
 

@@ -156,7 +156,7 @@ CMS.Api (.NET 10.0.15 LTS)
 
 ### 3.3 Background Worker Architecture (`[Production-Grade Upgrade]` Supporting Baseline SLAs)
 - **Jobs Required by Baseline SLAs:**
-  1. `NotificationOutboxWorker`: Polls `dbo.Notifications` (`Status = 'Queued' AND (NextRetryOn IS NULL OR NextRetryOn <= SYSUTCDATETIME())`) every `10–15 s` using `UPDLOCK, READPAST` (prevents multi-instance double-send); dispatches Email (`MailKit 5.0.0`) and SMS (`HttpClient`), enforces `DedupeKey`, applies exponential backoff up to `MaxAttempts = 5`, and meets the `< 15 min` SLA for `<75%` attendance alerts (`CMS-PRD-BRD-001 §18.1`).
+  1. `NotificationOutboxWorker`: Polls `CMS.Notifications` (`Status = 'Queued' AND (NextRetryOn IS NULL OR NextRetryOn <= SYSUTCDATETIME())`) every `10–15 s` using `UPDLOCK, READPAST` (prevents multi-instance double-send); dispatches Email (`MailKit 5.0.0`) and SMS (`HttpClient`), enforces `DedupeKey`, applies exponential backoff up to `MaxAttempts = 5`, and meets the `< 15 min` SLA for `<75%` attendance alerts (`CMS-PRD-BRD-001 §18.1`).
   2. `PaymentReconciliationWorker`: Runs every `10 min` + nightly; queries gateway status for `Payments` stuck in `Pending` > `10 min` and reconciles idempotently.
   3. `FeeReminderAndLateFeeWorker`: Daily scheduled job evaluating `LateFeeRules` and enqueueing `FeeReminders` + `Notifications` (deduped via `UX_FeeReminders_Dedupe`).
   4. `BiometricSyncWorker` (`FR-ATT-06`, Could-R1): Scheduled CSV/DB poll via `IBiometricImporter` writing `BiometricSyncLogs` and `EmployeeAttendance`.
@@ -173,7 +173,7 @@ CMS.Api (.NET 10.0.15 LTS)
 - **API Error Handling:** Global exception middleware emits RFC 7807 `ProblemDetails` aligned with the standard envelope `{ success, message, data, errors[], traceId }`. Validation/domain failures return `400`/`409`/`422`/`423`; unhandled exceptions return `500` with `traceId` only (zero stack traces).
 - **DB Errors & Concurrency:** Stored procedures use `SET NOCOUNT ON`, `TRY...CATCH` + `THROW`, and explicit transactions for multi-table writes. High-contention tables use `ROWVERSION` optimistic concurrency (SQL error `50009` → HTTP `409 Conflict`).
 - **MVC Errors:** `ApiClient` translates non-success envelopes into `ModelState` errors or typed exceptions; friendly `403`/`404`/`500` pages render `traceId`; AJAX actions use Bootstrap 5 toasts (`DESIGN.md`).
-- **Idempotency:** Payment and webhook endpoints require `Idempotency-Key` backed by `dbo.IdempotencyKeys` (`API.md` & `DATABASE.md`).
+- **Idempotency:** Payment and webhook endpoints require `Idempotency-Key` backed by `CMS.IdempotencyKeys` (`API.md` & `DATABASE.md`).
 
 ---
 
@@ -181,7 +181,7 @@ CMS.Api (.NET 10.0.15 LTS)
 
 - **C# (`.NET 10` & `.NET Fx 4.8.1`):** `PascalCase` types/methods, `_camelCase` private fields, `I` prefix on interfaces, async methods suffixed `Async` accepting `CancellationToken`, nullable reference types enabled across all `.NET 10` projects, XML doc comments on public API/service contracts (`NFR-09`).
 - **Stored Procedures (`[Baseline: §9.5]`):** `usp_<Module>_<Entity>_<Action>` (e.g., `usp_STU_Student_Search`); module codes: `AUTH`, `MST`, `ADM`, `STU`, `FAC`, `TT`, `ATT`, `EXM`, `FEE`, `LIB`, `HST`, `TRN`, `COM`, `RPT`, `AUD`.
-- **Tables & Columns:** `PascalCase` plural tables (`Students`, `StudentFeeDemands`). Mutable tables carry `IsDeleted BIT`, `CreatedBy`, `CreatedOn`, `ModifiedBy`, `ModifiedOn`; append-only audit/event tables (`AuditLog`, `LoginAudit`, `ApplicationStatusHistory`, `PaymentWebhookEvents`, `BiometricSyncLogs`, `FeeReminders`) omit `IsDeleted` and `Modified*` (`DATABASE.md` §1).
+- **Tables & Columns:** `CMS` schema (`CMS.<TableName>`, `PascalCase` plural tables like `CMS.Students`, `CMS.StudentFeeDemands`). Standard audit/lifecycle columns on every table: `createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `active`, `isDeleted`, `logs`, `correlationId`, plus `rowVersion` on mutable tables; append-only audit/event tables (`CMS.AuditLog`, `CMS.LoginAudit`, `CMS.ApplicationStatusHistory`, `CMS.PaymentWebhookEvents`, `CMS.BiometricSyncLogs`, `CMS.FeeReminders`) remain strictly insert-only in SPs (`DATABASE.md` §1).
 - **API:** `/api/v1/<resource>`, plural kebab-case resources, `camelCase` JSON (`API.md`).
 - **Views:** One MVC Area per module group; ViewModels suffixed `VM`; partial views prefixed `_`.
 - **Git:** Trunk-based workflow with short-lived feature branches and Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).

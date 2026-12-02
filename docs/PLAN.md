@@ -16,7 +16,7 @@
 ## Global Engineering Constraints `[Baseline + Production-Grade Upgrade]`
 
 - No ORM (`EF`/`Dapper` prohibited); stored procedures only (`usp_<Module>_<Entity>_<Action>`); application SQL login `cms_app` has `EXECUTE`-only permission on stored procedures (`DENY` on direct table reads/writes).
-- Standard audit columns (`CreatedBy`, `CreatedOn`, `ModifiedBy`, `ModifiedOn`) and `IsDeleted` soft-delete flag on mutable tables; **append-only audit tables** (`AuditLog`, `LoginAudit`, `ApplicationStatusHistory`, `PaymentWebhookEvents`) are exempt from `IsDeleted` / `Modified*` (`DATABASE.md`).
+- Standard audit/lifecycle columns (`createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `active`, `isDeleted`, `logs`, `correlationId`, plus `rowVersion` on mutable tables) in the `CMS` schema; **append-only audit tables** (`CMS.AuditLog`, `CMS.LoginAudit`, `CMS.ApplicationStatusHistory`, `CMS.PaymentWebhookEvents`) are strictly insert-only in SPs (`DATABASE.md`).
 - Dual-toolchain build discipline: use `dotnet` CLI for `.NET 10 LTS` projects (`CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, `CMS.Tests`) and **`msbuild` / Visual Studio** for `.NET Framework 4.8.1` (`CMS.Web`) and SSDT (`CMS.Database` + `sqlpackage`).
 - Standard API envelope `{ success, message, data, errors[], traceId }`; base route `/api/v1`; RFC 7807 `ProblemDetails` on unhandled/domain errors.
 - JWT access token (`15–30 min`, compact Role IDs + `SecurityStamp`) + rotating refresh token; `PBKDF2-HMAC-SHA256 (>= 600,000 iterations)` password hashing (`BCrypt.Net-Next 4.2.0` noted compatible); account lockout (`423 Locked`) after `5` failed attempts; MVC auth cookie `HttpOnly`, `Secure`, `SameSite=Lax` with `SemaphoreSlim` silent-refresh concurrency lock.
@@ -125,7 +125,7 @@ Delivery follows a hybrid model: Waterfall-style Requirements and Design baselin
 - [ ] **T1.3 Policy-based authorization & record-level ownership helper** (server-side cached permission map). Verify: Student A requesting Student B → `403`. *Depends: T1.2*
 - [ ] **T1.4 MVC login flow** — `HttpOnly`/`Secure`/`SameSite=Lax` cookie, `SemaphoreSlim` silent refresh, `[ValidateAntiForgeryToken]`, first-login forced password change, forgot/reset password. Verify: Manual + Playwright `1.65.1` login & concurrent-refresh test pass. *Depends: T1.2, T0.5*
 - [ ] **T1.5 User & role admin screens** (Super Admin: create/edit/deactivate/unlock/reset). Verify: Create user → login works → deactivate → login blocked. *Depends: T1.3, T1.4*
-- [ ] **T1.6 Audit logging infra & read viewer** — SP pattern for `AuditLog` old/new JSON (append-only, exempt from `IsDeleted`). Verify: Update emits one `AuditLog` row. *Depends: T1.1*
+- [ ] **T1.6 Audit logging infra & read viewer** — SP pattern for `CMS.AuditLog` old/new JSON (strictly insert-only in SPs). Verify: Update emits one `CMS.AuditLog` row. *Depends: T1.1*
 - [ ] **T1.7 `[S]` 2FA OTP (`FR-AUTH-07`)** — `UserOtps`, `POST /auth/verify-otp`, `POST /auth/resend-otp` for `Super Admin`, `Accountant`, `Exam Controller` (target Sprint 1–2 if capacity permits, mandatory by Sprint 7 `W20–W21`). Verify: Privileged login requires valid 5-min OTP before full JWT issuance. *Depends: T1.2*
 - [ ] **T1.8 `[S]` Login history & logout-all-devices (`FR-AUTH-08`)** — `GET /auth/me`, `/users/{id}/sessions`, revoke all refresh tokens + bump `SecurityStamp`. Verify: Logout-all invalidates active sessions immediately. *Depends: T1.2*
 

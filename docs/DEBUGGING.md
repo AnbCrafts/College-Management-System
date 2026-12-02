@@ -34,7 +34,7 @@ Rules: Verify against ARCHITECTURE.md, DATABASE.md, API.md, and AUTH_SECURITY.md
 ## 2. Systematic Debugging Process `[Baseline + Production-Grade Upgrade]`
 
 1. **Reproduce** with minimal deterministic steps; record environment (`DEV` / `QA` / `UAT` / `PROD`), user role (masked), and synthetic/masked input data.
-2. **Locate the failing layer via `traceId` / `X-Correlation-Id`:** Trace end-to-end across **`Browser → CMS.Web (NLog 6.2.2 / Elmah.Mvc 2.1.2) → CMS.Api (Serilog 4.4.1) → Background Worker → Stored Procedure (usp_*) → SQL Server 2025 (dbo.AppLogs / AuditLog) → External Gateway`**. Search `dbo.AppLogs` and rolling JSON/text logs by `TraceId` / `CorrelationId` to pinpoint where execution stopped.
+2. **Locate the failing layer via `traceId` / `X-Correlation-Id`:** Trace end-to-end across **`Browser → CMS.Web (Serilog 4.4.1) → CMS.Api (Serilog 4.4.1) → Background Worker → EF Core 10 / Dapper / Stored Procedure (CMS.usp_*) → SQL Server 2025 (CMS.AppLogs / CMS.AuditLog) → External Gateway`**. Search `CMS.AppLogs` and rolling JSON/text logs by `TraceId` / `CorrelationId` to pinpoint where execution stopped.
 3. **Read, then hypothesize:** Inspect the exact controller, service, repository, and `usp_*` definition; rank up to 3 likely root causes.
 4. **Confirm before changing:** Inspect logs, execute the `usp_*` in `SSMS 22.12.1` (or VS Code `ms-mssql.mssql 1.48.0`) with identical `SqlParameter`s inside a rolled-back test transaction on `DEV`, invoke the API via Swagger (`DEV`/`QA` only) or Postman, or write a failing unit/integration test.
 5. **Apply minimal fix & regression test:** Change only the defective lines; add a test (`TESTING.md`) that fails before the fix and passes after.
@@ -47,17 +47,17 @@ Rules: Verify against ARCHITECTURE.md, DATABASE.md, API.md, and AUTH_SECURITY.md
 
 | # | Symptom | Check First | Typical Root Cause |
 |---|---|---|---|
-| 1 | MVC page `500` / friendly error with `traceId` | `CMS.Web` `NLog` / `Elmah.Mvc` log + `CMS.Api` `Serilog` log (`dbo.AppLogs`) for `traceId` | `CMS.Api` returned `success=false` / RFC 7807 error and MVC `ApiClient` threw; or null ViewModel passed to Razor view |
+| 1 | MVC page `500` / friendly error with `traceId` | `CMS.Web` `Serilog` log + `CMS.Api` `Serilog` log (`CMS.AppLogs`) for `traceId` | `CMS.Api` returned `success=false` / RFC 7807 error and MVC `ApiClient` threw; or null ViewModel passed to Razor view |
 | 2 | `401` immediately after login | `Jwt:Issuer`/`Audience`/`SigningKey` alignment; OS clock skew; MVC cookie flags (`HttpOnly`, `Secure`, `SameSite=Lax`) | Config mismatch between `CMS.Api` and `CMS.Web`; HTTP instead of HTTPS dropping `Secure` cookie |
 | 3 | **Student/parent logged out or `401` on payment gateway return redirect** `[Production-Grade Upgrade]` | `Set-Cookie` `SameSite` attribute on MVC auth cookie; payment callback controller & webhook logs | Auth cookie configured as `SameSite=Strict` is dropped by browser on cross-site redirect back from Razorpay/PayU/CCAvenue — must use **`SameSite=Lax` + `HttpOnly` + `Secure`**, and finalize fee ledger exclusively via signed server-to-server webhook (`POST /api/v1/fees/payments/webhook`), never redirect state |
 | 4 | **Intermittent `401` or forced logout on pages firing parallel AJAX calls** `[Production-Grade Upgrade]` | `LoginAudit` & Serilog security logs (`TOKEN_REUSE_DETECTED`); `RefreshTokens.TokenFamilyId` & `RevokedReason` | Concurrent browser/MVC requests sent the same expiring refresh token simultaneously, triggering reuse-detection token-family revocation — serialize silent refresh per user/session in `CMS.Web` via `SemaphoreSlim` (or distributed lock) with short grace window (`AUTH_SECURITY.md`) |
 | 5 | `403` for a valid authenticated user | Role/permission claims in `CMS.Api` policy map (`RolePermissions`), `SecurityStamp`, and record-ownership scope (`Student`/`Parent`/`Faculty`/`HOD`) | Permission missing in `RolePermissions` seed, token issued prior to role edit, or cross-ward/cross-department IDOR guard triggered |
 | 6 | `400` with `errors[]` | `FluentValidation 12.2.0` validator rules & JSON/form payload | Client sent wrong field name/format (`dd-MMM-yyyy` vs ISO), missing `ConsentGivenOn`, or stale form model |
 | 7 | `409 Conflict` or `423 Locked` | Unique/filtered index, `ROWVERSION`, state-machine rules, or `Users.LockoutEndUtc` | Duplicate business key (`EnrolmentNo`, `Idempotency-Key` payload mismatch), invalid status move, stale `ROWVERSION`, or 5 failed logins (`423 ACCOUNT_LOCKED`) |
-| 8 | `500` from `CMS.Api`, SQL SP error | SQL error number/message in `dbo.AppLogs`; run `usp_*` in SSMS on `DEV` | Missing `SqlParameter`, `CHECK`/FK violation, `NULL` into `NOT NULL`, TVP schema mismatch, or missing `GRANT EXECUTE` to `cms_app` |
+| 8 | `500` from `CMS.Api`, SQL SP error | SQL error number/message in `CMS.AppLogs`; run `CMS.usp_*` in SSMS on `DEV` | Missing `SqlParameter`, `CHECK`/FK violation, `NULL` into `NOT NULL`, TVP schema mismatch, or missing `GRANT EXECUTE` to `cms_app` |
 | 9 | `Conversion failed` / type errors | `SqlParameter` `SqlDbType`/size/precision vs SQL column | String passed to `INT`/`DATE`/`DECIMAL(12,2)`, or missing explicit `DECIMAL` precision/scale |
-| 10 | TVP bulk save fails (`FR-ATT-01`, `FR-EXM-04`) | User-Defined Table Type column order/types vs `DataTable` column order | `dbo.udt_*` updated in `CMS.Database` without matching `CMS.DataAccess` `DataTable` builder |
-| 11 | Slow list screen / report `> 10 s` (`NFR-01`) | SSMS Actual Execution Plan, Query Store, missing covering/filtered index | Missing index on `WHERE IsDeleted = 0`, `SELECT *`, or non-indexed `ORDER BY` in `OFFSET/FETCH` SP |
+| 10 | TVP bulk save fails (`FR-ATT-01`, `FR-EXM-04`) | User-Defined Table Type column order/types vs `DataTable` column order | `CMS.<TypeName>` updated in `DB/CMS_tables.sql` without matching `CMS.DataAccess` `DataTable` builder |
+| 11 | Slow list screen / report `> 10 s` (`NFR-01`) | SSMS Actual Execution Plan, Query Store, missing covering/filtered index | Missing index on `WHERE isDeleted = 0`, `SELECT *`, or non-indexed `ORDER BY` in `OFFSET/FETCH` SP |
 | 12 | Deadlocks or lock timeouts on fees/attendance | `sys.dm_exec_requests`, Extended Events deadlock graph, `RCSI` status | Long transaction holding locks, inconsistent table lock order, or `READ_COMMITTED_SNAPSHOT` disabled |
 | 13 | Duplicate receipt or payment ledger mismatch | `Payments.IdempotencyKey` filtered UQ, `PaymentWebhookEvents.EventKey`, `SEQUENCE` | Missing `Idempotency-Key` persistence (`IdempotencyKeys`) or non-transactional webhook insert |
 | 14 | Payment webhook rejected (`401`) | Raw request body hashing vs re-serialized JSON; webhook HMAC secret per env | Middleware/controller read & re-serialized JSON before HMAC-SHA256 verification; wrong environment webhook secret |
@@ -76,12 +76,12 @@ Rules: Verify against ARCHITECTURE.md, DATABASE.md, API.md, and AUTH_SECURITY.md
   - **`Elmah.Mvc 2.1.2`:** Exception log at `/elmah` (strictly restricted to `Super Admin` + internal network/admin IP; auth cookies, tokens, and PII filtered).
 - **`CMS.Api` & Background Worker Logs (`.NET 10 LTS`):**
   - **`Serilog 4.4.1` + `Serilog.AspNetCore 11.0.0` + `Serilog.Sinks.File 7.0.0`:** Rolling JSON files at `D:\cms-logs\api\cms-api-.json`.
-  - **`Serilog.Sinks.MSSqlServer 8.1.0`:** Structured rows in **`dbo.AppLogs`**, queryable by `TraceId`, `CorrelationId`, `RequestPath`, `Level`, and `TimeStamp`.
+  - **`Serilog.Sinks.MSSqlServer 8.1.0`:** Structured rows in **`CMS.AppLogs`**, queryable by `TraceId`, `CorrelationId`, `RequestPath`, `Level`, and `TimeStamp`.
   - **PII Masking (`NFR-05`):** Custom Serilog destructuring and NLog layout filters automatically redact passwords, JWTs, `RefreshToken`s, Aadhaar/national IDs, phone numbers, email addresses, and bank/card fields.
 - **Database Evidence (`SQL Server 2025 CU11`):** Execute `usp_*` with exact parameters in `SSMS 22.12.1` (inside a rolled-back transaction in `DEV`); inspect `sys.dm_exec_requests`, Query Store, execution plans, `AuditLog`, `LoginAudit`, `BiometricSyncLogs`, and `PaymentWebhookEvents`.
 - **HTTP & Contract Evidence:** Browser DevTools Network tab, Swagger/Scalar (`DEV`/`QA` only — disabled in `PROD`), Postman/Newman requests.
 - **Health Probes (`NFR-11`):** `GET /health/live` (process liveness) and `GET /health/ready` (SQL `cms_app`, `D:\cms-files` storage, worker heartbeat).
-- **Security Events:** Account lockouts (`423`), `TOKEN_REUSE_DETECTED`, invalid `Idempotency-Key` replays, and webhook HMAC verification failures in `dbo.AppLogs` and `LoginAudit`.
+- **Security Events:** Account lockouts (`423`), `TOKEN_REUSE_DETECTED`, invalid `Idempotency-Key` replays, and webhook HMAC verification failures in `CMS.AppLogs` and `CMS.LoginAudit`.
 
 ---
 

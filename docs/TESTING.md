@@ -136,7 +136,7 @@ Notation: **`TC-<Module>-nn`** mapped 1:1 in **`TRACEABILITY_MATRIX.md`** (100% 
 
 | ID | FR & Tier | Scenario | Input | Expected |
 |---|---|---|---|---|
-| `TC-ATT-01` | `FR-ATT-01` (M) | Bulk TVP period save | 60 students (`dbo.udt_AttendanceDetail`) | `201 Created`; all 60 rows stored in single SP round-trip |
+| `TC-ATT-01` | `FR-ATT-01` (M) | Bulk TVP period save | 60 students (`CMS.AttendanceDetailType`) | `201 Created`; all 60 rows stored in single SP round-trip |
 | `TC-ATT-02` | `FR-ATT-01` (M) | Duplicate attendance session | Same section/subject/period/date | `409 Conflict` |
 | `TC-ATT-03` | `FR-ATT-01` (M) | Unallocated faculty guard | Faculty not allocated to section/subject | `403 Forbidden` |
 | `TC-ATT-04` | `FR-ATT-04` (M) | Real-time `<75%` alert SLA (`CMS-PRD-BRD-001` §18.1) | Student at `76%` marked absent -> drops `< 75%` | Student & parent receive email/SMS/in-app alert **`<= 15 minutes`** |
@@ -235,7 +235,7 @@ Apply these negative checks across **every** endpoint and form:
    - Verify synthetic uptime checks in `QA/SIT` & `UAT/Staging` and operational adherence to the 48-hour maintenance announcement workflow (`OPERATIONS_RUNBOOK.md` §4).
 2. **`NFR-05` (Privacy — India DPDP Act 2023 consent & PII masking in logs):**
    - API/E2E tests assert `POST /api/v1/admissions/applications` rejects submissions missing explicit consent (`ConsentGivenOn` -> `400`).
-   - Automated log-inspection test triggers login, password reset, payment, profile update, and unhandled exception, then scans `Serilog` JSON logs / `dbo.AppLogs` / `NLog` files / `Elmah.Mvc` output to confirm **zero occurrences** of plaintext passwords, JWTs, `RefreshToken`s, Aadhaar/national IDs, mobile numbers, email addresses, or card/UPI fields.
+   - Automated log-inspection test triggers login, password reset, payment, profile update, and unhandled exception, then scans `Serilog` JSON logs (`CMS.Web` & `CMS.Api`) / `CMS.AppLogs` to confirm **zero occurrences** of plaintext passwords, JWTs, `RefreshToken`s, Aadhaar/national IDs, mobile numbers, email addresses, or card/UPI fields.
 3. **`NFR-08` (Reliability / DR — Daily full + hourly log backups, `RPO <= 1 h`, `RTO <= 4 h`, quarterly restore drill):**
    - Pre-release QA gate executes `OPERATIONS_RUNBOOK.md` §5 DR restore script on isolated staging SQL Server using latest full + `.trn` log backup + TDE certificate + `D:\cms-files` snapshot; asserts restore completes `< 4 h` (`RTO`), point-in-time delta `<= 1 h` (`RPO`), and post-restore `/health/ready` + smoke tests pass 100%.
 4. **`NFR-12` (Localization — `dd-MMM-yyyy`, `INR`, `.resx` readiness):**
