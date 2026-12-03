@@ -1,0 +1,104 @@
+@model CMS.Web.Services.StudentVm
+@{
+    ViewData["Title"] = $"Student 360° — {Model.FullName}";
+    ViewData["Breadcrumb"] = $"SIS / Student 360° / {Model.EnrolmentNo}";
+    string[] tabs = ["Personal", "Guardian", "Academic", "Documents", "Attendance", "Results", "Fees"];
+}
+
+<div class="space-y-6">
+    <div class="cms-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-full flex items-center justify-center text-lg font-bold text-white" style="background: var(--cms-primary);">
+                @Model.FullName[0]
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-xl font-semibold">@Model.FullName</h1>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold" style="background: var(--cms-success-soft); color: var(--cms-success);">@Model.Status</span>
+                </div>
+                <div class="text-xs font-mono-code mt-1" style="color: var(--cms-text-muted);">
+                    @Model.EnrolmentNo · Roll @Model.RollNo · @Model.Program (Sem @Model.SemesterNo, @Model.Section)
+                </div>
+            </div>
+        </div>
+        <a asp-action="Index" class="cms-btn-secondary">← Back to Directory</a>
+    </div>
+
+    <!-- Tabs -->
+    <div class="cms-card overflow-hidden">
+        <div class="flex overflow-x-auto border-b px-4 gap-1" style="border-color: var(--cms-border);" role="tablist">
+            @for (var i = 0; i < tabs.Length; i++)
+            {
+                var tab = tabs[i];
+                <button type="button" role="tab" onclick="openTab('@tab')" data-tab-btn="@tab"
+                        class="tab-btn px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap"
+                        style="@(i == 0 ? "border-color: var(--cms-primary); color: var(--cms-primary);" : "border-color: transparent; color: var(--cms-text-muted);")">
+                    @tab
+                </button>
+            }
+        </div>
+
+        <div class="p-6">
+            <div data-tab-panel="Personal" class="tab-panel grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div><span class="text-xs block" style="color: var(--cms-text-muted);">Email</span><strong>@Model.Email</strong></div>
+                <div><span class="text-xs block" style="color: var(--cms-text-muted);">Mobile</span><strong class="tabular-nums">@Model.Mobile</strong></div>
+                <div><span class="text-xs block" style="color: var(--cms-text-muted);">Date of Birth</span><strong>@Model.DOB.ToString("dd-MMM-yyyy")</strong></div>
+                <div><span class="text-xs block" style="color: var(--cms-text-muted);">Address</span><strong>@Model.Address</strong></div>
+            </div>
+
+            <div data-tab-panel="Guardian" class="tab-panel hidden grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div><span class="text-xs block" style="color: var(--cms-text-muted);">Primary Guardian</span><strong>@Model.GuardianName</strong></div>
+                <div><span class="text-xs block" style="color: var(--cms-text-muted);">Guardian Mobile</span><strong class="tabular-nums">@Model.GuardianMobile</strong></div>
+            </div>
+
+            <div data-tab-panel="Academic" class="tab-panel hidden grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                <div><span class="text-xs block" style="color: var(--cms-text-muted);">Batch</span><strong>@Model.Batch</strong></div>
+                <div><span class="text-xs block" style="color: var(--cms-text-muted);">Current Semester</span><strong>Semester @Model.SemesterNo</strong></div>
+                <div><span class="text-xs block" style="color: var(--cms-text-muted);">Section</span><strong>@Model.Section</strong></div>
+            </div>
+
+            <div data-tab-panel="Documents" class="tab-panel hidden text-sm space-y-2">
+                <div class="p-3 rounded border flex items-center justify-between" style="border-color: var(--cms-border);">
+                    <span class="font-mono-code text-xs">12th_Marksheet_Verified.pdf (412 KB)</span>
+                    <span class="text-xs font-semibold" style="color: var(--cms-success);">Verified ✓</span>
+                </div>
+                <div class="p-3 rounded border flex items-center justify-between" style="border-color: var(--cms-border);">
+                    <span class="font-mono-code text-xs">Transfer_Certificate.pdf (285 KB)</span>
+                    <span class="text-xs font-semibold" style="color: var(--cms-success);">Verified ✓</span>
+                </div>
+            </div>
+
+            <div data-tab-panel="Attendance" class="tab-panel hidden text-sm space-y-2">
+                <div class="text-2xl font-semibold tabular-nums">@Model.AttendancePercent.ToString("0.0")%</div>
+                <p class="text-xs" style="color: var(--cms-text-muted);">
+                    @(Model.AttendancePercent < 75m ? "⚠ Below 75% minimum threshold — shortage alert triggered." : "✓ Meets 75% attendance requirement.")
+                </p>
+            </div>
+
+            <div data-tab-panel="Results" class="tab-panel hidden text-sm space-y-2">
+                <div class="text-2xl font-semibold tabular-nums">CGPA @Model.Cgpa.ToString("0.00")</div>
+                <p class="text-xs" style="color: var(--cms-text-muted);">Active Backlogs: @Model.Backlogs</p>
+            </div>
+
+            <div data-tab-panel="Fees" class="tab-panel hidden text-sm space-y-2">
+                <div class="text-2xl font-semibold tabular-nums">₹@Model.FeeDue.ToString("N2")</div>
+                <p class="text-xs" style="color: var(--cms-text-muted);">
+                    @(Model.FeeDue > 0 ? "Pending fee dues block semester promotion." : "No pending dues ✓")
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function openTab(name) {
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.dataset.tabPanel !== name));
+        document.querySelectorAll('.tab-btn').forEach(b => {
+            const active = b.dataset.tabBtn === name;
+            b.style.borderColor = active ? 'var(--cms-primary)' : 'transparent';
+            b.style.color = active ? 'var(--cms-primary)' : 'var(--cms-text-muted)';
+        });
+    }
+</script>
+}

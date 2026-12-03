@@ -1,0 +1,129 @@
+@using CMS.Web.Services
+@{
+    ViewData["Title"] = "Attendance Shortage, Edit Requests & Outbox Alerts";
+    ViewData["Breadcrumb"] = "Attendance / Shortage & Edit Requests";
+    var shortage = (List<StudentVm>)ViewBag.ShortageStudents;
+    var edits = (List<AttendanceEditRequestVm>)ViewBag.EditRequests;
+    var alerts = (List<AttendanceAlertLogVm>)ViewBag.AlertLogs;
+}
+
+<div class="space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-semibold tracking-tight">Attendance Shortage (&lt; 75%), Edit Queue &amp; Outbox (F7)</h1>
+            <p class="text-sm mt-1" style="color: var(--cms-text-muted);">
+                Shortage condonation, HOD edit-request approvals, and <span class="font-mono-code">NotificationOutboxWorker</span> dispatch log.
+            </p>
+        </div>
+        <a asp-action="Mark" class="cms-btn-primary">← Mark Attendance</a>
+    </div>
+
+    <!-- Shortage Table -->
+    <div class="cms-card overflow-hidden">
+        <div class="px-5 py-4 border-b flex items-center justify-between" style="border-color: var(--cms-border);">
+            <h2 class="text-base font-semibold">Students Below 75% Attendance Threshold</h2>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold" style="background: var(--cms-error-soft); color: var(--cms-error);">
+                @shortage.Count Shortage Case(s)
+            </span>
+        </div>
+        @if (!shortage.Any())
+        {
+            <div class="p-6 text-sm" style="color: var(--cms-text-muted);">All students currently meet the 75% attendance requirement ✓</div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-bg); border-color: var(--cms-border); color: var(--cms-text-muted);">
+                            <th class="px-4 py-3">Enrolment / Roll</th>
+                            <th class="px-4 py-3">Student</th>
+                            <th class="px-4 py-3">Section</th>
+                            <th class="px-4 py-3 text-right">Attendance %</th>
+                            <th class="px-4 py-3 text-right">Condone Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var s in shortage)
+                        {
+                            <tr>
+                                <td class="px-4 py-3 font-mono-code text-xs">@s.EnrolmentNo · @s.RollNo</td>
+                                <td class="px-4 py-3 font-medium">@s.FullName</td>
+                                <td class="px-4 py-3">@s.Section</td>
+                                <td class="px-4 py-3 text-right tabular-nums font-semibold" style="color: var(--cms-error);">@s.AttendancePercent.ToString("0.0")%</td>
+                                <td class="px-4 py-3 text-right">
+                                    <form asp-action="Condone" method="post" class="inline-flex items-center gap-2">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="studentId" value="@s.StudentId" />
+                                        <input type="hidden" name="condonedPercent" value="75.0" />
+                                        <input type="hidden" name="reason" value="Medical Condonation Approved" />
+                                        <button type="submit" class="cms-btn-secondary !h-8 !px-3 !text-xs">Condone to 75%</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Edit Requests -->
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="text-base font-semibold">HOD Attendance Edit Requests</h2>
+            @foreach (var e in edits)
+            {
+                <div class="p-3.5 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="border-color: var(--cms-border);">
+                    <div>
+                        <div class="text-sm font-semibold">@e.Section · @e.CourseCode · @e.PeriodLabel</div>
+                        <div class="text-xs" style="color: var(--cms-text-muted);">@e.SessionDate · By @e.RequestedBy — @e.Reason</div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        @if (e.Status == "Pending")
+                        {
+                            <form asp-action="DecideEditRequest" method="post" class="inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="requestId" value="@e.RequestId" />
+                                <input type="hidden" name="decision" value="Approved" />
+                                <button type="submit" class="cms-btn-primary !h-8 !px-2.5 !text-xs">Approve</button>
+                            </form>
+                            <form asp-action="DecideEditRequest" method="post" class="inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="requestId" value="@e.RequestId" />
+                                <input type="hidden" name="decision" value="Rejected" />
+                                <button type="submit" class="cms-btn-danger !h-8 !px-2.5 !text-xs">Reject</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold" style="background: var(--cms-success-soft); color: var(--cms-success);">@e.Status</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- NotificationOutboxWorker Log -->
+        <div class="cms-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-semibold">NotificationOutboxWorker Alert Log</h2>
+                <span class="font-mono-code text-xs" style="color: var(--cms-text-muted);">BackgroundService</span>
+            </div>
+            <div class="space-y-2">
+                @foreach (var a in alerts.Take(6))
+                {
+                    <div class="p-3 rounded-lg border text-xs flex items-center justify-between gap-2" style="border-color: var(--cms-border);">
+                        <div>
+                            <div class="font-semibold">@a.StudentName <span class="font-mono-code">(@a.EnrolmentNo)</span></div>
+                            <div style="color: var(--cms-text-muted);">@a.CourseCode · @a.Channel · @a.NotifiedOn.ToString("dd-MMM-yyyy HH:mm")</div>
+                        </div>
+                        <span class="font-mono-code font-semibold px-2 py-0.5 rounded" style="background: var(--cms-error-soft); color: var(--cms-error);">
+                            @a.RecordedPercent.ToString("0.0")%
+                        </span>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

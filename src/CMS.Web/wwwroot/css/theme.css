@@ -1,0 +1,174 @@
+/* CMS Design System Tokens (DESIGN.md §2–§4, §7) */
+:root {
+    --cms-primary: #1F4E8C;
+    --cms-primary-hover: color-mix(in srgb, #1F4E8C 92%, #000000);
+    --cms-primary-soft: color-mix(in srgb, #1F4E8C 12%, transparent);
+    --cms-secondary: #5B6B7F;
+    --cms-accent: #0E8F8A;
+    --cms-bg: #F4F6F9;
+    --cms-surface: #FFFFFF;
+    --cms-border: #D9DFE7;
+    --cms-text: #1B2430;
+    --cms-text-muted: #5B6B7F;
+    --cms-success: #1E7B4B;
+    --cms-success-soft: color-mix(in srgb, #1E7B4B 12%, transparent);
+    --cms-warning: #B7791F;
+    --cms-warning-soft: color-mix(in srgb, #B7791F 12%, transparent);
+    --cms-error: #C0392B;
+    --cms-error-soft: color-mix(in srgb, #C0392B 12%, transparent);
+    --cms-info: #2B6CB0;
+    --cms-info-soft: color-mix(in srgb, #2B6CB0 12%, transparent);
+    --cms-shadow-sm: 0 1px 2px rgba(16, 24, 40, .06);
+    --cms-shadow-md: 0 4px 12px rgba(16, 24, 40, .10);
+    --cms-shadow-lg: 0 12px 32px rgba(16, 24, 40, .16);
+}
+
+[data-theme="dark"] {
+    --cms-primary: #6FA3E0;
+    --cms-primary-hover: color-mix(in srgb, #6FA3E0 90%, #FFFFFF);
+    --cms-primary-soft: color-mix(in srgb, #6FA3E0 15%, transparent);
+    --cms-secondary: #9AA7B8;
+    --cms-accent: #3CC4BE;
+    --cms-bg: #0F141B;
+    --cms-surface: #18202B;
+    --cms-border: #2B3645;
+    --cms-text: #E6EBF2;
+    --cms-text-muted: #9AA7B8;
+    --cms-success: #4CC38A;
+    --cms-success-soft: color-mix(in srgb, #4CC38A 16%, transparent);
+    --cms-warning: #E6B450;
+    --cms-warning-soft: color-mix(in srgb, #E6B450 16%, transparent);
+    --cms-error: #F0786C;
+    --cms-error-soft: color-mix(in srgb, #F0786C 16%, transparent);
+    --cms-info: #6FB1F0;
+    --cms-info-soft: color-mix(in srgb, #6FB1F0 16%, transparent);
+}
+
+html, body {
+    font-family: 'Inter', system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+    background-color: var(--cms-bg);
+    color: var(--cms-text);
+    line-height: 1.5;
+}
+
+.font-mono-code {
+    font-family: ui-monospace, Consolas, monospace;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Focus ring (WCAG 2.1 AA - never suppressed) */
+*:focus-visible {
+    outline: 2px solid var(--cms-primary);
+    outline-offset: 2px;
+}
+
+/* Reusable Surface & Card */
+.cms-card {
+    background-color: var(--cms-surface);
+    border: 1px solid var(--cms-border);
+    border-radius: 8px;
+    box-shadow: var(--cms-shadow-sm);
+}
+
+.cms-btn-primary {
+    background-color: var(--cms-primary);
+    color: #FFFFFF;
+    border-radius: 8px;
+    height: 40px;
+    padding: 0 16px;
+    font-weight: 600;
+    font-size: 0.875rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background-color 0.15s ease;
+}
+.cms-btn-primary:hover:not(:disabled) {
+    background-color: var(--cms-primary-hover);
+}
+[data-theme="dark"] .cms-btn-primary {
+    color: #0F141B;
+}
+
+.cms-btn-secondary {
+    background-color: var(--cms-surface);
+    color: var(--cms-text);
+    border: 1px solid var(--cms-border);
+    border-radius: 8px;
+    height: 40px;
+    padding: 0 16px;
+    font-weight: 500;
+    font-size: 0.875rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.cms-btn-secondary:hover:not(:disabled) {
+    background-color: var(--cms-primary-soft);
+    border-color: var(--cms-primary);
+}
+
+.cms-btn-danger {
+    background-color: var(--cms-error);
+    color: #FFFFFF;
+    border-radius: 8px;
+    height: 40px;
+    padding: 0 16px;
+    font-weight: 600;
+    font-size: 0.875rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.cms-input, .cms-select, .cms-textarea {
+    background-color: var(--cms-surface);
+    color: var(--cms-text);
+    border: 1px solid var(--cms-border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 0.875rem;
+    width: 100%;
+}
+.cms-input:focus, .cms-select:focus, .cms-textarea:focus {
+    border-color: var(--cms-primary);
+}
+
+/* Toast Container */
+.cms-toast-container {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 380px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+@media print {
+    header, aside, nav, .no-print {
+        display: none !important;
+    }
+    body {
+        background: #FFFFFF !important;
+        color: #000000 !important;
+    }
+    .cms-card {
+        box-shadow: none !important;
+        border: 1px solid #000000 !important;
+    }
+}

@@ -14,7 +14,7 @@
        3. Created On / Created By (anb/avi) / Last Updated
        4. Related Tables Used
    Created On  : 2026-12-02 13:54:00 IST
-   Created By  : anb and avi
+   Created By  : anb
    Last Updated: 2026-12-02 13:54:00 IST (anb) - Initial ADM procedures creation
    ============================================================================ */
 

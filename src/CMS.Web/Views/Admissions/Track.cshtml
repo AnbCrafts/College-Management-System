@@ -1,0 +1,85 @@
+@model CMS.Web.Services.AdmissionAppVm?
+@{
+    ViewData["Title"] = "Application Status Tracker";
+    ViewData["Breadcrumb"] = "Admissions / Status Tracker";
+    string[] timeline = ["PaymentPending", "Submitted", "Verified", "Shortlisted", "Admitted"];
+}
+
+<div class="max-w-2xl mx-auto space-y-6">
+    <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Public Applicant Status Tracker</h1>
+        <p class="text-sm mt-1" style="color: var(--cms-text-muted);">
+            Look up application progress using <span class="font-mono-code">ApplicationNo</span> (e.g., <span class="font-mono-code">ADM-2026-0101</span> or <span class="font-mono-code">ADM-2026-0104</span>).
+        </p>
+    </div>
+
+    <form method="get" class="cms-card p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+        <div>
+            <label for="applicationNo" class="block text-xs font-medium mb-1">Application No *</label>
+            <input id="applicationNo" name="applicationNo" value="@ViewBag.QueryAppNo" class="cms-input font-mono-code" required />
+        </div>
+        <div>
+            <label for="dob" class="block text-xs font-medium mb-1">Date of Birth (optional)</label>
+            <input id="dob" name="dob" type="date" value="@ViewBag.QueryDob" class="cms-input" />
+        </div>
+        <button type="submit" class="cms-btn-primary">Track Status</button>
+    </form>
+
+    @if (ViewBag.NotFoundMsg is string nf)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (nf, (string?)null, (string?)null))
+    }
+
+    @if (Model != null)
+    {
+        var currentIdx = Array.IndexOf(timeline, Model.Status);
+        <div class="cms-card p-6 space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b" style="border-color: var(--cms-border);">
+                <div>
+                    <div class="font-mono-code text-xs" style="color: var(--cms-text-muted);">@Model.ApplicationNo · Token @Model.ApplicationToken</div>
+                    <h2 class="text-xl font-semibold mt-0.5">@Model.FirstName @Model.LastName</h2>
+                    <div class="text-sm" style="color: var(--cms-text-muted);">@Model.ProgramName · @Model.Category</div>
+                </div>
+                <div class="text-right">
+                    <span class="px-3 py-1 rounded-full text-xs font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">
+                        @Model.Status
+                    </span>
+                    @if (!string.IsNullOrEmpty(Model.EnrolmentNo))
+                    {
+                        <div class="font-mono-code text-xs mt-1.5" style="color: var(--cms-success);">EnrolmentNo: @Model.EnrolmentNo</div>
+                    }
+                </div>
+            </div>
+
+            <!-- Timeline Stepper -->
+            @if (Model.Status == "Rejected")
+            {
+                <div class="p-4 rounded-lg text-sm font-medium" style="background: var(--cms-error-soft); color: var(--cms-error);">
+                    Application Rejected @(string.IsNullOrEmpty(Model.Remarks) ? "" : $"— {Model.Remarks}")
+                </div>
+            }
+            else
+            {
+                <div class="grid grid-cols-5 gap-2 text-center text-xs">
+                    @for (var i = 0; i < timeline.Length; i++)
+                    {
+                        var reached = i <= currentIdx;
+                        <div class="p-2.5 rounded-lg border font-medium"
+                             style="@(reached ? "background: var(--cms-success-soft); border-color: var(--cms-success); color: var(--cms-success);" : "border-color: var(--cms-border); color: var(--cms-text-muted);")">
+                            @(reached ? "✓ " : "")@timeline[i]
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (Model.Status == "PaymentPending")
+            {
+                <form asp-action="PayStub" method="post" class="pt-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.ApplicationId" />
+                    <button type="submit" class="cms-btn-primary">Pay Pending Fee (₹1,200.00 Stub)</button>
+                </form>
+            }
+        </div>
+    }
+</div>

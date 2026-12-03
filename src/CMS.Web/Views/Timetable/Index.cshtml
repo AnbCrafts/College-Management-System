@@ -1,0 +1,194 @@
+@using CMS.Web.Services
+@{
+    ViewData["Title"] = "3-Way Clash-Free Timetable Builder";
+    ViewData["Breadcrumb"] = "Timetable / Builder (F6)";
+    string viewMode = ViewBag.ViewMode;
+    string filterValue = ViewBag.FilterValue;
+    var periods = (List<PeriodVm>)ViewBag.Periods;
+    var rooms = (List<RoomVm>)ViewBag.Rooms;
+    var faculty = (List<FacultyVm>)ViewBag.Faculty;
+    var slots = (List<TimetableSlotVm>)ViewBag.Slots;
+    string[] days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+}
+
+<div class="space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-semibold tracking-tight">3-Way Clash-Free Timetable Builder (F6)</h1>
+            <p class="text-sm mt-1" style="color: var(--cms-text-muted);">
+                Detects Section, Faculty, and Room double-bookings and blocks them with <span class="font-mono-code">409 Conflict</span>.
+            </p>
+        </div>
+        <button type="button" onclick="window.print()" class="cms-btn-secondary no-print">Print Timetable</button>
+    </div>
+
+    @if (TempData["ClashBanner"] is string clashMsg)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (clashMsg, "TT-409-CLASH", (string?)null))
+    }
+
+    <!-- View Mode Toggle -->
+    <form method="get" class="cms-card p-4 flex flex-wrap items-center gap-3 no-print">
+        <span class="text-xs font-semibold uppercase" style="color: var(--cms-text-muted);">View By:</span>
+        <select name="viewMode" onchange="this.form.submit()" class="cms-select !w-auto">
+            <option value="Section" selected="@(viewMode == "Section")">Section</option>
+            <option value="Faculty" selected="@(viewMode == "Faculty")">Faculty</option>
+            <option value="Room" selected="@(viewMode == "Room")">Room</option>
+        </select>
+
+        @if (viewMode == "Section")
+        {
+            <select name="filterValue" onchange="this.form.submit()" class="cms-select !w-auto">
+                <option value="CSE-A" selected="@(filterValue == "CSE-A")">CSE-A</option>
+                <option value="CSE-B" selected="@(filterValue == "CSE-B")">CSE-B</option>
+                <option value="ECE-A" selected="@(filterValue == "ECE-A")">ECE-A</option>
+            </select>
+        }
+        else if (viewMode == "Faculty")
+        {
+            <select name="filterValue" onchange="this.form.submit()" class="cms-select !w-auto">
+                @foreach (var f in faculty)
+                {
+                    <option value="@f.EmployeeId" selected="@(filterValue == f.EmployeeId.ToString())">@f.FullName</option>
+                }
+            </select>
+        }
+        else
+        {
+            <select name="filterValue" onchange="this.form.submit()" class="cms-select !w-auto">
+                @foreach (var r in rooms)
+                {
+                    <option value="@r.RoomId" selected="@(filterValue == r.RoomId.ToString())">@r.Code — @r.Name</option>
+                }
+            </select>
+        }
+    </form>
+
+    <!-- Weekly Grid -->
+    <div class="cms-card overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="border-b" style="background: var(--cms-bg); border-color: var(--cms-border);">
+                        <th class="p-3 font-semibold w-20">Day</th>
+                        @foreach (var p in periods)
+                        {
+                            <th class="p-3 font-semibold min-w-[140px]">
+                                <div>@p.Label</div>
+                                <div class="font-normal tabular-nums" style="color: var(--cms-text-muted);">@p.TimeRange</div>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var day in days)
+                    {
+                        <tr>
+                            <td class="p-3 font-semibold" style="background: var(--cms-bg);">@day</td>
+                            @foreach (var p in periods)
+                            {
+                                if (p.IsBreak)
+                                {
+                                    <td class="p-3 text-center italic" style="background: var(--cms-bg); color: var(--cms-text-muted);">Break</td>
+                                }
+                                else
+                                {
+                                    var entry = slots.FirstOrDefault(s => s.Day == day && s.PeriodId == p.PeriodId);
+                                    <td class="p-2 align-top border-l" style="border-color: var(--cms-border);">
+                                        @if (entry != null)
+                                        {
+                                            <div class="p-2 rounded border space-y-1" style="background: var(--cms-primary-soft); border-color: var(--cms-primary);">
+                                                <div class="flex items-center justify-between">
+                                                    <span class="font-mono-code font-bold" style="color: var(--cms-primary);">@entry.CourseCode</span>
+                                                    <form asp-action="DeleteSlot" method="post" class="inline no-print">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="entryId" value="@entry.EntryId" />
+                                                        <input type="hidden" name="viewMode" value="@viewMode" />
+                                                        <input type="hidden" name="filterValue" value="@filterValue" />
+                                                        <button type="submit" aria-label="Remove slot" class="opacity-60 hover:opacity-100">✕</button>
+                                                    </form>
+                                                </div>
+                                                <div class="font-medium">@entry.CourseName</div>
+                                                <div style="color: var(--cms-text-muted);">@entry.FacultyName</div>
+                                                <div class="font-mono-code" style="color: var(--cms-accent);">@entry.Section · @entry.RoomCode</div>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="h-16 flex items-center justify-center opacity-40">—</div>
+                                        }
+                                    </td>
+                                }
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Assign Slot (Test 3-Way Clash) -->
+    <div class="cms-card p-5 space-y-4 no-print">
+        <div>
+            <h2 class="text-base font-semibold">Assign Timetable Slot (with 3-Way 409 Clash Guard)</h2>
+            <p class="text-xs" style="color: var(--cms-text-muted);">
+                Tip: Try assigning <span class="font-mono-code">Mon · P1</span> with <span class="font-mono-code">Dr. Soumya Banerjee</span> or <span class="font-mono-code">LH-301</span> to trigger a <span class="font-mono-code">409 Conflict</span>.
+            </p>
+        </div>
+        <form asp-action="AssignSlot" method="post" class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-7 gap-3 items-end">
+            @Html.AntiForgeryToken()
+            <div>
+                <label class="block text-xs font-medium mb-1">Day</label>
+                <select name="day" class="cms-select">
+                    @foreach (var d in days) { <option value="@d">@d</option> }
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium mb-1">Period</label>
+                <select name="periodId" class="cms-select">
+                    @foreach (var p in periods.Where(x => !x.IsBreak))
+                    {
+                        <option value="@p.PeriodId">@p.Label (@p.TimeRange)</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium mb-1">Section</label>
+                <select name="section" class="cms-select">
+                    <option value="CSE-A">CSE-A</option>
+                    <option value="CSE-B">CSE-B</option>
+                    <option value="ECE-A">ECE-A</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium mb-1">Course Code</label>
+                <input name="courseCode" value="CS304" class="cms-input font-mono-code" required />
+            </div>
+            <div>
+                <label class="block text-xs font-medium mb-1">Course Name</label>
+                <input name="courseName" value="Computer Networks" class="cms-input" required />
+            </div>
+            <div>
+                <label class="block text-xs font-medium mb-1">Faculty</label>
+                <select name="employeeId" class="cms-select">
+                    @foreach (var f in faculty)
+                    {
+                        <option value="@f.EmployeeId">@f.FullName</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium mb-1">Room</label>
+                <select name="roomId" class="cms-select">
+                    @foreach (var r in rooms)
+                    {
+                        <option value="@r.RoomId">@r.Code</option>
+                    }
+                </select>
+            </div>
+            <div class="sm:col-span-3 lg:col-span-7 flex justify-end">
+                <button type="submit" class="cms-btn-primary">Assign Slot</button>
+            </div>
+        </form>
+    </div>
+</div>

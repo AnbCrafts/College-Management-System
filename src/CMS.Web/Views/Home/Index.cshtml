@@ -1,0 +1,144 @@
+﻿@{
+    ViewData["Title"] = "Day 2 Hub";
+}
+
+<div class="space-y-6">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-semibold tracking-tight">Day 2 — Admissions, SIS, Faculty, Timetable &amp; Attendance</h1>
+            <p class="text-sm mt-1" style="color: var(--cms-text-muted);">
+                Interactive UI preview built with ASP.NET Core MVC (.NET 10) + Tailwind CSS v4 + CMS Design Tokens.
+            </p>
+        </div>
+        <div class="flex items-center gap-2">
+            <a asp-controller="Admissions" asp-action="Apply" class="cms-btn-secondary">Public Application</a>
+            <a asp-controller="Attendance" asp-action="Mark" class="cms-btn-primary">Mark Attendance</a>
+        </div>
+    </div>
+
+    <!-- KPI Row -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="cms-card p-5">
+            <div class="text-xs font-medium uppercase tracking-wider" style="color: var(--cms-text-muted);">Admissions (F3)</div>
+            <div class="mt-2 flex items-baseline justify-between">
+                <span class="text-3xl font-semibold tabular-nums">@ViewBag.TotalApplications</span>
+                <span class="text-xs font-medium px-2 py-0.5 rounded-full" style="background: var(--cms-success-soft); color: var(--cms-success);">
+                    @ViewBag.AdmittedCount Admitted
+                </span>
+            </div>
+            <p class="text-xs mt-2" style="color: var(--cms-text-muted);">Stepper, scrutiny, merit list &amp; enrolment</p>
+        </div>
+
+        <div class="cms-card p-5">
+            <div class="text-xs font-medium uppercase tracking-wider" style="color: var(--cms-text-muted);">SIS Students (F4)</div>
+            <div class="mt-2 flex items-baseline justify-between">
+                <span class="text-3xl font-semibold tabular-nums">@ViewBag.TotalStudents</span>
+                <span class="text-xs font-medium px-2 py-0.5 rounded-full" style="background: var(--cms-info-soft); color: var(--cms-info);">
+                    360° &amp; Promotion
+                </span>
+            </div>
+            <p class="text-xs mt-2" style="color: var(--cms-text-muted);">OFFSET/FETCH search &amp; eligibility holds</p>
+        </div>
+
+        <div class="cms-card p-5">
+            <div class="text-xs font-medium uppercase tracking-wider" style="color: var(--cms-text-muted);">Faculty &amp; Timetable (F5–F6)</div>
+            <div class="mt-2 flex items-baseline justify-between">
+                <span class="text-3xl font-semibold tabular-nums">@ViewBag.TimetableEntries</span>
+                <span class="text-xs font-medium px-2 py-0.5 rounded-full" style="background: var(--cms-warning-soft); color: var(--cms-warning);">
+                    @ViewBag.PendingLeaves Pending Leaves
+                </span>
+            </div>
+            <p class="text-xs mt-2" style="color: var(--cms-text-muted);">3-way clash-free builder (409 Conflict)</p>
+        </div>
+
+        <div class="cms-card p-5">
+            <div class="text-xs font-medium uppercase tracking-wider" style="color: var(--cms-text-muted);">Attendance (F7)</div>
+            <div class="mt-2 flex items-baseline justify-between">
+                <span class="text-3xl font-semibold tabular-nums">@ViewBag.ShortageStudents</span>
+                <span class="text-xs font-medium px-2 py-0.5 rounded-full" style="background: var(--cms-error-soft); color: var(--cms-error);">
+                    &lt; 75% Shortage
+                </span>
+            </div>
+            <p class="text-xs mt-2" style="color: var(--cms-text-muted);">@ViewBag.SessionsSaved saved sessions · @ViewBag.PendingEdits edit requests</p>
+        </div>
+    </div>
+
+    <!-- Module Launch Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="cms-card p-6 flex flex-col justify-between gap-4">
+            <div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded" style="background: var(--cms-primary-soft); color: var(--cms-primary);">F3 · Admissions</span>
+                    <span class="font-mono-code text-xs" style="color: var(--cms-text-muted);">applicationToken</span>
+                </div>
+                <h2 class="text-lg font-semibold mt-3">Admissions Pipeline &amp; Public Stepper</h2>
+                <p class="text-sm mt-1" style="color: var(--cms-text-muted);">
+                    6-step public application with PDF/JPG ≤ 2 MB validation, payment stub (<span class="font-mono-code">PaymentPending → Submitted</span>),
+                    scrutiny workflow, merit list generator, and admission confirmation that auto-creates a Student &amp; EnrolmentNo.
+                </p>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-2 border-t" style="border-color: var(--cms-border);">
+                <a asp-controller="Admissions" asp-action="Index" class="cms-btn-primary">Back-Office Scrutiny</a>
+                <a asp-controller="Admissions" asp-action="Apply" class="cms-btn-secondary">Public Stepper</a>
+                <a asp-controller="Admissions" asp-action="Track" class="cms-btn-secondary">Status Tracker</a>
+            </div>
+        </div>
+
+        <div class="cms-card p-6 flex flex-col justify-between gap-4">
+            <div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded" style="background: var(--cms-primary-soft); color: var(--cms-primary);">F4 · Student Information System</span>
+                    <span class="font-mono-code text-xs" style="color: var(--cms-text-muted);">OFFSET / FETCH</span>
+                </div>
+                <h2 class="text-lg font-semibold mt-3">Student Search, 360° Profile &amp; Promotion</h2>
+                <p class="text-sm mt-1" style="color: var(--cms-text-muted);">
+                    Paged student directory, tabbed Student 360° view (Personal, Guardian, Academic, Documents, Attendance, Results, Fees),
+                    and bulk semester promotion wizard with eligibility/exception holds.
+                </p>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-2 border-t" style="border-color: var(--cms-border);">
+                <a asp-controller="Students" asp-action="Index" class="cms-btn-primary">Student Directory</a>
+                <a asp-controller="Students" asp-action="Details" asp-route-id="1" class="cms-btn-secondary">Student 360°</a>
+                <a asp-controller="Students" asp-action="Promote" class="cms-btn-secondary">Bulk Promotion</a>
+            </div>
+        </div>
+
+        <div class="cms-card p-6 flex flex-col justify-between gap-4">
+            <div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded" style="background: var(--cms-primary-soft); color: var(--cms-primary);">F5–F6 · Faculty &amp; Timetable</span>
+                    <span class="font-mono-code text-xs" style="color: var(--cms-text-muted);">409 Conflict</span>
+                </div>
+                <h2 class="text-lg font-semibold mt-3">Faculty, HOD Allocation, Leaves &amp; Timetable</h2>
+                <p class="text-sm mt-1" style="color: var(--cms-text-muted);">
+                    Employee profiles, HOD subject allocation matrix, leave apply/approve/balance, periods &amp; rooms,
+                    and a 3-way clash-free weekly timetable builder (Section / Faculty / Room).
+                </p>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-2 border-t" style="border-color: var(--cms-border);">
+                <a asp-controller="Faculty" asp-action="Index" class="cms-btn-primary">Faculty &amp; Leaves</a>
+                <a asp-controller="Timetable" asp-action="Index" class="cms-btn-secondary">Timetable Builder</a>
+            </div>
+        </div>
+
+        <div class="cms-card p-6 flex flex-col justify-between gap-4">
+            <div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded" style="background: var(--cms-primary-soft); color: var(--cms-primary);">F7 · Attendance</span>
+                    <span class="font-mono-code text-xs" style="color: var(--cms-text-muted);">TVP SaveBulk</span>
+                </div>
+                <h2 class="text-lg font-semibold mt-3">Period Attendance, Shortage &amp; Outbox Alerts</h2>
+                <p class="text-sm mt-1" style="color: var(--cms-text-muted);">
+                    Segmented <span class="font-mono-code">P / A / L / OD</span> period marking with duplicate-session
+                    <span class="font-mono-code">409</span> guard, HOD edit-request queue, &lt; 75% shortage &amp; condonation,
+                    and <span class="font-mono-code">NotificationOutboxWorker</span> alert log.
+                </p>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-2 border-t" style="border-color: var(--cms-border);">
+                <a asp-controller="Attendance" asp-action="Mark" class="cms-btn-primary">Mark Attendance</a>
+                <a asp-controller="Attendance" asp-action="Reports" class="cms-btn-secondary">Shortage &amp; Alerts</a>
+            </div>
+        </div>
+    </div>
+</div>
