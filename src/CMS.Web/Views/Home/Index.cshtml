@@ -1,0 +1,51 @@
+﻿@{
+    ViewData["Title"] = "Home";
+    var apiStatus = ViewBag.ApiStatus?.ToString() ?? "Unknown";
+}
+
+<div class="max-w-6xl mx-auto space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-semibold text-[var(--cms-text)]">College Management System</h1>
+            <p class="text-sm text-[var(--cms-text-muted)]">API-first campus ERP on .NET 10 LTS, SQL Server Stored Procedures &amp; Tailwind CSS v4.</p>
+        </div>
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border border-[var(--cms-border)] bg-[var(--cms-surface)]">
+            <span class="w-2 h-2 rounded-full @(apiStatus == "Connected" ? "bg-[var(--cms-success)]" : "bg-[var(--cms-error)]")"></span>
+            <span>API &amp; DB: @apiStatus</span>
+        </div>
+    </div>
+
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Signed-in User</div>
+                <div class="mt-1 text-lg font-semibold">@User.Identity.Name</div>
+                <div class="mt-2 text-xs text-[var(--cms-text-muted)]">Roles: @string.Join(", ", User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))</div>
+            </div>
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Foundation Slice</div>
+                <div class="mt-1 text-lg font-semibold">Auth, RBAC &amp; Masters</div>
+                <div class="mt-2 text-xs text-[var(--cms-text-muted)]">Day 1 modules active via CMS.Api (/api/v1)</div>
+            </div>
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Next Slices</div>
+                <div class="mt-1 text-lg font-semibold">Admissions, SIS &amp; Attendance</div>
+                <div class="mt-2 text-xs text-[var(--cms-text-muted)]">Scheduled for Day 2 build</div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="cms-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <h2 class="text-lg font-semibold">Welcome to the CMS Portal</h2>
+                <p class="mt-1 text-sm text-[var(--cms-text-muted)]">Sign in with your institutional account to access administration, academics, and campus services.</p>
+            </div>
+            <div class="flex flex-wrap gap-2 shrink-0">
+                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index" class="cms-btn-secondary">Apply for Admission</a>
+                <a asp-controller="Account" asp-action="Login" class="cms-btn-primary">Sign in to Portal</a>
+            </div>
+        </div>
+    }
+</div>

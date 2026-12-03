@@ -1,0 +1,50 @@
+using CMS.Api.Extensions;
+using CMS.Business.Modules.Timetable;
+using CMS.Models.Core;
+using CMS.Models.Timetable;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CMS.Api.Controllers.V1;
+
+[ApiController]
+[Route("api/v1/timetable")]
+[Authorize]
+public sealed class TimetableController : ControllerBase
+{
+    private readonly ITimetableService _tt;
+
+    public TimetableController(ITimetableService tt) => _tt = tt;
+
+    [HttpGet("periods")]
+    public async Task<ActionResult<ApiResponse<List<Periods>>>> Periods(CancellationToken ct) =>
+        Ok(ApiResponse<List<Periods>>.Ok(await _tt.ListPeriodsAsync(ct), "Periods loaded.", HttpContext.GetTraceId()));
+
+    [HttpGet("rooms")]
+    public async Task<ActionResult<ApiResponse<List<Rooms>>>> Rooms(CancellationToken ct) =>
+        Ok(ApiResponse<List<Rooms>>.Ok(await _tt.ListRoomsAsync(ct), "Rooms loaded.", HttpContext.GetTraceId()));
+
+    [HttpGet]
+    public async Task<ActionResult<ApiResponse<List<TimetableSlotDto>>>> Get(
+        [FromQuery] int? academicYearId, [FromQuery] int? sectionId, [FromQuery] int? employeeId, [FromQuery] int? roomId, CancellationToken ct) =>
+        Ok(ApiResponse<List<TimetableSlotDto>>.Ok(
+            await _tt.GetTimetableAsync(academicYearId, sectionId, employeeId, roomId, User.GetUserId(), User.GetPrimaryRole(), ct),
+            "Timetable loaded.",
+            HttpContext.GetTraceId()));
+
+    [HttpPost]
+    [Authorize(Roles = "SA,RG,HOD")]
+    public async Task<ActionResult<ApiResponse<object>>> Upsert([FromBody] TimetableUpsertRequest request, CancellationToken ct)
+    {
+        var id = await _tt.UpsertEntryAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        return Ok(ApiResponse<object>.Ok(new { entryId = id }, "Timetable slot saved.", HttpContext.GetTraceId()));
+    }
+
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = "SA,RG,HOD")]
+    public async Task<ActionResult<ApiResponse>> Delete(int id, CancellationToken ct)
+    {
+        await _tt.DeleteEntryAsync(id, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        return Ok(ApiResponse.Ok("Timetable slot removed.", HttpContext.GetTraceId()));
+    }
+}

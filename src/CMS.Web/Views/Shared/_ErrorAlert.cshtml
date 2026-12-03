@@ -1,0 +1,8 @@
+@model (string Message, string? TraceId)
+<div role="alert" class="rounded-lg border border-[var(--cms-error)] bg-[var(--cms-surface)] p-4 text-sm">
+    <div class="font-semibold text-[var(--cms-error)]">@Model.Message</div>
+    @if (!string.IsNullOrWhiteSpace(Model.TraceId))
+    {
+        <div class="mt-1 text-xs text-[var(--cms-text-muted)] cms-mono">Trace ID: @Model.TraceId</div>
+    }
+</div>

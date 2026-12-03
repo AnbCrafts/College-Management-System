@@ -28,13 +28,11 @@
 
 2. **Mandated Architecture & Standardized Dec 2026 Tech Stack**:
    - `[Baseline: CMS-PRD-BRD-001 v1.0 §9.2–9.3]`: ASP.NET MVC 5 (`.NET Framework 4.8`) presentation UI → ASP.NET Core 8 REST API *(Note: `.NET 8` reached End of Support on `10-Nov-2026`)* → SQL Server (`2019/2022`), UI `Bootstrap 5.3` / `Tailwind CSS 3`.
-   - `[Production-Grade Upgrade — Dec 2026 Verified Stable]`:
-     - **Web UI (`CMS.Web`):** **ASP.NET MVC 5 (`Microsoft.AspNet.Mvc 5.3.0`) on `.NET Framework 4.8.1`** (IIS 10.0 on Windows Server 2025 LTSC or Windows Server 2022).
-     - **API / Business / DataAccess / Worker / Tests:** **`.NET 10 LTS` (`10.0.15`, SDK `10.0.404`, supported until `14-Nov-2028`)** for `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, background worker, and `.NET` test projects (`CMS.Tests.Unit`, `CMS.Tests.Integration`, `CMS.Tests.E2E`).
-     - **Shared Models (`CMS.Models`):** **`.NET Standard 2.0`** (`netstandard2.0` — compatible across `.NET Framework 4.8.1` and `.NET 10 LTS`).
-     - **Database (`CMS.Database`):** **`SQL Server 2025 (17.x) CU11`** (or `SQL Server 2022 CU28`), accessed via **`Microsoft.Data.SqlClient 8.0.0`** and deployed via SSDT / **`Microsoft.SqlServer.DacFx 170.6.60`** / **`Microsoft.SqlPackage 170.6.60`**.
-     - **Frontend UI (Decision D-01):** **`Bootstrap 5.3.9`** (primary admin & portal shell) | **`Tailwind CSS 4.3.5`** (optional public admissions site only; **never mixed on the same page**) | `jQuery 3.8.0` (final 3.x maintenance line paired with `jquery-validation 1.22.1` and `Microsoft.jQuery.Unobtrusive.Validation 4.0.0`; `jQuery 4.1.0` optional after validation verification) | `DataTables 3.1.6` | `Chart.js 4.6.2` | `SweetAlert2 11.26.26`.
-     - **Reporting, Validation, Auth & Logging:** `QuestPDF 2026.9.2` (PDF) / `Microsoft.ReportingServices.ReportViewerControl.WebForms 150.1781.0` (optional RDLC), `ClosedXML 0.105.1` (MIT Excel), `FluentValidation 12.2.0`, `HtmlSanitizer 11.0.74`, `PBKDF2-HMAC-SHA256 (>= 600,000 iterations)` (or `BCrypt.Net-Next 4.2.0`), `Serilog 4.4.1` + `Serilog.AspNetCore 11.0.0` + `Serilog.Sinks.File 7.0.0` + `Serilog.Sinks.MSSqlServer 8.1.0` (`CMS.Api`), `NLog 6.2.2` / `NLog.Web 6.3.0` + `Elmah.Mvc 2.1.2` (`CMS.Web`).
+   - `[Production-Grade Upgrade — Dec 2026 Verified Stable / v1.2]`:
+     - **Web UI (`CMS.Web`):** **ASP.NET Core MVC / Razor Pages (`.NET 10 LTS`)** (`Tailwind CSS v4` primary per `DESIGN.md` `D-01` + `aspnet-client-validation` + `Chart.js 4.6.2` + `SweetAlert2 11.26.26` + `@microsoft/signalr`).
+     - **API / Business / DataAccess / Models / Worker / Tests:** **`.NET 10 LTS` (`10.0.15`, SDK `10.0.404`, supported until `14-Nov-2028`)** for `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, background worker, and `.NET` test projects (`CMS.Tests.Unit`, `CMS.Tests.Integration`, `CMS.Tests.E2E`).
+     - **Database (`DB/` & optional SSDT):** **`SQL Server 2025 (17.x) CU11`** (or `SQL Server 2022 CU28`), accessed strictly via **pure ADO.NET (`Microsoft.Data.SqlClient 8.0.0`)** calling `CMS.usp_*` stored procedures only.
+     - **Reporting, Validation, Auth & Logging:** `QuestPDF 2026.9.2` (PDF), `ClosedXML 0.105.1` (MIT Excel), `FluentValidation 12.2.0`, `HtmlSanitizer 11.0.74`, `PBKDF2-HMAC-SHA256 (>= 600,000 iterations)`, unified `Serilog 4.4.1` (`AspNetCore 11.0.0`, `File 7.0.0`, `MSSqlServer 8.1.0`) across `CMS.Web` and `CMS.Api`.
 
 3. **Data Access Rule** `[Baseline: CMS-PRD-BRD-001 v1.0 §9.5]`:
    - All database access uses **ADO.NET (`Microsoft.Data.SqlClient 8.0.0`) calling Stored Procedures (`usp_*`) only**. Zero ORM (no EF Core, EF6, or Dapper). Zero inline or dynamic SQL in application code.
@@ -103,7 +101,7 @@ Read the relevant specification files **before** designing or writing code. Foll
 - `[Baseline]` Do not mix `Bootstrap 5.3.9` and `Tailwind CSS 4.3.5` on the same page (`Decision D-01`).
 - `[Baseline]` Do not expose Swagger/OpenAPI/Scalar in `PROD` (`ASPNETCORE_ENVIRONMENT=Production`) or return raw exception stack traces to clients (use RFC 7807 / standard envelope with `traceId`).
 - `[Baseline]` Do not skip `[ValidateAntiForgeryToken]` on MVC state-changing POST/PUT/DELETE actions.
-- `[Production-Grade Upgrade]` Do not run `dotnet build` on classic SSDT `.sqlproj` (`CMS.Database`) or `.NET Framework 4.8.1` (`CMS.Web`) — use `msbuild` (see `SETUP.md`), unless `.sqlproj` is explicitly migrated to SDK-style `Microsoft.Build.Sql 2.4.0`.
+- `[Production-Grade Upgrade]` Do not run `dotnet build` on classic SSDT `.sqlproj` (`CMS.Database`) — use `msbuild` (see `SETUP.md`), unless `.sqlproj` is explicitly migrated to SDK-style `Microsoft.Build.Sql 2.4.0` or deployed directly from `DB/*.sql`.
 - `[Production-Grade Upgrade]` Do not add `UPDATE`/`DELETE` stored procedures to immutable audit/log tables (`CMS.AuditLog`, `CMS.LoginAudit`, `CMS.ApplicationStatusHistory`, `CMS.PaymentWebhookEvents`, `CMS.BiometricSyncLogs`).
 - `[Production-Grade Upgrade]` Do not bypass `Idempotency-Key` verification on payment/webhook flows or mark a fee/application payment `Paid` from a browser redirect without signed server-to-server webhook verification.
 - `[Baseline]` Do not start the next feature slice in `FEATURES.md` until the current slice passes verification and receives user/lead confirmation.
@@ -113,10 +111,10 @@ Read the relevant specification files **before** designing or writing code. Foll
 ## 5. Standard Engineering Workflow
 
 1. **Plan first:** State the requirement/FR ID, files to touch (`CMS.Database`, `CMS.Models`, `CMS.DataAccess`, `CMS.Business`, `CMS.Api`, `CMS.Web`, tests), and verification steps.
-2. **Code:** Make the smallest, minimal-diff change that satisfies the requirement; keep both `.NET 10` and `.NET Framework 4.8.1` targets buildable.
+2. **Code:** Make the smallest, minimal-diff change that satisfies the requirement; keep all `.NET 10 LTS` projects buildable.
 3. **Verify:**
-   - Build `CMS.Api` / `.NET 10` libraries (`dotnet build`) and `CMS.Web` / `CMS.Database` (`msbuild`).
-   - Run unit, MVC web, integration (`Respawn 7.0.0` / `tSQLt V1.0.8083.3529`), and relevant E2E tests (`TESTING.md`), checking `>= 70%` business-logic coverage (`NFR-09`).
+   - Build the full `.NET 10` solution (`dotnet build CMS.slnx`) and deploy/verify SQL scripts (`DB/` or `CMS.Database`).
+   - Run unit, integration (`Respawn 7.0.0` / `tSQLt V1.0.8083.3529`), and relevant E2E tests (`TESTING.md`), checking `>= 70%` business-logic coverage (`NFR-09`).
    - Confirm acceptance criteria in `FEATURES.md` and alignment in `TRACEABILITY_MATRIX.md`.
 4. **Summarise:** Provide a concise summary of files touched, SPs/endpoints changed, tests run, and any open items.
 

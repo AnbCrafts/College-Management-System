@@ -1,0 +1,112 @@
+:root {
+  --cms-primary: #1F4E8C;
+  --cms-primary-hover: color-mix(in srgb, var(--cms-primary) 92%, #000000);
+  --cms-primary-soft: color-mix(in srgb, var(--cms-primary) 12%, transparent);
+  --cms-secondary: #5B6B7F;
+  --cms-accent: #0E8F8A;
+  --cms-bg: #F4F6F9;
+  --cms-surface: #FFFFFF;
+  --cms-border: #D9DFE7;
+  --cms-text: #1B2430;
+  --cms-text-muted: #5B6B7F;
+  --cms-success: #1E7B4B;
+  --cms-warning: #B7791F;
+  --cms-error: #C0392B;
+  --cms-info: #2B6CB0;
+}
+
+[data-theme="dark"] {
+  --cms-primary: #6FA3E0;
+  --cms-secondary: #9AA7B8;
+  --cms-accent: #3CC4BE;
+  --cms-bg: #0F141B;
+  --cms-surface: #18202B;
+  --cms-border: #2B3645;
+  --cms-text: #E6EBF2;
+  --cms-text-muted: #9AA7B8;
+  --cms-success: #4CC38A;
+  --cms-warning: #E6B450;
+  --cms-error: #F0786C;
+  --cms-info: #6FB1F0;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.cms-mono {
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.cms-card {
+  background-color: var(--cms-surface);
+  border: 1px solid var(--cms-border);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .06);
+}
+
+.cms-btn-primary {
+  background-color: var(--cms-primary);
+  color: #FFFFFF;
+  border-radius: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 150ms ease;
+}
+
+.cms-btn-primary:hover:not(:disabled) {
+  background-color: var(--cms-primary-hover);
+}
+
+.cms-btn-primary:focus-visible,
+.cms-input:focus-visible,
+.cms-btn-secondary:focus-visible {
+  outline: 2px solid var(--cms-primary);
+  outline-offset: 2px;
+}
+
+.cms-btn-secondary {
+  background-color: var(--cms-surface);
+  color: var(--cms-text);
+  border: 1px solid var(--cms-border);
+  border-radius: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.cms-input {
+  width: 100%;
+  background-color: var(--cms-surface);
+  color: var(--cms-text);
+  border: 1px solid var(--cms-border);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font-size: 0.9375rem;
+}
+
+.cms-toast-container {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 380px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none !important;
+  }
+}

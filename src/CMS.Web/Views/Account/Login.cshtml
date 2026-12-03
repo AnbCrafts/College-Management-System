@@ -1,0 +1,31 @@
+@model CMS.Models.Auth.LoginRequest
+@{
+    ViewData["Title"] = "Sign In";
+}
+<div class="max-w-md mx-auto mt-8 cms-card p-6 sm:p-8">
+    <h1 class="text-xl font-semibold">Sign in to CMS</h1>
+    <p class="mt-1 text-sm text-[var(--cms-text-muted)]">Enter your institutional username or email and password.</p>
+
+    <form asp-action="Login" method="post" class="mt-6 space-y-4">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+
+        <div asp-validation-summary="ModelOnly" class="text-sm text-[var(--cms-error)] font-medium"></div>
+
+        <div>
+            <label asp-for="UserName" class="block text-sm font-medium mb-1">Username or Email <span class="text-[var(--cms-error)]">*</span></label>
+            <input asp-for="UserName" class="cms-input" autocomplete="username" required />
+        </div>
+
+        <div>
+            <label asp-for="Password" class="block text-sm font-medium mb-1">Password <span class="text-[var(--cms-error)]">*</span></label>
+            <input asp-for="Password" type="password" class="cms-input" autocomplete="current-password" required />
+        </div>
+
+        <div class="flex items-center justify-between text-xs">
+            <a asp-action="ForgotPassword" class="text-[var(--cms-primary)] hover:underline">Forgot password?</a>
+        </div>
+
+        <button type="submit" class="cms-btn-primary w-full">Sign in</button>
+    </form>
+</div>

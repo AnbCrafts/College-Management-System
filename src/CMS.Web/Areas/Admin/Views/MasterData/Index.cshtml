@@ -1,0 +1,140 @@
+@{
+    var years = ViewBag.AcademicYears as PagedResult<AcademicYearDto> ?? new();
+    var depts = ViewBag.Departments as PagedResult<DepartmentDto> ?? new();
+    var programs = ViewBag.Programs as PagedResult<ProgramDto> ?? new();
+    var courses = ViewBag.Courses as PagedResult<CourseDto> ?? new();
+    var schemes = ViewBag.GradeSchemes as List<GradeSchemes> ?? [];
+}
+<div class="max-w-6xl mx-auto space-y-8">
+    <div>
+        <h1 class="text-xl font-semibold">Master Data Configuration</h1>
+        <p class="text-sm text-[var(--cms-text-muted)]">Academic years, departments, programs, courses, and grading regulations.</p>
+    </div>
+
+    <!-- Academic Years -->
+    <section class="cms-card p-5 space-y-4">
+        <h2 class="text-base font-semibold">Academic Years</h2>
+        <form asp-action="CreateAcademicYear" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            @Html.AntiForgeryToken()
+            <div>
+                <label class="block text-xs font-medium mb-1">Name</label>
+                <input name="Name" placeholder="2027-28" class="cms-input" required />
+            </div>
+            <div>
+                <label class="block text-xs font-medium mb-1">Start Date</label>
+                <input name="StartDate" type="date" class="cms-input" required />
+            </div>
+            <div>
+                <label class="block text-xs font-medium mb-1">End Date</label>
+                <input name="EndDate" type="date" class="cms-input" required />
+            </div>
+            <button type="submit" class="cms-btn-primary text-sm">Add Year</button>
+        </form>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead class="border-b border-[var(--cms-border)] text-xs uppercase text-[var(--cms-text-muted)]">
+                    <tr><th class="py-2">Name</th><th class="py-2">Period</th><th class="py-2">State</th><th class="py-2 text-right">Action</th></tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--cms-border)]">
+                    @foreach (var y in years.Items)
+                    {
+                        <tr>
+                            <td class="py-2 font-medium">@y.Name</td>
+                            <td class="py-2 tabular-nums text-[var(--cms-text-muted)]">@y.StartDate.ToString("dd-MMM-yyyy") — @y.EndDate.ToString("dd-MMM-yyyy")</td>
+                            <td class="py-2">
+                                @if (y.IsActive)
+                                {
+                                    <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--cms-success)]/15 text-[var(--cms-success)]">Active</span>
+                                }
+                                else
+                                {
+                                    <span class="text-xs text-[var(--cms-text-muted)]">Inactive</span>
+                                }
+                            </td>
+                            <td class="py-2 text-right">
+                                @if (!y.IsActive)
+                                {
+                                    <form asp-action="ActivateAcademicYear" method="post" class="inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@y.AcademicYearId" />
+                                        <button type="submit" class="text-xs font-semibold text-[var(--cms-primary)] hover:underline">Activate</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Departments -->
+    <section class="cms-card p-5 space-y-4">
+        <h2 class="text-base font-semibold">Departments</h2>
+        <form asp-action="CreateDepartment" method="post" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            @Html.AntiForgeryToken()
+            <div>
+                <label class="block text-xs font-medium mb-1">Code</label>
+                <input name="Code" placeholder="CSE" class="cms-input" required />
+            </div>
+            <div>
+                <label class="block text-xs font-medium mb-1">Name</label>
+                <input name="Name" placeholder="Computer Science & Engineering" class="cms-input" required />
+            </div>
+            <button type="submit" class="cms-btn-primary text-sm">Add Department</button>
+        </form>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead class="border-b border-[var(--cms-border)] text-xs uppercase text-[var(--cms-text-muted)]">
+                    <tr><th class="py-2">Code</th><th class="py-2">Name</th><th class="py-2">HOD</th><th class="py-2 text-right">Action</th></tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--cms-border)]">
+                    @foreach (var d in depts.Items)
+                    {
+                        <tr>
+                            <td class="py-2 font-medium cms-mono">@d.Code</td>
+                            <td class="py-2">@d.Name</td>
+                            <td class="py-2 text-[var(--cms-text-muted)]">@(string.IsNullOrWhiteSpace(d.HodName) ? "—" : d.HodName)</td>
+                            <td class="py-2 text-right">
+                                <form asp-action="DeleteDepartment" method="post" class="inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@d.DepartmentId" />
+                                    <button type="submit" class="text-xs text-[var(--cms-error)] hover:underline">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Programs & Courses Summary -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section class="cms-card p-5 space-y-3">
+            <h2 class="text-base font-semibold">Programs (@programs.TotalCount)</h2>
+            <ul class="divide-y divide-[var(--cms-border)] text-sm">
+                @foreach (var p in programs.Items)
+                {
+                    <li class="py-2 flex items-center justify-between">
+                        <span><strong class="cms-mono">@p.Code</strong> — @p.Name (@p.DepartmentCode)</span>
+                        <span class="text-xs text-[var(--cms-text-muted)]">@p.Level · @p.DurationSemesters sem</span>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <section class="cms-card p-5 space-y-3">
+            <h2 class="text-base font-semibold">Courses (@courses.TotalCount) &amp; Grade Schemes (@schemes.Count)</h2>
+            <ul class="divide-y divide-[var(--cms-border)] text-sm">
+                @foreach (var c in courses.Items)
+                {
+                    <li class="py-2 flex items-center justify-between">
+                        <span><strong class="cms-mono">@c.Code</strong> — @c.Name</span>
+                        <span class="text-xs tabular-nums text-[var(--cms-text-muted)]">@c.Credits cr · Sem @c.SemesterNo</span>
+                    </li>
+                }
+            </ul>
+        </section>
+    </div>
+</div>

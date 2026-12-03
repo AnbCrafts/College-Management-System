@@ -1,0 +1,44 @@
+@model UserUpsertRequest
+@{
+    var roles = ViewBag.Roles as List<Roles> ?? [];
+}
+<div class="max-w-xl mx-auto cms-card p-6 sm:p-8">
+    <h1 class="text-xl font-semibold">Create User</h1>
+    <form asp-action="Create" method="post" class="mt-6 space-y-4">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="text-sm text-[var(--cms-error)]"></div>
+
+        <div>
+            <label asp-for="UserName" class="block text-sm font-medium mb-1">Username <span class="text-[var(--cms-error)]">*</span></label>
+            <input asp-for="UserName" class="cms-input" required />
+        </div>
+        <div>
+            <label asp-for="Email" class="block text-sm font-medium mb-1">Email</label>
+            <input asp-for="Email" type="email" class="cms-input" />
+        </div>
+        <div>
+            <label asp-for="TemporaryPassword" class="block text-sm font-medium mb-1">Temporary Password (default: Cms@12345)</label>
+            <input asp-for="TemporaryPassword" type="password" class="cms-input" />
+        </div>
+        <div class="flex items-center gap-2">
+            <input asp-for="TwoFactorEnabled" type="checkbox" class="rounded" />
+            <label asp-for="TwoFactorEnabled" class="text-sm">Require 2FA OTP on login</label>
+        </div>
+        <div>
+            <span class="block text-sm font-medium mb-2">Assign Roles</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                @foreach (var r in roles)
+                {
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="RoleIds" value="@r.RoleId" />
+                        <span>@r.RoleName (@r.RoleCode)</span>
+                    </label>
+                }
+            </div>
+        </div>
+        <div class="flex gap-3 pt-2">
+            <button type="submit" class="cms-btn-primary">Create User</button>
+            <a asp-action="Index" class="cms-btn-secondary">Cancel</a>
+        </div>
+    </form>
+</div>

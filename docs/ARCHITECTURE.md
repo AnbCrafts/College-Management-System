@@ -15,11 +15,11 @@ All technology versions below are verified December 2026 stable GA releases (zer
 
 | Layer | `[Baseline: CMS-PRD-BRD-001 v1.0]` | `[Production-Grade Upgrade / Pinned Stable GA (Dec 2026)]` | Purpose & Architectural Rationale |
 |---|---|---|---|
-| **Front End (Web UI)** | `ASP.NET MVC 5` (`.NET Framework 4.8`), Razor | **`.NET Framework 4.8.1`** + **`Microsoft.AspNet.Mvc 5.3.0`**, Razor | Mandated presentation-only tier (zero DB connection). `.NET Fx 4.8.1` is active OS-bound GA; MVC `5.3.0` is latest stable NuGet. |
-| **UI Framework (`D-01`)** | `Bootstrap 5.3` primary; `Tailwind CSS 3` optional for public admissions site; HTML5, CSS3 | **`Bootstrap 5.3.9`** (primary admin/portal); **`Tailwind CSS 4.3.5`** (optional public admissions site only — **never mixed on same page**) | Finalizes Decision `D-01` cleanly with current GA CSS frameworks (`DESIGN.md`). |
-| **Client Scripts** | `jQuery`, `jQuery Validation (unobtrusive)`, `DataTables`, `Chart.js`, `SweetAlert2` | **`jQuery 3.8.0`** (final 3.x maintenance line; or `4.1.0` post-plugin verification) + **`jquery-validation 1.22.1`** + **`Microsoft.jQuery.Unobtrusive.Validation 4.0.0`** + **`DataTables 3.1.6`** + **`Chart.js 4.6.2`** + **`SweetAlert2 11.26.26`** | Pinned `jQuery 3.8.0` guarantees out-of-the-box compatibility with MVC 5 unobtrusive validation. |
+| **Front End (Web UI)** | `ASP.NET MVC 5` (`.NET Framework 4.8`), Razor | **ASP.NET Core MVC / Razor Pages (`.NET 10.0.15 LTS`)** (`CMS.Web`) | Cross-platform presentation-only tier (zero DB connection), native Tag Helpers & DI. |
+| **UI Framework (`D-01`)** | `Bootstrap 5.3` primary; `Tailwind CSS 3` optional for public admissions site; HTML5, CSS3 | **`Tailwind CSS v4`** (primary across all portals & public admissions; `Bootstrap 5.3.9` optional if standardized — **never mixed on same page**) | Finalizes Decision `D-01` cleanly (`DESIGN.md`). |
+| **Client Scripts** | `jQuery`, `jQuery Validation (unobtrusive)`, `DataTables`, `Chart.js`, `SweetAlert2` | **`aspnet-client-validation`** (vanilla JS, zero jQuery) + **`Chart.js 4.6.2`** + **`SweetAlert2 11.26.26`** + **`@microsoft/signalr`** | Modern lightweight validation and real-time notification bell without jQuery dependency. |
 | **API / Business / DataAccess Runtime** | `ASP.NET Core 8 Web API (LTS)`, versioned `/api/v1` | **`.NET 10.0.15 LTS`** (SDK **`10.0.404`**, supported to `14-Nov-2028`) for `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Tests` | **Critical R2 Upgrade:** `.NET 8 (LTS)` reached End of Support on `10-Nov-2026`; `.NET 10 LTS` restores active security patching through Nov 2028. |
-| **Shared Contracts** | `CMS.Models` (`.NET Standard 2.0`) | **`.NET Standard 2.0`** (`netstandard2.0`) | Single shared contract target compatible across both `.NET Fx 4.8.1` (`CMS.Web`) and `.NET 10` (`CMS.Api`). |
+| **Shared Contracts** | `CMS.Models` (`.NET Standard 2.0`) | **`.NET 10 LTS`** (`net10.0`) | Unified target framework shared cleanly by `CMS.Web` and `CMS.Api`. |
 | **API Docs / OpenAPI** | `Swagger / OpenAPI (Swashbuckle)`, non-prod only | **`Swashbuckle.AspNetCore 11.0.1`** + **`Microsoft.AspNetCore.OpenApi 10.0.15`** (+ optional **`Scalar.AspNetCore 2.16.20`**), non-prod only | Verified `net10.0`-compatible stable OpenAPI packages; strictly disabled in `Production`. |
 | **Auth & Security** | `JWT Bearer + Refresh tokens`, `Policy-based auth`, `HtmlSanitizer`, `PBKDF2/BCrypt` | **`Microsoft.AspNetCore.Authentication.JwtBearer 10.0.15`** + **`Microsoft.IdentityModel.Tokens 8.23.0`** + **`HtmlSanitizer 11.0.74`** + native **`PBKDF2-HMAC-SHA256`** (>= 600,000 iterations via `Rfc2898DeriveBytes.Pbkdf2`; **`BCrypt.Net-Next 4.2.0`** cost >= 12 noted as compatible alternative) | Eliminates unpinned security packages and standardizes password hashing (`AUTH_SECURITY.md`). |
 | **Data Access** | `ADO.NET (Microsoft.Data.SqlClient)`, stored procedures only | **`Microsoft.Data.SqlClient 8.0.0`** (`CommandType.StoredProcedure` only, typed `SqlParameter` + TVPs, zero ORM/dynamic SQL) | Latest stable GA ADO.NET driver with TDS 8.0 / TLS 1.3 and Always Encrypted support. |
@@ -52,17 +52,17 @@ CMS/                                  # Repository root (d:\Anubhaw\Projects\CMS
 │   ├── TESTING.md  OPERATIONS_RUNBOOK.md  DATA_MIGRATION.md
 │   └── TRACEABILITY_MATRIX.md  REVIEW_AND_CHANGE_SUMMARY.md
 ├── src/
-│   ├── CMS.Web/                      # ASP.NET MVC 5 (.NET Framework 4.8.1)
+│   ├── CMS.Web/                      # ASP.NET Core MVC (.NET 10 LTS)
 │   │   ├── Areas/                    # 10 MVC Areas covering all 15 R1 scopes (see §2.1 Area Map)
 │   │   │   ├── Admin/  Admission/  Academic/  Exam/  Fees/
 │   │   │   ├── Library/  Hostel/  Transport/  Communication/  Portal/
 │   │   │   └── <Area>/{Controllers,Views,ViewModels}
 │   │   ├── Controllers/              # AccountController, HomeController, ErrorController
-│   │   ├── Services/ApiClient/       # Singleton/pooled HttpClient + Polly 8.9.1 resilience + refresh lock
+│   │   ├── Services/ApiClient/       # Pooled HttpClient + Http.Resilience + refresh lock
 │   │   ├── Views/Shared/             # _Layout, _Sidebar, _Breadcrumb, _Toasts, _ValidationScripts
-│   │   ├── Content/                  # theme.css, bootstrap.min.css, tailwind-admissions.css, print.css
-│   │   ├── Scripts/                  # jquery-3.8.0, jquery.validate, datatables, chart.js, site.js
-│   │   └── Web.config                # Encrypted appSettings/machineKey; zero DB connection strings
+│   │   ├── wwwroot/css/              # theme.css, app.css (Tailwind CSS v4), print.css
+│   │   ├── wwwroot/js/               # site.js, aspnet-validation, chart.js, sweetalert2
+│   │   └── appsettings*.json         # CMS:Api:BaseUrl, AuthCookie settings; zero DB connection strings
 │   ├── CMS.Api/                      # ASP.NET Core 10.0.15 LTS Web API
 │   │   ├── Controllers/V1/           # Versioned /api/v1 resource controllers
 │   │   ├── Middleware/               # ExceptionMiddleware (RFC 7807), CorrelationId, RequestLogging
@@ -77,20 +77,19 @@ CMS/                                  # Repository root (d:\Anubhaw\Projects\CMS
 │   ├── CMS.DataAccess/               # Class library (.NET 10 LTS) — ADO.NET Repositories, SqlHelper, TVP builders
 │   │   ├── Core/                     # SqlHelper.cs, StoredProcedures.cs, TvpBuilder.cs
 │   │   └── Repositories/             # <Module>Repository.cs (CommandType.StoredProcedure only)
-│   ├── CMS.Models/                   # Class library (.NET Standard 2.0) — Shared DTOs, ViewModels, ApiResponse<T>
-│   └── CMS.Database/                 # SSDT SQL Server Database Project (DacFx 170.6.60)
+│   ├── CMS.Models/                   # Class library (.NET 10 LTS) — Shared DTOs, ViewModels, ApiResponse<T>
+│   └── CMS.Database/                 # Optional SSDT SQL Server Database Project (active scripts in DB/)
 │       ├── UserDefinedTypes/         # AttendanceDetailType, MarkEntryType, IdListType, BigIntIdListType
 │       ├── Sequences/                # Seq_ApplicationNo, Seq_ReceiptNo, Seq_EnrolmentNo, Seq_HallTicketNo
 │       ├── Tables/  Views/  Functions/  StoredProcedures/  Storage/ (Partition schemes)  Seed/
 └── tests/                            # Logical PDF §9.3 `CMS.Tests` decomposed into physical test projects
-    ├── CMS.Tests.Unit/               # .NET 10 (CMS.Business / CMS.Api unit tests; xunit.v3 + Moq)
-    ├── CMS.Tests.Web/                # .NET Framework 4.8.1 (CMS.Web controller/filter tests via MSBuild/VSTest)
+    ├── CMS.Tests.Unit/               # .NET 10 (CMS.Business / CMS.Api / CMS.Web unit tests; xunit.v3 + Moq)
     ├── CMS.Tests.Integration/        # .NET 10 (WebApplicationFactory + SQL Server + Respawn 7.0.0)
     ├── CMS.Tests.E2E/                # .NET 10 (Microsoft.Playwright 1.65.1 UI & axe-core accessibility tests)
     └── load/                         # Apache JMeter 5.6.3 test plans (1,500 concurrent users)
 ```
 
-> **Greenfield Migration Note (`DB/` & `Web/`):** During the documentation planning phase, the pre-existing `DB/` and `Web/` directories at `d:\Anubhaw\Projects\CMS\` (including the `Web\CMS\CMS` VS template) remain untouched. At Phase 3 / Slice 0 solution initialization (`T0.1`), they are formally superseded and organized into `src/CMS.Database/` and `src/CMS.Web/` (`ASP.NET MVC 5.3.0 / .NET Framework 4.8.1`).
+> **Solution Layout Note (`DB/` & `src/`):** SQL DDL, stored procedures, and seed scripts live in `<repo-root>/DB/` (`CMS_tables.sql`, `CMS_Procedures_*.sql`, `CMS_sample_data.sql`) and are optionally packaged into `src/CMS.Database/` for SSDT DACPAC CI/CD. Application projects live in `<repo-root>/src/` (`CMS.Web`, `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`) with root `<repo-root>/CMS.slnx`.
 
 **Strict Project Dependency Rule (`[Baseline: CMS-PRD-BRD-001 v1.0 §9.1, §9.3]`):**
 - `CMS.Web` depends ONLY on `CMS.Models`. **`CMS.Web` NEVER references `CMS.DataAccess` or `CMS.Business`, and NEVER holds a SQL Server connection string.**
@@ -126,8 +125,8 @@ All 15 Release 1.0 module scopes (`79 FRs`: `55 Must`, `21 Should`, `3 Could` ac
 Browser (360-1920 px)
   │  HTTPS (TLS 1.2+ / 1.3), HttpOnly + Secure + SameSite=Lax Auth Cookie, [ValidateAntiForgeryToken]
   ▼
-CMS.Web (ASP.NET MVC 5 on .NET Fx 4.8.1)
-  │  Server-to-Server ApiClient (Pooled HttpClient + Polly 8.9.1 + Per-Session Refresh Lock)
+CMS.Web (ASP.NET Core MVC on .NET 10 LTS)
+  │  Server-to-Server ApiClient (IHttpClientFactory + Http.Resilience + Per-Session Refresh Lock)
   │  HTTPS/JSON + JWT Bearer + X-Correlation-Id
   ▼
 CMS.Api (.NET 10.0.15 LTS)
@@ -147,9 +146,8 @@ CMS.Api (.NET 10.0.15 LTS)
 - **CORS Policy:** In `Production`, CORS on `CMS.Api` MUST remain **disabled** (deny all cross-origin browser requests). In `Development`/`Staging`, `CMS_Cors__AllowedOrigins` may optionally permit local Swagger/Scalar test tooling only.
 
 ### 3.2 `HttpClient` Pooling & Polly Resilience (`[Production-Grade Upgrade]`)
-- **`CMS.Web` → `CMS.Api` (`ApiClient` on `.NET Framework 4.8.1`):**
-  - Use a singleton/pooled `HttpClient` (never `new HttpClient()` per request, preventing SNAT/socket exhaustion under `1,500` concurrent users) with `ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12` (or TLS 1.3 where OS supports) and `ConnectionLeaseTimeout = 60_000 ms` so DNS/load-balancer updates propagate.
-  - Wrap calls with **`Polly 8.9.1`** (`ResiliencePipelineBuilder<HttpResponseMessage>` targeting `netstandard2.0`): per-request timeout (`15 s` standard, `60 s` report export), circuit breaker (`5` consecutive 5xx/network failures → `30 s` open), and exponential backoff + jitter retries **strictly on idempotent `GET`/`HEAD` requests or `POST` requests carrying an `Idempotency-Key`**. Never blind-retry non-idempotent `POST` requests.
+- **`CMS.Web` → `CMS.Api` (`ApiClient` on `.NET 10 LTS`):**
+  - Use typed `IHttpClientFactory` + `AddStandardResilienceHandler()` (`Microsoft.Extensions.Http.Resilience`) with per-request timeout (`15 s` standard, `60 s` report export), circuit breaker, and retries **strictly on idempotent `GET`/`HEAD` requests or `POST` requests carrying an `Idempotency-Key`**. Never blind-retry non-idempotent `POST` requests.
   - Guard `401` silent token refresh with a per-session/token-family lock (`ConcurrentDictionary<string, SemaphoreSlim>` on single-node IIS, or Redis distributed lock on multi-IIS-node) so concurrent requests do not trigger refresh-token replay revocation (`AUTH_SECURITY.md` §2).
 - **`CMS.Api` → External Providers (Payment Gateway, SMS, ClamAV):**
   - Use `.NET 10` `IHttpClientFactory` paired with **`Microsoft.Extensions.Http.Resilience 11.0.1`** (`10.4.0` on strict `10.x` train; do **not** use deprecated `Microsoft.Extensions.Http.Polly`) via `AddStandardResilienceHandler()` enforcing total/attempt timeouts, jittered retries honoring `Retry-After` on `429`/`503`, and circuit breakers.
@@ -179,7 +177,7 @@ CMS.Api (.NET 10.0.15 LTS)
 
 ## 5. Coding & Naming Conventions
 
-- **C# (`.NET 10` & `.NET Fx 4.8.1`):** `PascalCase` types/methods, `_camelCase` private fields, `I` prefix on interfaces, async methods suffixed `Async` accepting `CancellationToken`, nullable reference types enabled across all `.NET 10` projects, XML doc comments on public API/service contracts (`NFR-09`).
+- **C# (`.NET 10 LTS`):** `PascalCase` types/methods, `_camelCase` private fields, `I` prefix on interfaces, async methods suffixed `Async` accepting `CancellationToken`, nullable reference types enabled across all `.NET 10` projects, XML doc comments on public API/service contracts (`NFR-09`).
 - **Stored Procedures (`[Baseline: §9.5]`):** `usp_<Module>_<Entity>_<Action>` (e.g., `usp_STU_Student_Search`); module codes: `AUTH`, `MST`, `ADM`, `STU`, `FAC`, `TT`, `ATT`, `EXM`, `FEE`, `LIB`, `HST`, `TRN`, `COM`, `RPT`, `AUD`.
 - **Tables & Columns:** `CMS` schema (`CMS.<TableName>`, `PascalCase` plural tables like `CMS.Students`, `CMS.StudentFeeDemands`). Standard audit/lifecycle columns on every table: `createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `active`, `isDeleted`, `logs`, `correlationId`, plus `rowVersion` on mutable tables; append-only audit/event tables (`CMS.AuditLog`, `CMS.LoginAudit`, `CMS.ApplicationStatusHistory`, `CMS.PaymentWebhookEvents`, `CMS.BiometricSyncLogs`, `CMS.FeeReminders`) remain strictly insert-only in SPs (`DATABASE.md` §1).
 - **API:** `/api/v1/<resource>`, plural kebab-case resources, `camelCase` JSON (`API.md`).

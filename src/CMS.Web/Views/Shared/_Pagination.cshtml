@@ -1,0 +1,20 @@
+@model (int Page, int PageSize, int TotalCount, string BaseUrl)
+@{
+    var totalPages = Model.PageSize > 0 ? (int)Math.Ceiling((double)Model.TotalCount / Model.PageSize) : 1;
+}
+@if (totalPages > 1)
+{
+    <div class="mt-4 flex items-center justify-between text-sm text-[var(--cms-text-muted)]">
+        <span class="tabular-nums">Page @Model.Page of @totalPages (@Model.TotalCount total)</span>
+        <div class="flex items-center gap-2">
+            @if (Model.Page > 1)
+            {
+                <a href="@($"{Model.BaseUrl}?page={Model.Page - 1}&pageSize={Model.PageSize}")" class="cms-btn-secondary text-xs">Previous</a>
+            }
+            @if (Model.Page < totalPages)
+            {
+                <a href="@($"{Model.BaseUrl}?page={Model.Page + 1}&pageSize={Model.PageSize}")" class="cms-btn-secondary text-xs">Next</a>
+            }
+        </div>
+    </div>
+}

@@ -4,7 +4,7 @@
 > **Reviewed Sources:** Legacy Archive (`Untitled_Message.zip` — 15 `.md` files) vs. Authoritative Baseline (`CMS-PRD-BRD-001` v1.0, `01 December 2026`) vs. Updated Production Documentation Suite (`docs/` — 21 `.md` files, updated to **`v1.2` `.NET 10 LTS` End-to-End Stack**)  
 > **Review Date:** `02 December 2026`
 
-> **`v1.2` Tech Stack Modernization Note (`02-Dec-2026`):** Subsequent to the initial `R2` sync below, the entire 21-document suite was upgraded from the legacy `.NET Framework 4.8.1` (`MVC 5.3.0`) + `.NET Standard 2.0` + `SP-only ADO.NET` split to a unified **`.NET 10 LTS`** stack: **`CMS.Web`** on **ASP.NET Core MVC / Razor Pages (`.NET 10 LTS`)**, **`CMS.Models`** on **`.NET 10 LTS`**, **`CMS.DataAccess`** on **`EF Core 10` + `Dapper`**, **`Tailwind CSS v4`** (or `Bootstrap 5.3.9`), **`aspnet-client-validation`** (zero jQuery), **`QuestPDF` + `ClosedXML`**, unified **`Serilog`**, **`Microsoft.Extensions.Http.Resilience`**, and unified **`dotnet test`** (`xunit.v3` + `Testcontainers.MsSql` + `Playwright`).
+> **`v1.2` Tech Stack Modernization Note (`02-Dec-2026`):** Subsequent to the initial `R2` sync below, the solution runtime was unified on **`.NET 10 LTS`**: **`CMS.Web`** on **ASP.NET Core MVC / Razor Pages (`.NET 10 LTS`)**, **`CMS.Models`** on **`.NET 10 LTS`**, **`CMS.DataAccess`** strictly on **pure ADO.NET (`Microsoft.Data.SqlClient 8.0.0`) + Stored Procedures only** (zero ORM, aligned with `CMS-PRD-BRD-001 §9.5`), **`Tailwind CSS v4`**, **`aspnet-client-validation`** (zero jQuery), **`QuestPDF` + `ClosedXML`**, unified **`Serilog`**, **`Microsoft.Extensions.Http.Resilience`**, and unified **`dotnet test`** (`xunit.v3` + `Playwright`).
 
 ---
 

@@ -1,0 +1,77 @@
+namespace CMS.Models.Attendance;
+
+public sealed class AttendanceMarkRow
+{
+    public int StudentId { get; set; }
+    public string Status { get; set; } = "P"; // P | A | L | OD
+    public string? Remarks { get; set; }
+}
+
+public sealed class SaveBulkAttendanceRequest
+{
+    public int AcademicYearId { get; set; }
+    public int SectionId { get; set; }
+    public int CourseId { get; set; }
+    public int? EmployeeId { get; set; }
+    public int PeriodId { get; set; }
+    public DateTime SessionDate { get; set; } = DateTime.Today;
+    public int? TimetableEntryId { get; set; }
+    public decimal ThresholdPercent { get; set; } = 75.00m;
+    public List<AttendanceMarkRow> Details { get; set; } = [];
+}
+
+public sealed class SaveBulkAttendanceResult
+{
+    public long SessionId { get; set; }
+    public int AlertsQueued { get; set; }
+}
+
+public sealed class AttendanceShortageRowDto
+{
+    public int StudentId { get; set; }
+    public string EnrolmentNo { get; set; } = string.Empty;
+    public string? RollNo { get; set; }
+    public string StudentName { get; set; } = string.Empty;
+    public int TotalClasses { get; set; }
+    public int AttendedClasses { get; set; }
+    public decimal ActualPercent { get; set; }
+    public decimal? CondonedPercent { get; set; }
+    public decimal EffectivePercent { get; set; }
+    public bool IsCondoned { get; set; }
+}
+
+public sealed class AttendanceEditRequestViewDto
+{
+    public int RequestId { get; set; }
+    public long SessionId { get; set; }
+    public DateTime SessionDate { get; set; }
+    public int SectionId { get; set; }
+    public string SectionName { get; set; } = string.Empty;
+    public string CourseCode { get; set; } = string.Empty;
+    public string RequestedByUserName { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+}
+
+public sealed class SubmitEditRequestDto
+{
+    public long SessionId { get; set; }
+    public string Reason { get; set; } = string.Empty;
+}
+
+public sealed class DecideEditRequestDto
+{
+    public string Decision { get; set; } = string.Empty; // Approved | Rejected
+}
+
+public sealed class OutboxNotificationItem
+{
+    public long NotificationId { get; set; }
+    public int UserId { get; set; }
+    public string Channel { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public string? RecipientEmail { get; set; }
+    public string? RecipientMobile { get; set; }
+}
