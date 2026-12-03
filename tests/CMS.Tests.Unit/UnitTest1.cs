@@ -1,4 +1,6 @@
-﻿namespace CMS.Tests.Unit;
+﻿using Xunit;
+
+namespace CMS.Tests.Unit;
 
 public class UnitTest1
 {

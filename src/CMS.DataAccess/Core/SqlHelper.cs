@@ -12,18 +12,21 @@ namespace CMS.DataAccess.Core;
 public sealed class SqlHelper
 {
     private readonly string _connectionString;
+    private readonly string? _fallbackConnectionString;
 
     public SqlHelper(IConfiguration configuration)
     {
         _connectionString = configuration.GetConnectionString("Default")
             ?? throw new InvalidOperationException("ConnectionStrings:Default is not configured.");
+        _fallbackConnectionString = configuration.GetConnectionString("Fallback");
     }
 
-    public SqlHelper(string connectionString)
+    public SqlHelper(string connectionString, string? fallbackConnectionString = null)
     {
         _connectionString = string.IsNullOrWhiteSpace(connectionString)
             ? throw new ArgumentException("Connection string cannot be empty.", nameof(connectionString))
             : connectionString;
+        _fallbackConnectionString = string.IsNullOrWhiteSpace(fallbackConnectionString) ? null : fallbackConnectionString;
     }
 
     public static SqlParameter Param(string name, SqlDbType dbType, object? value) => new(name, dbType)
@@ -49,12 +52,10 @@ public sealed class SqlHelper
         IEnumerable<SqlParameter>? parameters = null,
         CancellationToken ct = default)
     {
-        await using var conn = new SqlConnection(_connectionString);
-        await using var cmd = CreateCommand(conn, storedProcedure, parameters);
-
         try
         {
-            await conn.OpenAsync(ct);
+            await using var conn = await OpenConnectionWithFallbackAsync(ct);
+            await using var cmd = CreateCommand(conn, storedProcedure, parameters);
             return await cmd.ExecuteNonQueryAsync(ct);
         }
         catch (SqlException ex)
@@ -68,12 +69,10 @@ public sealed class SqlHelper
         IEnumerable<SqlParameter>? parameters = null,
         CancellationToken ct = default)
     {
-        await using var conn = new SqlConnection(_connectionString);
-        await using var cmd = CreateCommand(conn, storedProcedure, parameters);
-
         try
         {
-            await conn.OpenAsync(ct);
+            await using var conn = await OpenConnectionWithFallbackAsync(ct);
+            await using var cmd = CreateCommand(conn, storedProcedure, parameters);
             var scalar = await cmd.ExecuteScalarAsync(ct);
             return scalar is null or DBNull ? default : (T)Convert.ChangeType(scalar, typeof(T));
         }
@@ -89,18 +88,46 @@ public sealed class SqlHelper
         Func<SqlDataReader, CancellationToken, Task> readAsync,
         CancellationToken ct = default)
     {
-        await using var conn = new SqlConnection(_connectionString);
-        await using var cmd = CreateCommand(conn, storedProcedure, parameters);
-
         try
         {
-            await conn.OpenAsync(ct);
+            await using var conn = await OpenConnectionWithFallbackAsync(ct);
+            await using var cmd = CreateCommand(conn, storedProcedure, parameters);
             await using var reader = await cmd.ExecuteReaderAsync(ct);
             await readAsync(reader, ct);
         }
         catch (SqlException ex)
         {
             throw MapSqlException(ex);
+        }
+    }
+
+    private async Task<SqlConnection> OpenConnectionWithFallbackAsync(CancellationToken ct)
+    {
+        var primary = new SqlConnection(_connectionString);
+        try
+        {
+            await primary.OpenAsync(ct);
+            return primary;
+        }
+        catch (SqlException) when (!string.IsNullOrWhiteSpace(_fallbackConnectionString))
+        {
+            await primary.DisposeAsync();
+            var fallback = new SqlConnection(_fallbackConnectionString);
+            try
+            {
+                await fallback.OpenAsync(ct);
+                return fallback;
+            }
+            catch
+            {
+                await fallback.DisposeAsync();
+                throw;
+            }
+        }
+        catch
+        {
+            await primary.DisposeAsync();
+            throw;
         }
     }
 

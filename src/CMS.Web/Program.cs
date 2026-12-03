@@ -1,4 +1,6 @@
+using CMS.Web.Filters;
 using CMS.Web.Services.ApiClient;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Serilog;
 
@@ -12,7 +14,10 @@ Log.Logger = new LoggerConfiguration()
 
 builder.Host.UseSerilog();
 
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add<ApiClientExceptionFilter>();
+});
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuthSessionStore, AuthSessionStore>();
 
@@ -37,6 +42,18 @@ builder.Services
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
         options.SlidingExpiration = true;
+        options.Events = new CookieAuthenticationEvents
+        {
+            OnValidatePrincipal = async ctx =>
+            {
+                var cookies = ctx.Request.Cookies;
+                if (!cookies.ContainsKey("cms.at") && !cookies.ContainsKey("cms.rt"))
+                {
+                    ctx.RejectPrincipal();
+                    await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                }
+            }
+        };
     });
 
 builder.Services.AddAuthorization();

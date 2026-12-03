@@ -17,6 +17,7 @@ public sealed class MastersController : ControllerBase
     public MastersController(IMastersService masters) => _masters = masters;
 
     [HttpGet("masters/academic-years")]
+    [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<PagedResult<AcademicYearDto>>>> ListAcademicYears([FromQuery] PagedRequest paging, CancellationToken ct) =>
         Ok(ApiResponse<PagedResult<AcademicYearDto>>.Ok(await _masters.ListAcademicYearsAsync(paging, ct), "Academic years loaded.", HttpContext.GetTraceId()));
 
@@ -73,6 +74,7 @@ public sealed class MastersController : ControllerBase
     }
 
     [HttpGet("masters/programs")]
+    [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<PagedResult<ProgramDto>>>> ListPrograms([FromQuery] int? departmentId, [FromQuery] PagedRequest paging, CancellationToken ct) =>
         Ok(ApiResponse<PagedResult<ProgramDto>>.Ok(await _masters.ListProgramsAsync(departmentId, paging, ct), "Programs loaded.", HttpContext.GetTraceId()));
 
