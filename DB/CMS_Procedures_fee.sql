@@ -15,7 +15,7 @@
        4. Related Tables Used
    Created On  : 2026-12-02 14:51:00 IST
    Created By  : anb and avi
-   Last Updated: 2026-12-02 14:51:00 IST (anb) - Initial FEE procedures creation
+   Last Updated: 2026-12-02 14:51:00 IST (anb) - Initial FEE procedures creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping (Phase MT-1.6)
    ============================================================================ */
 
 USE [CMS];
@@ -38,9 +38,10 @@ GO
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Accountant username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @DemandsCreated   | INT OUTPUT            | OUTPUT | Count of newly created demands
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Students (Read)
       - CMS.Applications (Read)
@@ -56,12 +57,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_Demand_Generate
     @RequestingUserId INT,
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @DemandsCreated   INT OUTPUT
+    @DemandsCreated   INT OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     SET @DemandsCreated = 0;
 
@@ -69,11 +75,13 @@ BEGIN
         BEGIN TRANSACTION;
 
         INSERT INTO CMS.StudentFeeDemands (
+            TenantId,
             StudentId, FeeStructureDetailId, FeeHeadId, AcademicYearId, Term,
             SourceType, Amount, ConcessionAmount, LateFee, PaidAmount, DueDate, Status,
             createdBy, createdAt, logs, correlationId
         )
         SELECT
+            @TenantId,
             s.StudentId,
             fsd.FeeStructureDetailId,
             fsd.FeeHeadId,
@@ -120,10 +128,12 @@ BEGIN
         SET @DemandsCreated = @@ROWCOUNT;
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'StudentFeeDemands', CONCAT(@AcademicYearId, N'-', @ProgramId, N'-T', @Term), 'Create', NULL,
             CONCAT(N'{"demandsCreated":', @DemandsCreated, N'}'),
             @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,
@@ -161,9 +171,10 @@ GO
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @PaymentId        | BIGINT OUTPUT         | OUTPUT | Created/replayed PaymentId
       - @ReceiptNo        | NVARCHAR(30) OUTPUT   | OUTPUT | Generated/replayed ReceiptNo
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Payments (Read, Insert)
       - CMS.PaymentDetails (Insert)
@@ -190,12 +201,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_Payment_Insert
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
     @PaymentId        BIGINT OUTPUT,
-    @ReceiptNo        NVARCHAR(30) OUTPUT
+    @ReceiptNo        NVARCHAR(30) OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Amount IS NULL OR @Amount <= 0
         THROW 50004, 'Payment amount must be greater than zero.', 1;
 
@@ -282,14 +298,24 @@ BEGIN
                 THROW 50004, 'Invalid demand allocation or payment exceeds balance due.', 1;
         END
 
-        SET @ReceiptNo = CONCAT(N'RCP-', @YearCode, N'-', RIGHT(CONCAT(N'000000', NEXT VALUE FOR CMS.Seq_ReceiptNo), 6));
+        DECLARE @ReceiptSeq BIGINT;
+        DECLARE @FormattedRcpSeq NVARCHAR(40);
+        EXEC CMS.usp_SYS_NextSequenceValue
+            @TenantId       = @TenantId,
+            @SequenceName   = 'ReceiptNo',
+            @ActingUserName = @ActingUserName,
+            @NextNumber     = @ReceiptSeq OUTPUT,
+            @FormattedValue = @FormattedRcpSeq OUTPUT;
+        SET @ReceiptNo = CONCAT(N'RCP-', @YearCode, N'-', RIGHT(CONCAT(N'000000', @ReceiptSeq), 6));
 
         INSERT INTO CMS.Payments (
+            TenantId,
             ReceiptNo, StudentId, ApplicationId, Mode, TotalAmount, PaymentDate,
             GatewayOrderId, GatewayTxnId, IdempotencyKey, Status, CollectedBy,
             createdBy, createdAt, logs, correlationId
         )
         VALUES (
+            @TenantId,
             @ReceiptNo, @StudentId, @ApplicationId, @Mode, @Amount, @Now,
             @GatewayOrderId, @GatewayTxnId, @IdempotencyKey, @InitialStatus,
             CASE WHEN @Mode IN ('Cash','Cheque','DD') THEN @RequestingUserId ELSE NULL END,
@@ -299,8 +325,7 @@ BEGIN
 
         IF @StudentId IS NOT NULL
         BEGIN
-            INSERT INTO CMS.PaymentDetails (PaymentId, DemandId, Amount, createdBy, createdAt, logs, correlationId)
-            SELECT @PaymentId, a.DemandId, a.Amount, @ActingUserName, @Now, N'Payment allocated', @CorrelationId
+            INSERT INTO CMS.PaymentDetails (TenantId, PaymentId, DemandId, Amount, createdBy, createdAt, logs, correlationId) SELECT @TenantId, @PaymentId, a.DemandId, a.Amount, @ActingUserName, @Now, N'Payment allocated', @CorrelationId
             FROM @Alloc a;
 
             IF @InitialStatus = 'Success'
@@ -315,8 +340,9 @@ BEGIN
                 FROM CMS.StudentFeeDemands d
                 JOIN @Alloc a ON a.DemandId = d.DemandId;
 
-                INSERT INTO CMS.Notifications (UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
-                SELECT
+                INSERT INTO CMS.Notifications (TenantId, UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
+        SELECT
+                    @TenantId,
                     u.UserId, 'InApp', CONCAT(N'Fee Receipt ', @ReceiptNo),
                     CONCAT(N'Received INR ', @Amount, N' via ', @Mode, N'. Receipt No: ', @ReceiptNo),
                     CONCAT(N'RCP:', @PaymentId), 'Queued', @ActingUserName, @Now, N'Fee receipt notification queued', @CorrelationId
@@ -327,10 +353,12 @@ BEGIN
         END
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'Payments', CONVERT(NVARCHAR(50), @PaymentId), 'Create', NULL,
             CONCAT(N'{"receiptNo":"', @ReceiptNo, N'","mode":"', @Mode, N'","amount":', @Amount, N',"status":"', @InitialStatus, N'"}'),
             @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,
@@ -366,9 +394,10 @@ GO
       - @CaptureStatus  | VARCHAR(20)           | INPUT | Captured / Failed
       - @ActingUserName | NVARCHAR(100)         | INPUT | Webhook handler name
       - @CorrelationId  | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.PaymentWebhookEvents (Read, Insert, Update)
       - CMS.Payments (Read, Update)
@@ -389,12 +418,25 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_Webhook_Process
     @GatewayTxnId   NVARCHAR(100) = NULL,
     @CaptureStatus  VARCHAR(20) = 'Captured',
     @ActingUserName NVARCHAR(100) = N'WebhookHandler',
-    @CorrelationId  UNIQUEIDENTIFIER = NULL
+    @CorrelationId  UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    IF @TenantId IS NULL AND @GatewayOrderId IS NOT NULL
+    BEGIN
+        EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+        SELECT TOP (1) @TenantId = p.TenantId
+        FROM CMS.Payments p
+        WHERE p.GatewayOrderId = @GatewayOrderId AND p.isDeleted = 0;
+    END
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Payload IS NULL OR ISJSON(@Payload) = 0
         THROW 50004, 'Webhook Payload must be valid JSON.', 1;
 
@@ -428,10 +470,12 @@ BEGIN
         IF @ExistingEventId IS NULL
         BEGIN
             INSERT INTO CMS.PaymentWebhookEvents (
+                TenantId,
                 Provider, EventKey, Payload, SignatureValid, ProcessingStatus, CreatedOn,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @Provider, @EventKey, @Payload, @SignatureValid, 'Received', @Now,
                 @ActingUserName, @Now, N'Webhook event received', @CorrelationId
             );
@@ -509,8 +553,9 @@ BEGIN
                 JOIN CMS.PaymentDetails pd ON pd.DemandId = d.DemandId
                 WHERE pd.PaymentId = @PaymentId AND pd.isDeleted = 0;
 
-                INSERT INTO CMS.Notifications (UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
-                SELECT
+                INSERT INTO CMS.Notifications (TenantId, UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
+        SELECT
+                    @TenantId,
                     u.UserId, 'InApp', CONCAT(N'Fee Receipt ', @ReceiptNo),
                     CONCAT(N'Online payment of INR ', @TotalAmount, N' succeeded. Receipt No: ', @ReceiptNo),
                     CONCAT(N'RCP:', @PaymentId), 'Queued', @ActingUserName, @Now, N'Online receipt notification queued', @CorrelationId
@@ -531,8 +576,9 @@ BEGIN
                     logs        = N'Application fee payment captured via webhook'
                 WHERE ApplicationId = @ApplicationId AND isDeleted = 0;
 
-                INSERT INTO CMS.ApplicationStatusHistory (ApplicationId, FromStatus, ToStatus, Remarks, ChangedOn, createdBy, createdAt, logs, correlationId)
-                VALUES (@ApplicationId, 'PaymentPending', 'Submitted', CONCAT(N'Application fee settled (Receipt ', @ReceiptNo, N')'), @Now, @ActingUserName, @Now, N'Webhook transition', @CorrelationId);
+                INSERT INTO CMS.ApplicationStatusHistory (TenantId, ApplicationId, FromStatus, ToStatus, Remarks, ChangedOn, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @ApplicationId, 'PaymentPending', 'Submitted', CONCAT(N'Application fee settled (Receipt ', @ReceiptNo, N')'), @Now, @ActingUserName, @Now, N'Webhook transition', @CorrelationId);
             END
         END
         ELSE
@@ -549,8 +595,9 @@ BEGIN
             logs = N'Webhook reconciled successfully', correlationId = @CorrelationId
         WHERE EventId = @EventId;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Payments', CONVERT(NVARCHAR(50), @PaymentId), 'Update', NULL,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Payments', CONVERT(NVARCHAR(50), @PaymentId), 'Update', NULL,
                 CONCAT(N'{"provider":"', @Provider, N'","captureStatus":"', @CaptureStatus, N'","receiptNo":"', @ReceiptNo, N'"}'),
                 NULL, @CorrelationId, @Now, @ActingUserName, @Now, N'Gateway webhook processed');
 
@@ -587,9 +634,10 @@ GO
       - @RequestingUserId     | INT                   | INPUT  | Accountant/Admin UserId
       - @ActingUserName       | NVARCHAR(100)         | INPUT  | Acting username
       - @CorrelationId        | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.FeeStructures (Read, Insert, Update)
       - CMS.FeeStructureDetails (Read, Insert, Update)
@@ -614,12 +662,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_Structure_Manage
     @RowVer               BINARY(8) = NULL,
     @RequestingUserId     INT = 1,
     @ActingUserName       NVARCHAR(100) = N'anb',
-    @CorrelationId        UNIQUEIDENTIFIER = NULL
+    @CorrelationId        UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'List'
     BEGIN
         SELECT
@@ -655,8 +708,9 @@ BEGIN
         BEGIN
             IF @FeeStructureId IS NULL
             BEGIN
-                INSERT INTO CMS.FeeStructures (ProgramId, AcademicYearId, YearNo, Category, Name, createdBy, createdAt, logs, correlationId)
-                VALUES (@ProgramId, @AcademicYearId, @YearNo, @Category, @Name, @ActingUserName, @Now, N'FeeStructure created', @CorrelationId);
+                INSERT INTO CMS.FeeStructures (TenantId, ProgramId, AcademicYearId, YearNo, Category, Name, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @ProgramId, @AcademicYearId, @YearNo, @Category, @Name, @ActingUserName, @Now, N'FeeStructure created', @CorrelationId);
                 SET @FeeStructureId = SCOPE_IDENTITY();
             END
             ELSE
@@ -678,8 +732,9 @@ BEGIN
         BEGIN
             IF @FeeStructureDetailId IS NULL
             BEGIN
-                INSERT INTO CMS.FeeStructureDetails (FeeStructureId, FeeHeadId, Term, Amount, DueDate, createdBy, createdAt, logs, correlationId)
-                VALUES (@FeeStructureId, @FeeHeadId, @Term, @Amount, @DueDate, @ActingUserName, @Now, N'FeeStructureDetail added', @CorrelationId);
+                INSERT INTO CMS.FeeStructureDetails (TenantId, FeeStructureId, FeeHeadId, Term, Amount, DueDate, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @FeeStructureId, @FeeHeadId, @Term, @Amount, @DueDate, @ActingUserName, @Now, N'FeeStructureDetail added', @CorrelationId);
                 SET @FeeStructureDetailId = SCOPE_IDENTITY();
             END
             ELSE
@@ -700,8 +755,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported FeeStructure action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'FeeStructures', CONVERT(NVARCHAR(50), COALESCE(@FeeStructureId, @FeeStructureDetailId)), 'Update',
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'FeeStructures', CONVERT(NVARCHAR(50), COALESCE(@FeeStructureId, @FeeStructureDetailId)), 'Update',
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'FeeStructure ', @Action));
 
         COMMIT TRANSACTION;
@@ -728,9 +784,10 @@ GO
       - @PageNo           | INT = 1          | INPUT  | 1-based page number
       - @PageSize         | INT = 20         | INPUT  | Page size (1..100)
       - @TotalCount       | INT OUTPUT       | OUTPUT | Total matching demands
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.StudentFeeDemands (Read)
       - CMS.Students (Read)
@@ -751,12 +808,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_DemandAndDues_Query
     @RequestingRole   VARCHAR(10) = 'ACC',
     @PageNo           INT = 1,
     @PageSize         INT = 20,
-    @TotalCount       INT = 0 OUTPUT
+    @TotalCount       INT = 0 OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'GetStudentDues'
     BEGIN
         DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
@@ -847,9 +909,10 @@ GO
       - @RequestingUserId | INT                   | INPUT  | Caller UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Concessions (Read, Insert, Update)
       - CMS.StudentFeeDemands (Read, Update)
@@ -872,12 +935,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_Concession_Manage
     @StatusFilter     VARCHAR(20) = NULL,
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'List'
     BEGIN
         SELECT
@@ -902,10 +970,12 @@ BEGIN
         IF @Action = 'Request'
         BEGIN
             INSERT INTO CMS.Concessions (
+                TenantId,
                 StudentId, FeeHeadId, AcademicYearId, [Type], AmountOrPercent, IsPercent, Reason, Status,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @StudentId, @FeeHeadId, @AcademicYearId, @Type, @AmountOrPercent, @IsPercent, @Reason, 'Pending',
                 @ActingUserName, @Now, N'Concession requested', @CorrelationId
             );
@@ -961,8 +1031,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported Concession action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Concessions', CONVERT(NVARCHAR(50), @ConcessionId),
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Concessions', CONVERT(NVARCHAR(50), @ConcessionId),
                 CASE WHEN @Action = 'Request' THEN 'Create' WHEN @Decision = 'Approved' THEN 'Approve' ELSE 'Reject' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Concession ', @Action));
 
@@ -993,9 +1064,10 @@ GO
       - @PageNo           | INT = 1          | INPUT  | 1-based page number
       - @PageSize         | INT = 20         | INPUT  | Page size (1..100)
       - @TotalCount       | INT OUTPUT       | OUTPUT | Total matching receipts
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Payments (Read)
       - CMS.PaymentDetails (Read)
@@ -1020,12 +1092,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_Payment_QueryAndReceipt
     @RequestingRole   VARCHAR(10) = 'ACC',
     @PageNo           INT = 1,
     @PageSize         INT = 20,
-    @TotalCount       INT = 0 OUTPUT
+    @TotalCount       INT = 0 OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
 
     IF @Action = 'GetReceipt'
@@ -1138,9 +1215,10 @@ GO
       - @RequestingUserId | INT                   | INPUT  | Caller UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.LateFeeRules (Read, Insert, Update)
       - CMS.StudentFeeDemands (Read, Update)
@@ -1161,12 +1239,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_LateFee_ManageAndApply
     @AsOfDate         DATE = NULL,
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'ListRules'
     BEGIN
         SELECT LateFeeRuleId, AcademicYearId, ProgramId, FeeHeadId, GraceDays, CalculationType, RateValue, MaxCapAmount, IsActive, rowVersion
@@ -1186,8 +1269,9 @@ BEGIN
         BEGIN
             IF @LateFeeRuleId IS NULL
             BEGIN
-                INSERT INTO CMS.LateFeeRules (AcademicYearId, ProgramId, FeeHeadId, GraceDays, CalculationType, RateValue, MaxCapAmount, IsActive, createdBy, createdAt, logs, correlationId)
-                VALUES (@AcademicYearId, @ProgramId, @FeeHeadId, @GraceDays, @CalculationType, @RateValue, @MaxCapAmount, @IsActive, @ActingUserName, @Now, N'LateFeeRule created', @CorrelationId);
+                INSERT INTO CMS.LateFeeRules (TenantId, AcademicYearId, ProgramId, FeeHeadId, GraceDays, CalculationType, RateValue, MaxCapAmount, IsActive, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @AcademicYearId, @ProgramId, @FeeHeadId, @GraceDays, @CalculationType, @RateValue, @MaxCapAmount, @IsActive, @ActingUserName, @Now, N'LateFeeRule created', @CorrelationId);
                 SET @LateFeeRuleId = SCOPE_IDENTITY();
             END
             ELSE
@@ -1254,8 +1338,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported LateFee action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'LateFeeRules', CONVERT(NVARCHAR(50), COALESCE(@LateFeeRuleId, 0)), 'Update', NULL, NULL,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'LateFeeRules', CONVERT(NVARCHAR(50), COALESCE(@LateFeeRuleId, 0)), 'Update', NULL, NULL,
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'LateFee ', @Action));
 
         COMMIT TRANSACTION;
@@ -1278,9 +1363,10 @@ GO
       - @RequestingUserId | INT NULL              | INPUT | Operator/worker UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Operator/worker name
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.StudentFeeDemands (Read)
       - CMS.FeeReminders (Read, Insert)
@@ -1292,12 +1378,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_Reminder_QueueBatch
     @AsOfDate         DATE = NULL,
     @RequestingUserId INT = NULL,
     @ActingUserName   NVARCHAR(100) = N'FeeReminderWorker',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Channel NOT IN ('InApp','Email','Sms')
         THROW 50004, 'Channel must be InApp, Email, or Sms.', 1;
 
@@ -1350,8 +1441,9 @@ BEGIN
             WHERE fr.DemandId = q.DemandId AND fr.ReminderType = q.ReminderType AND fr.Channel = @Channel
         );
 
-        INSERT INTO CMS.Notifications (UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
+        INSERT INTO CMS.Notifications (TenantId, UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
         SELECT
+            @TenantId,
             q.UserId,
             @Channel,
             N'Fee Payment Reminder',
@@ -1367,8 +1459,9 @@ BEGIN
             SELECT 1 FROM CMS.Notifications n WHERE n.DedupeKey = CONCAT(N'FEE:', q.DemandId, N':', q.ReminderType, N':', @Channel)
         );
 
-        INSERT INTO CMS.FeeReminders (DemandId, StudentId, ReminderType, Channel, NotificationId, SentOn, createdBy, createdAt, logs, correlationId)
+        INSERT INTO CMS.FeeReminders (TenantId, DemandId, StudentId, ReminderType, Channel, NotificationId, SentOn, createdBy, createdAt, logs, correlationId)
         SELECT
+            @TenantId,
             q.DemandId, q.StudentId, q.ReminderType, @Channel, n.NotificationId, @Now, @ActingUserName, @Now,
             N'Automated fee reminder logged', @CorrelationId
         FROM @Queue q
@@ -1401,9 +1494,10 @@ GO
       - @RequestingUserId | INT                   | INPUT  | Caller UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Refunds (Read, Insert, Update)
       - CMS.Payments (Read, Update)
@@ -1422,12 +1516,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_Refund_Manage
     @StatusFilter     VARCHAR(20) = NULL,
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'List'
     BEGIN
         SELECT
@@ -1468,8 +1567,9 @@ BEGIN
             IF @Amount IS NULL OR @Amount <= 0 OR (@PriorRefunds + @Amount) > @PayTotal
                 THROW 50004, 'Refund amount exceeds remaining refundable payment balance.', 1;
 
-            INSERT INTO CMS.Refunds (PaymentId, Amount, Reason, Status, createdBy, createdAt, logs, correlationId)
-            VALUES (@PaymentId, @Amount, @Reason, 'Pending', @ActingUserName, @Now, N'Refund requested', @CorrelationId);
+            INSERT INTO CMS.Refunds (TenantId, PaymentId, Amount, Reason, Status, createdBy, createdAt, logs, correlationId)
+            VALUES (@TenantId,
+            @PaymentId, @Amount, @Reason, 'Pending', @ActingUserName, @Now, N'Refund requested', @CorrelationId);
             SET @RefundId = SCOPE_IDENTITY();
         END
         ELSE IF @Action = 'Decide'
@@ -1508,8 +1608,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported Refund action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Refunds', CONVERT(NVARCHAR(50), @RefundId),
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Refunds', CONVERT(NVARCHAR(50), @RefundId),
                 CASE WHEN @Action = 'Submit' THEN 'Create' WHEN @Decision = 'Rejected' THEN 'Reject' ELSE 'Approve' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Refund ', @Action));
 
@@ -1543,9 +1644,10 @@ GO
       - @RequestingUserId | INT                   | INPUT | Accountant UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Accountant username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Payments (Read)
       - CMS.PaymentDetails (Read)
@@ -1570,12 +1672,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_FEE_ReportsAndTallyExport
     @ReExportReason   NVARCHAR(300) = NULL,
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     IF @FromDate IS NULL SET @FromDate = CAST(@Now AS DATE);
     IF @ToDate IS NULL SET @ToDate = CAST(@Now AS DATE);
@@ -1647,18 +1754,21 @@ BEGIN
             THROW 50004, 'ReExportReason is required when IsReExport = 1.', 1;
 
         INSERT INTO CMS.AccountingExports (
+            TenantId,
             ExportType, FromDate, ToDate, RecordCount, TotalAmount, PayloadHash, FilePath,
             IsReExport, ReExportReason, ExportedBy, ExportedOn, createdBy, createdAt, logs, correlationId
         )
         VALUES (
+            @TenantId,
             @ExportType, @FromDate, @ToDate, COALESCE(@RecordCount, 0), @TotalAmount, @PayloadHash, @FilePath,
             @IsReExport, @ReExportReason, @RequestingUserId, @Now, @ActingUserName, @Now,
             N'Accounting export batch recorded', @CorrelationId
         );
         DECLARE @BatchId INT = SCOPE_IDENTITY();
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'AccountingExports', CONVERT(NVARCHAR(50), @BatchId), 'Export', NULL,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'AccountingExports', CONVERT(NVARCHAR(50), @BatchId), 'Export', NULL,
                 CONCAT(N'{"exportType":"', @ExportType, N'","from":"', CONVERT(VARCHAR(10), @FromDate, 23), N'","to":"', CONVERT(VARCHAR(10), @ToDate, 23), N'"}'),
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Accounting export recorded');
 
@@ -1691,9 +1801,10 @@ GO
       - @ResponseBody       | NVARCHAR(MAX) NULL    | INPUT | Cached JSON response body
       - @ActingUserName     | NVARCHAR(100)         | INPUT | System/user name
       - @CorrelationId      | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:51:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:51:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.IdempotencyKeys (Read, Insert, Update)
    ============================================================================ */
@@ -1709,12 +1820,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_SYS_IdempotencyKey_CheckAndSave
     @ResponseStatusCode SMALLINT = NULL,
     @ResponseBody       NVARCHAR(MAX) = NULL,
     @ActingUserName     NVARCHAR(100) = N'SYSTEM',
-    @CorrelationId      UNIQUEIDENTIFIER = NULL
+    @CorrelationId      UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
 
     BEGIN TRY
@@ -1790,10 +1906,12 @@ BEGIN
             ELSE
             BEGIN
                 INSERT INTO CMS.IdempotencyKeys (
+                    TenantId,
                     IdempotencyKey, Scope, RequestUserId, RequestHash, Status,
                     LockedUntil, ExpiresOn, CreatedOn, createdBy, createdAt, logs, correlationId
                 )
                 VALUES (
+                    @TenantId,
                     @IdempotencyKey, @Scope, @RequestUserId, @RequestHash, 'InProgress',
                     DATEADD(SECOND, @LockSeconds, @Now), DATEADD(HOUR, @TtlHours, @Now),
                     @Now, @ActingUserName, @Now, N'Idempotency lock acquired', @CorrelationId

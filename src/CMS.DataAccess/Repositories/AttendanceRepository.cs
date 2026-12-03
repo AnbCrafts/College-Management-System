@@ -184,6 +184,7 @@ public sealed class AttendanceRepository : IAttendanceRepository
                     list.Add(new OutboxNotificationItem
                     {
                         NotificationId = reader.GetInt64("NotificationId"),
+                        TenantId = reader.HasColumn("TenantId") ? reader.GetInt32("TenantId") : 1,
                         UserId = reader.GetInt32("UserId"),
                         Channel = reader.GetString("Channel"),
                         Title = reader.GetString("Title"),

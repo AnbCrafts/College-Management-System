@@ -14,7 +14,7 @@
        4. Related Tables Used
    Created On  : 2026-12-02 14:42:00 IST
    Created By  : anb and avi
-   Last Updated: 2026-12-02 14:42:00 IST (anb) - Initial TT procedures creation
+   Last Updated: 2026-12-02 14:42:00 IST (anb) - Initial TT procedures creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping (Phase MT-1.6)
    ============================================================================ */
 
 USE [CMS];
@@ -46,9 +46,10 @@ GO
       - @CorrelationId      | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @ClashType          | VARCHAR(20) OUTPUT    | OUTPUT | Section / Faculty / Room if clash
       - @ConflictingEntryId | INT OUTPUT            | OUTPUT | Conflicting EntryId if clash
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.TimetableEntries (Read, Insert, Update)
       - CMS.Periods (Read)
@@ -69,12 +70,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_TT_Entry_Upsert
     @ActingUserName     NVARCHAR(100) = N'anb',
     @CorrelationId      UNIQUEIDENTIFIER = NULL,
     @ClashType          VARCHAR(20) = NULL OUTPUT,
-    @ConflictingEntryId INT = NULL OUTPUT
+    @ConflictingEntryId INT = NULL OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     SET @ClashType = NULL;
     SET @ConflictingEntryId = NULL;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
@@ -94,8 +100,9 @@ BEGIN
                 correlationId = @CorrelationId, logs = N'Timetable entry deleted'
             WHERE EntryId = @EntryId AND isDeleted = 0;
 
-            INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-            VALUES (N'TimetableEntries', CONVERT(NVARCHAR(50), @EntryId), 'Delete', @OldJson, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Timetable entry removed');
+            INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+            VALUES (@TenantId,
+            N'TimetableEntries', CONVERT(NVARCHAR(50), @EntryId), 'Delete', @OldJson, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Timetable entry removed');
 
             COMMIT TRANSACTION;
             RETURN;
@@ -147,10 +154,12 @@ BEGIN
         IF @EntryId IS NULL
         BEGIN
             INSERT INTO CMS.TimetableEntries (
+                TenantId,
                 AcademicYearId, SectionId, [DayOfWeek], PeriodId, CourseId, EmployeeId, RoomId,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @AcademicYearId, @SectionId, @DayOfWeek, @PeriodId, @CourseId, @EmployeeId, @RoomId,
                 @ActingUserName, @Now, N'Timetable slot created', @CorrelationId
             );
@@ -172,8 +181,9 @@ BEGIN
 
         SELECT @NewJson = (SELECT EntryId, AcademicYearId, SectionId, [DayOfWeek], PeriodId, CourseId, EmployeeId, RoomId FROM CMS.TimetableEntries WHERE EntryId = @EntryId FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'TimetableEntries', CONVERT(NVARCHAR(50), @EntryId), CASE WHEN @OldJson IS NULL THEN 'Create' ELSE 'Update' END,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'TimetableEntries', CONVERT(NVARCHAR(50), @EntryId), CASE WHEN @OldJson IS NULL THEN 'Create' ELSE 'Update' END,
                 @OldJson, @NewJson, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Timetable entry saved');
 
         COMMIT TRANSACTION;
@@ -199,9 +209,10 @@ GO
       - @RoomId           | INT NULL    | INPUT | Optional Room filter
       - @RequestingUserId | INT         | INPUT | Authenticated caller UserId
       - @RequestingRole   | VARCHAR(10) | INPUT | Authenticated caller RoleCode
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.TimetableEntries (Read)
       - CMS.Periods (Read)
@@ -222,12 +233,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_TT_Timetable_Get
     @EmployeeId       INT = NULL,
     @RoomId           INT = NULL,
     @RequestingUserId INT,
-    @RequestingRole   VARCHAR(10)
+    @RequestingRole   VARCHAR(10),
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @AcademicYearId IS NULL
         SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE IsActive = 1 AND isDeleted = 0;
 
@@ -326,9 +342,10 @@ GO
       - @RequestingUserId | INT NULL              | INPUT  | Admin UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Admin username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Periods (Read, Insert, Update)
       - CMS.Rooms (Read, Insert, Update)
@@ -349,12 +366,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_TT_Reference_CRUD
     @RowVer           BINARY(8) = NULL,
     @RequestingUserId INT = NULL,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Entity NOT IN ('Periods','Rooms')
         THROW 50004, 'Entity must be Periods or Rooms.', 1;
 
@@ -383,8 +405,9 @@ BEGIN
                 BEGIN
                     IF EXISTS (SELECT 1 FROM CMS.Periods WHERE PeriodNo = @PeriodNo AND isDeleted = 0)
                         THROW 50002, 'Duplicate PeriodNo.', 1;
-                    INSERT INTO CMS.Periods (PeriodNo, StartTime, EndTime, IsBreak, createdBy, createdAt, logs, correlationId)
-                    VALUES (@PeriodNo, @StartTime, @EndTime, @IsBreak, @ActingUserName, @Now, N'Period created', @CorrelationId);
+                    INSERT INTO CMS.Periods (TenantId, PeriodNo, StartTime, EndTime, IsBreak, createdBy, createdAt, logs, correlationId)
+                    VALUES (@TenantId,
+            @PeriodNo, @StartTime, @EndTime, @IsBreak, @ActingUserName, @Now, N'Period created', @CorrelationId);
                     SET @RecordId = SCOPE_IDENTITY();
                 END
                 ELSE
@@ -413,8 +436,9 @@ BEGIN
                 BEGIN
                     IF EXISTS (SELECT 1 FROM CMS.Rooms WHERE Code = @Code AND isDeleted = 0)
                         THROW 50002, 'Duplicate Room Code.', 1;
-                    INSERT INTO CMS.Rooms (Code, Name, Capacity, RoomType, createdBy, createdAt, logs, correlationId)
-                    VALUES (@Code, @Name, @Capacity, @RoomType, @ActingUserName, @Now, N'Room created', @CorrelationId);
+                    INSERT INTO CMS.Rooms (TenantId, Code, Name, Capacity, RoomType, createdBy, createdAt, logs, correlationId)
+                    VALUES (@TenantId,
+            @Code, @Name, @Capacity, @RoomType, @ActingUserName, @Now, N'Room created', @CorrelationId);
                     SET @RecordId = SCOPE_IDENTITY();
                 END
                 ELSE
@@ -436,8 +460,9 @@ BEGIN
                 THROW 50004, 'Unsupported action on Rooms.', 1;
         END
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (@Entity, CONVERT(NVARCHAR(50), @RecordId), CASE WHEN @Action = 'Delete' THEN 'Delete' ELSE 'Update' END,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            @Entity, CONVERT(NVARCHAR(50), @RecordId), CASE WHEN @Action = 'Delete' THEN 'Delete' ELSE 'Update' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(@Entity, N' ', @Action));
 
         COMMIT TRANSACTION;
@@ -467,9 +492,10 @@ GO
       - @RequestingRole       | VARCHAR(10)           | INPUT  | Caller RoleCode
       - @ActingUserName       | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId        | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Substitutions (Read, Insert, Update)
       - CMS.TimetableEntries (Read)
@@ -493,12 +519,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_TT_Substitution_Manage
     @RequestingUserId     INT = 1,
     @RequestingRole       VARCHAR(10) = 'SA',
     @ActingUserName       NVARCHAR(100) = N'anb',
-    @CorrelationId        UNIQUEIDENTIFIER = NULL
+    @CorrelationId        UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @LinkedEmpId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
 
     IF @Action = 'List'
@@ -578,10 +609,12 @@ BEGIN
                 THROW 50004, 'Substitute faculty is on approved leave on this date.', 1;
 
             INSERT INTO CMS.Substitutions (
+                TenantId,
                 EntryId, SubstitutionDate, SubstituteEmployeeId, Reason,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @EntryId, @SubstitutionDate, @SubstituteEmployeeId, @Reason,
                 @ActingUserName, @Now, N'Faculty substitution assigned', @CorrelationId
             );
@@ -598,8 +631,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported Substitution action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Substitutions', CONVERT(NVARCHAR(50), @SubstitutionId), CASE WHEN @Action = 'Assign' THEN 'Create' ELSE 'Delete' END,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Substitutions', CONVERT(NVARCHAR(50), @SubstitutionId), CASE WHEN @Action = 'Assign' THEN 'Create' ELSE 'Delete' END,
                 NULL, CONCAT(N'{"entryId":', COALESCE(@EntryId, 0), N',"substituteEmployeeId":', COALESCE(@SubstituteEmployeeId, 0), N'}'),
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Substitution ', @Action));
 

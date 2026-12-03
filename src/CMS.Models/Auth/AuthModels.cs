@@ -5,6 +5,7 @@ namespace CMS.Models.Auth;
 public class Users : AuditableDto
 {
     public int UserId { get; set; }
+    public int TenantId { get; set; } = 1;
     public string UserName { get; set; } = string.Empty;
     public string? Email { get; set; }
     public string PasswordHash { get; set; } = string.Empty;

@@ -13,20 +13,23 @@ public sealed class SqlHelper
 {
     private readonly string _connectionString;
     private readonly string? _fallbackConnectionString;
+    private readonly ITenantContext? _tenantContext;
 
-    public SqlHelper(IConfiguration configuration)
+    public SqlHelper(IConfiguration configuration, ITenantContext? tenantContext = null)
     {
         _connectionString = configuration.GetConnectionString("Default")
             ?? throw new InvalidOperationException("ConnectionStrings:Default is not configured.");
         _fallbackConnectionString = configuration.GetConnectionString("Fallback");
+        _tenantContext = tenantContext;
     }
 
-    public SqlHelper(string connectionString, string? fallbackConnectionString = null)
+    public SqlHelper(string connectionString, string? fallbackConnectionString = null, ITenantContext? tenantContext = null)
     {
         _connectionString = string.IsNullOrWhiteSpace(connectionString)
             ? throw new ArgumentException("Connection string cannot be empty.", nameof(connectionString))
             : connectionString;
         _fallbackConnectionString = string.IsNullOrWhiteSpace(fallbackConnectionString) ? null : fallbackConnectionString;
+        _tenantContext = tenantContext;
     }
 
     public static SqlParameter Param(string name, SqlDbType dbType, object? value) => new(name, dbType)
@@ -115,6 +118,7 @@ public sealed class SqlHelper
         try
         {
             await primary.OpenAsync(ct);
+            await ApplyTenantSessionContextAsync(primary, ct);
             return primary;
         }
         catch (SqlException) when (!string.IsNullOrWhiteSpace(_fallbackConnectionString))
@@ -124,6 +128,7 @@ public sealed class SqlHelper
             try
             {
                 await fallback.OpenAsync(ct);
+                await ApplyTenantSessionContextAsync(fallback, ct);
                 return fallback;
             }
             catch
@@ -137,6 +142,37 @@ public sealed class SqlHelper
             await primary.DisposeAsync();
             throw;
         }
+    }
+
+    private async Task ApplyTenantSessionContextAsync(SqlConnection conn, CancellationToken ct)
+    {
+        if (_tenantContext is null)
+            return;
+
+        await SetSessionContextKeyAsync(conn, "IsPlatformContext", SqlDbType.Bit, _tenantContext.IsPlatformContext, ct);
+        await SetSessionContextKeyAsync(
+            conn,
+            "TenantId",
+            SqlDbType.Int,
+            !_tenantContext.IsPlatformContext && _tenantContext.TenantId > 0 ? _tenantContext.TenantId : DBNull.Value,
+            ct);
+    }
+
+    private static async Task SetSessionContextKeyAsync(
+        SqlConnection conn,
+        string key,
+        SqlDbType valueType,
+        object value,
+        CancellationToken ct)
+    {
+        await using var cmd = new SqlCommand("sys.sp_set_session_context", conn)
+        {
+            CommandType = CommandType.StoredProcedure,
+            CommandTimeout = 10
+        };
+        cmd.Parameters.Add(Param("@key", SqlDbType.NVarChar, key));
+        cmd.Parameters.Add(Param("@value", valueType, value));
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     private static SqlCommand CreateCommand(SqlConnection conn, string storedProcedure, IEnumerable<SqlParameter>? parameters)

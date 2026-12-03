@@ -15,7 +15,7 @@
        4. Related Tables Used
    Created On  : 2026-12-02 15:01:00 IST
    Created By  : anb and avi
-   Last Updated: 2026-12-02 15:01:00 IST (anb) - Initial HST & TRN procedures creation
+   Last Updated: 2026-12-02 15:01:00 IST (anb) - Initial HST & TRN procedures creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping (Phase MT-1.6)
    ============================================================================ */
 
 USE [CMS];
@@ -41,9 +41,10 @@ GO
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Warden/Admin username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @AllocationId     | INT OUTPUT            | OUTPUT | Created AllocationId
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:01:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.HostelRooms (Read)
       - CMS.HostelAllocations (Read, Insert)
@@ -62,12 +63,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_HST_Room_Allocate
     @RequestingUserId INT,
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @AllocationId     INT = NULL OUTPUT
+    @AllocationId     INT = NULL OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @BedCapacity TINYINT;
     DECLARE @MonthlyFee DECIMAL(10,2);
@@ -100,10 +106,12 @@ BEGIN
             THROW 50002, 'ROOM_FULL: Hostel room has reached maximum bed capacity.', 1;
 
         INSERT INTO CMS.HostelAllocations (
+            TenantId,
             StudentId, RoomId, FromDate, ToDate, MessCharge,
             createdBy, createdAt, logs, correlationId
         )
         VALUES (
+            @TenantId,
             @StudentId, @RoomId, @FromDate, NULL, COALESCE(@MessCharge, 0),
             @ActingUserName, @Now, N'Hostel room allocated', @CorrelationId
         );
@@ -115,11 +123,13 @@ BEGIN
         IF @TotalCharge > 0 AND @FeeHeadId IS NOT NULL AND @AcademicYearId IS NOT NULL
         BEGIN
             INSERT INTO CMS.StudentFeeDemands (
+                TenantId,
                 StudentId, FeeStructureDetailId, FeeHeadId, AcademicYearId, Term,
                 SourceType, SourceEntityId, Amount, ConcessionAmount, LateFee, PaidAmount, DueDate, Status,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @StudentId, NULL, @FeeHeadId, @AcademicYearId, 1,
                 'HostelMess', @AllocationId, @TotalCharge, 0, 0, 0, DATEADD(DAY, 10, @FromDate), 'Pending',
                 @ActingUserName, @Now, CONCAT(N'Initial hostel/mess charge for AllocationId ', @AllocationId), @CorrelationId
@@ -127,10 +137,12 @@ BEGIN
         END
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'HostelAllocations', CONVERT(NVARCHAR(50), @AllocationId), 'Create', NULL,
             CONCAT(N'{"studentId":', @StudentId, N',"roomId":', @RoomId, N'}'),
             @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,
@@ -167,9 +179,10 @@ GO
       - @RequestingUserId | INT                   | INPUT  | Caller UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:01:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Hostels (Read, Insert, Update)
       - CMS.HostelRooms (Read, Insert, Update)
@@ -191,12 +204,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_HST_HostelAndRoom_Manage
     @RowVer           BINARY(8) = NULL,
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'ListHostels'
     BEGIN
         SELECT
@@ -254,8 +272,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.Hostels WHERE Name = @Name AND isDeleted = 0)
                     THROW 50002, 'Duplicate Hostel Name.', 1;
-                INSERT INTO CMS.Hostels (Name, Gender, WardenEmployeeId, createdBy, createdAt, logs, correlationId)
-                VALUES (@Name, @Gender, @WardenEmployeeId, @ActingUserName, @Now, N'Hostel created', @CorrelationId);
+                INSERT INTO CMS.Hostels (TenantId, Name, Gender, WardenEmployeeId, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @Name, @Gender, @WardenEmployeeId, @ActingUserName, @Now, N'Hostel created', @CorrelationId);
                 SET @HostelId = SCOPE_IDENTITY();
             END
             ELSE
@@ -279,8 +298,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.HostelRooms WHERE HostelId = @HostelId AND Block = @Block AND RoomNo = @RoomNo AND isDeleted = 0)
                     THROW 50002, 'Duplicate HostelRoom.', 1;
-                INSERT INTO CMS.HostelRooms (HostelId, Block, RoomNo, BedCapacity, MonthlyFee, createdBy, createdAt, logs, correlationId)
-                VALUES (@HostelId, @Block, @RoomNo, @BedCapacity, COALESCE(@MonthlyFee, 0), @ActingUserName, @Now, N'HostelRoom created', @CorrelationId);
+                INSERT INTO CMS.HostelRooms (TenantId, HostelId, Block, RoomNo, BedCapacity, MonthlyFee, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @HostelId, @Block, @RoomNo, @BedCapacity, COALESCE(@MonthlyFee, 0), @ActingUserName, @Now, N'HostelRoom created', @CorrelationId);
                 SET @RoomId = SCOPE_IDENTITY();
             END
             ELSE
@@ -301,8 +321,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported HostelAndRoom action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Hostels', CONVERT(NVARCHAR(50), COALESCE(@HostelId, @RoomId)), CASE WHEN @Action LIKE 'Delete%' THEN 'Delete' ELSE 'Update' END,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Hostels', CONVERT(NVARCHAR(50), COALESCE(@HostelId, @RoomId)), CASE WHEN @Action LIKE 'Delete%' THEN 'Delete' ELSE 'Update' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Hostel ', @Action));
 
         COMMIT TRANSACTION;
@@ -333,9 +354,10 @@ GO
       - @RequestingRole   | VARCHAR(10)           | INPUT | Caller RoleCode
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:01:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.HostelAllocations (Read, Update)
       - CMS.HostelRooms (Read)
@@ -362,12 +384,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_HST_Allocation_QueryVacateMess
     @RequestingUserId INT = 1,
     @RequestingRole   VARCHAR(10) = 'WRD',
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
 
@@ -412,8 +439,9 @@ BEGIN
 
             IF @@ROWCOUNT = 0 THROW 50001, 'Active hostel allocation not found.', 1;
 
-            INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-            VALUES (N'HostelAllocations', CONVERT(NVARCHAR(50), @AllocationId), 'Update', NULL,
+            INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+            VALUES (@TenantId,
+            N'HostelAllocations', CONVERT(NVARCHAR(50), @AllocationId), 'Update', NULL,
                     CONCAT(N'{"vacatedOn":"', CONVERT(VARCHAR(10), @VacateDate, 23), N'"}'),
                     @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Hostel vacated');
         END
@@ -431,11 +459,13 @@ BEGIN
             DECLARE @TermMonth TINYINT = CAST(MONTH(@BillingMonth) AS TINYINT);
 
             INSERT INTO CMS.StudentFeeDemands (
+                TenantId,
                 StudentId, FeeStructureDetailId, FeeHeadId, AcademicYearId, Term,
                 SourceType, SourceEntityId, Amount, ConcessionAmount, LateFee, PaidAmount, DueDate, Status,
                 createdBy, createdAt, logs, correlationId
             )
-            SELECT
+        SELECT
+                @TenantId,
                 ha.StudentId,
                 NULL,
                 @FeeHeadId,
@@ -465,8 +495,9 @@ BEGIN
               );
 
             DECLARE @Created INT = @@ROWCOUNT;
-            INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-            VALUES (N'StudentFeeDemands', CONCAT(N'MESS-', @YmSuffix), 'Create', NULL,
+            INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+            VALUES (@TenantId,
+            N'StudentFeeDemands', CONCAT(N'MESS-', @YmSuffix), 'Create', NULL,
                     CONCAT(N'{"demandsCreated":', @Created, N'}'),
                     @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Monthly mess charges generated');
 
@@ -500,9 +531,10 @@ GO
       - @ActingUserName        | NVARCHAR(100)         | INPUT  | Warden/Admin username
       - @CorrelationId         | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @TransportAllocationId | INT OUTPUT            | OUTPUT | Created TransportAllocationId
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:01:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Routes (Read)
       - CMS.Stops (Read)
@@ -523,12 +555,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_TRN_Route_Allocate
     @RequestingUserId      INT,
     @ActingUserName        NVARCHAR(100) = N'anb',
     @CorrelationId         UNIQUEIDENTIFIER = NULL,
-    @TransportAllocationId INT = NULL OUTPUT
+    @TransportAllocationId INT = NULL OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @StopFare DECIMAL(10,2);
     DECLARE @RouteCapacity INT;
@@ -565,10 +602,12 @@ BEGIN
             THROW 50002, 'ROUTE_FULL: Assigned vehicles on this route have reached seating capacity.', 1;
 
         INSERT INTO CMS.TransportAllocations (
+            TenantId,
             StudentId, RouteId, StopId, FromDate, ToDate,
             createdBy, createdAt, logs, correlationId
         )
         VALUES (
+            @TenantId,
             @StudentId, @RouteId, @StopId, @FromDate, NULL,
             @ActingUserName, @Now, N'Transport pass allocated', @CorrelationId
         );
@@ -578,19 +617,22 @@ BEGIN
         IF @StopFare > 0 AND @FeeHeadId IS NOT NULL AND @AcademicYearId IS NOT NULL
         BEGIN
             INSERT INTO CMS.StudentFeeDemands (
+                TenantId,
                 StudentId, FeeStructureDetailId, FeeHeadId, AcademicYearId, Term,
                 SourceType, SourceEntityId, Amount, ConcessionAmount, LateFee, PaidAmount, DueDate, Status,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @StudentId, NULL, @FeeHeadId, @AcademicYearId, 1,
                 'Transport', @TransportAllocationId, @StopFare, 0, 0, 0, DATEADD(DAY, 10, @FromDate), 'Pending',
                 @ActingUserName, @Now, CONCAT(N'Transport stop fare for TransportAllocationId ', @TransportAllocationId), @CorrelationId
             );
         END
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'TransportAllocations', CONVERT(NVARCHAR(50), @TransportAllocationId), 'Create', NULL,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'TransportAllocations', CONVERT(NVARCHAR(50), @TransportAllocationId), 'Create', NULL,
                 CONCAT(N'{"studentId":', @StudentId, N',"routeId":', @RouteId, N',"stopId":', @StopId, N'}'),
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Transport route allocated');
 
@@ -624,9 +666,10 @@ GO
       - @RequestingUserId | INT                   | INPUT  | Caller UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:01:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Routes (Read, Insert, Update)
       - CMS.Stops (Read, Insert, Update)
@@ -648,12 +691,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_TRN_Network_Manage
     @DriverMobile     NVARCHAR(20) = NULL,
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'ListRoutes'
     BEGIN
         SELECT
@@ -693,8 +741,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.Routes WHERE Name = @Name AND isDeleted = 0)
                     THROW 50002, 'Duplicate Route Name.', 1;
-                INSERT INTO CMS.Routes (Name, Fare, createdBy, createdAt, logs, correlationId)
-                VALUES (@Name, COALESCE(@Fare, 0), @ActingUserName, @Now, N'Route created', @CorrelationId);
+                INSERT INTO CMS.Routes (TenantId, Name, Fare, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @Name, COALESCE(@Fare, 0), @ActingUserName, @Now, N'Route created', @CorrelationId);
                 SET @RouteId = SCOPE_IDENTITY();
             END
             ELSE
@@ -714,8 +763,9 @@ BEGIN
         BEGIN
             IF @StopId IS NULL
             BEGIN
-                INSERT INTO CMS.Stops (RouteId, Name, [Sequence], Fare, createdBy, createdAt, logs, correlationId)
-                VALUES (@RouteId, @Name, @Sequence, @Fare, @ActingUserName, @Now, N'Stop created', @CorrelationId);
+                INSERT INTO CMS.Stops (TenantId, RouteId, Name, [Sequence], Fare, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @RouteId, @Name, @Sequence, @Fare, @ActingUserName, @Now, N'Stop created', @CorrelationId);
                 SET @StopId = SCOPE_IDENTITY();
             END
             ELSE
@@ -737,8 +787,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.Vehicles WHERE RegNo = @RegNo AND isDeleted = 0)
                     THROW 50002, 'Duplicate Vehicle RegNo.', 1;
-                INSERT INTO CMS.Vehicles (RegNo, Capacity, DriverName, DriverMobile, RouteId, createdBy, createdAt, logs, correlationId)
-                VALUES (@RegNo, @Capacity, @DriverName, @DriverMobile, @RouteId, @ActingUserName, @Now, N'Vehicle added', @CorrelationId);
+                INSERT INTO CMS.Vehicles (TenantId, RegNo, Capacity, DriverName, DriverMobile, RouteId, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @RegNo, @Capacity, @DriverName, @DriverMobile, @RouteId, @ActingUserName, @Now, N'Vehicle added', @CorrelationId);
                 SET @VehicleId = SCOPE_IDENTITY();
             END
             ELSE
@@ -758,8 +809,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported Transport Network action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Routes', CONVERT(NVARCHAR(50), COALESCE(@RouteId, @StopId, @VehicleId)), CASE WHEN @Action LIKE 'Delete%' THEN 'Delete' ELSE 'Update' END,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Routes', CONVERT(NVARCHAR(50), COALESCE(@RouteId, @StopId, @VehicleId)), CASE WHEN @Action LIKE 'Delete%' THEN 'Delete' ELSE 'Update' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Transport ', @Action));
 
         COMMIT TRANSACTION;
@@ -786,9 +838,10 @@ GO
       - @RequestingRole        | VARCHAR(10)           | INPUT | Caller RoleCode
       - @ActingUserName        | NVARCHAR(100)         | INPUT | Caller username
       - @CorrelationId         | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:01:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:01:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.TransportAllocations (Read, Update)
       - CMS.Routes (Read)
@@ -809,12 +862,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_TRN_Allocation_QueryAndVacate
     @RequestingUserId      INT = 1,
     @RequestingRole        VARCHAR(10) = 'WRD',
     @ActingUserName        NVARCHAR(100) = N'anb',
-    @CorrelationId         UNIQUEIDENTIFIER = NULL
+    @CorrelationId         UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
 
@@ -860,8 +918,9 @@ BEGIN
 
         IF @@ROWCOUNT = 0 THROW 50001, 'Active transport allocation not found.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'TransportAllocations', CONVERT(NVARCHAR(50), @TransportAllocationId), 'Update', NULL,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'TransportAllocations', CONVERT(NVARCHAR(50), @TransportAllocationId), 'Update', NULL,
                 CONCAT(N'{"vacatedOn":"', CONVERT(VARCHAR(10), @VacateDate, 23), N'"}'),
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Transport pass vacated');
 

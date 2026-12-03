@@ -5,7 +5,7 @@
                  across all CMS schema domains for development & testing.
    Created On  : 2026-12-02 13:25:00 IST
    Created By  : anb and avi
-   Last Updated: 2026-12-02 13:25:00 IST (anb) - Initial seed & sample data
+   Last Updated: 2026-12-03 19:30:00 IST (anb) - Added Multi-Tenant Plans, PlatformUsers & Tenant 1 seed (Phase MT-1.7)
    ============================================================================ */
 
 SET NOCOUNT ON;
@@ -16,7 +16,54 @@ GO
 USE [CMS];
 GO
 
+EXEC sys.sp_set_session_context @key = N'TenantId', @value = 1;
+EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+GO
+
 BEGIN TRANSACTION;
+
+/* ============================================================================
+   0. PLATFORM & MULTI-TENANCY SEED (PLANS, PLATFORM ADMIN, TENANT 1)
+   ============================================================================ */
+
+;WITH PlanSeed (Code, Name, [Description], MonthlyPriceInr, AnnualPriceInr, MaxStudents, MaxStaff, MaxStorageMb, EnabledModulesJson, IsPublic) AS (
+    SELECT N'STARTER',    N'Starter Campus',    N'Core Admissions, SIS, Attendance, Timetable & Fees',            9999.00,  99999.00,  1500,  150, 10240,  N'["AUTH","MST","ADM","STU","FAC","TT","ATT","EXM","FEE","COM","POR","RPT"]', 1 UNION ALL
+    SELECT N'GROWTH',     N'Growth Campus',     N'Adds Library OPAC, Hostel, Transport & Regulatory Exports',    19999.00, 199999.00,  5000,  500, 51200,  N'["AUTH","MST","ADM","STU","FAC","TT","ATT","EXM","FEE","LIB","HST","TRN","COM","POR","RPT"]', 1 UNION ALL
+    SELECT N'ENTERPRISE', N'University Suite',  N'High-capacity multi-campus suite with Biometric & Priority SLA',39999.00, 399999.00, 20000, 2000, 204800, N'["AUTH","MST","ADM","STU","FAC","TT","ATT","EXM","FEE","LIB","HST","TRN","COM","POR","RPT","BIO"]', 1
+)
+INSERT INTO CMS.Plans (Code, Name, [Description], MonthlyPriceInr, AnnualPriceInr, MaxStudents, MaxStaff, MaxStorageMb, EnabledModulesJson, IsPublic, createdBy, logs)
+SELECT ps.Code, ps.Name, ps.[Description], ps.MonthlyPriceInr, ps.AnnualPriceInr, ps.MaxStudents, ps.MaxStaff, ps.MaxStorageMb, ps.EnabledModulesJson, ps.IsPublic, N'anb', N'Initial SaaS plan seed'
+FROM PlanSeed ps
+WHERE NOT EXISTS (SELECT 1 FROM CMS.Plans p WHERE p.Code = ps.Code AND p.isDeleted = 0);
+
+IF NOT EXISTS (SELECT 1 FROM CMS.PlatformUsers WHERE UserName = N'platform.admin' AND isDeleted = 0)
+    INSERT INTO CMS.PlatformUsers (UserName, Email, PasswordHash, RoleCode, IsActive, TwoFactorEnabled, createdBy, logs)
+    VALUES (N'platform.admin', N'platform.admin@cms-saas.in', N'DEV_SEED_HASH_PLACEHOLDER', 'PSA', 1, 0, N'anb', N'Initial Platform SuperAdmin seed (rotate password before login)');
+
+DECLARE @GrowthPlanId INT = (SELECT TOP (1) PlanId FROM CMS.Plans WHERE Code = N'GROWTH' AND isDeleted = 0 ORDER BY PlanId);
+
+IF NOT EXISTS (SELECT 1 FROM CMS.Tenants WHERE TenantId = 1)
+BEGIN
+    SET IDENTITY_INSERT CMS.Tenants ON;
+    INSERT INTO CMS.Tenants (TenantId, Slug, CollegeCode, Name, PlanId, [Status], SubscriptionStartsOn, SubscriptionEndsOn, createdBy, logs)
+    VALUES (1, N'anbcrafts', N'ANBCRAFTS', N'AnbCrafts Institute of Technology', @GrowthPlanId, 'Active', '2026-07-01', '2027-06-30', N'anb', N'Initial Tenant 1 seed');
+    SET IDENTITY_INSERT CMS.Tenants OFF;
+END
+
+IF NOT EXISTS (SELECT 1 FROM CMS.TenantSubscriptions WHERE TenantId = 1 AND [Status] = 'Active' AND isDeleted = 0)
+    INSERT INTO CMS.TenantSubscriptions (TenantId, PlanId, BillingCycle, AmountInr, StartsOn, EndsOn, [Status], createdBy, logs)
+    VALUES (1, @GrowthPlanId, 'Annual', 199999.00, '2026-07-01', '2027-06-30', 'Active', N'anb', N'Initial Tenant 1 active subscription');
+
+;WITH SeqSeed (SequenceName, Prefix) AS (
+    SELECT 'ApplicationNo', N'APP-2026-' UNION ALL
+    SELECT 'EnrolmentNo',   N'26ENR'     UNION ALL
+    SELECT 'HallTicketNo',  N'HT-2026-'  UNION ALL
+    SELECT 'ReceiptNo',     N'RCP-2627-'
+)
+INSERT INTO CMS.TenantSequences (TenantId, SequenceName, CurrentValue, Prefix, createdBy, logs)
+SELECT 1, s.SequenceName, 0, s.Prefix, N'anb', N'Initial Tenant 1 sequence seed'
+FROM SeqSeed s
+WHERE NOT EXISTS (SELECT 1 FROM CMS.TenantSequences ts WHERE ts.TenantId = 1 AND ts.SequenceName = s.SequenceName);
 
 /* ============================================================================
    1. SECURITY SEED: ROLES, PERMISSIONS, ROLE-PERMISSIONS, USERS & USER-ROLES

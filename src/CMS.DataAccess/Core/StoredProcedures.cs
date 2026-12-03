@@ -8,6 +8,20 @@ public static class StoredProcedures
 {
     // System / Health
     public const string SysPing = "CMS.usp_SYS_Ping";
+    public const string SysNextSequenceValue = "CMS.usp_SYS_NextSequenceValue";
+
+    // Platform & Multi-Tenancy
+    public const string PltUserValidateLogin = "CMS.usp_PLT_User_ValidateLogin";
+    public const string PltUserRecordLoginAttempt = "CMS.usp_PLT_User_RecordLoginAttempt";
+    public const string PltPlanCrud = "CMS.usp_PLT_Plan_CRUD";
+    public const string PltOnboardingSubmit = "CMS.usp_PLT_Onboarding_Submit";
+    public const string PltOnboardingQuery = "CMS.usp_PLT_Onboarding_Query";
+    public const string PltOnboardingApproveAndProvision = "CMS.usp_PLT_Onboarding_ApproveAndProvision";
+    public const string PltOnboardingReject = "CMS.usp_PLT_Onboarding_Reject";
+    public const string PltTenantListAndActivity = "CMS.usp_PLT_Tenant_ListAndActivity";
+    public const string PltTenantUpdateStatus = "CMS.usp_PLT_Tenant_UpdateStatus";
+    public const string PltTenantResolve = "CMS.usp_PLT_Tenant_Resolve";
+    public const string PltDashboardOverview = "CMS.usp_PLT_Dashboard_Overview";
 
     // Auth & RBAC
     public const string AuthValidateLogin = "CMS.usp_AUTH_User_ValidateLogin";

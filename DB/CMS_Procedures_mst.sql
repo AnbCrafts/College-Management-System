@@ -15,7 +15,7 @@
        4. Related Tables Used
    Created On  : 2026-12-02 13:45:00 IST
    Created By  : anb and avi
-   Last Updated: 2026-12-02 13:45:00 IST (anb) - Initial MST procedures creation
+   Last Updated: 2026-12-02 13:45:00 IST (anb) - Initial MST procedures creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping (Phase MT-1.6)
    ============================================================================ */
 
 USE [CMS];
@@ -35,9 +35,10 @@ GO
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Admin username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
       - @Logs             | NVARCHAR(MAX) NULL    | INPUT | Optional change note
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:45:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:45:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:45:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.AcademicYears (Read, Update)
       - CMS.AuditLog (Insert)
@@ -47,12 +48,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_MST_AcademicYear_Activate
     @RequestingUserId INT,
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @Logs             NVARCHAR(MAX) = NULL
+    @Logs             NVARCHAR(MAX) = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @OldJson NVARCHAR(MAX);
     DECLARE @NewJson NVARCHAR(MAX);
@@ -98,10 +104,12 @@ BEGIN
         );
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'AcademicYears', CONVERT(NVARCHAR(50), @AcademicYearId), 'Update',
             @OldJson, @NewJson, @RequestingUserId,
             @CorrelationId, @Now, @ActingUserName, @Now,
@@ -144,9 +152,10 @@ GO
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @Logs             | NVARCHAR(MAX) NULL    | INPUT  | Optional change note
       - @TotalCount       | INT OUTPUT            | OUTPUT | Total matching rows for List
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:45:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:45:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:45:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.AcademicYears (Read, Insert, Update)
       - CMS.Semesters (Read, Insert, Update)
@@ -175,12 +184,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_MST_Catalog_CRUD
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
     @Logs             NVARCHAR(MAX) = NULL,
-    @TotalCount       INT = 0 OUTPUT
+    @TotalCount       INT = 0 OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Entity NOT IN (N'AcademicYears',N'Semesters',N'Departments',N'Programs',N'Courses',N'Sections',N'Batches',N'Holidays',N'FeeHeads')
         THROW 50004, 'Unsupported master catalog entity.', 1;
 
@@ -334,8 +348,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.AcademicYears WHERE Name = @AyName AND isDeleted = 0)
                     THROW 50002, 'Duplicate AcademicYear Name.', 1;
-                INSERT INTO CMS.AcademicYears (Name, StartDate, EndDate, IsActive, createdBy, createdAt, logs, correlationId)
-                VALUES (@AyName, @AyStart, @AyEnd, 0, @ActingUserName, @Now, COALESCE(@Logs, N'AcademicYear created'), @CorrelationId);
+                INSERT INTO CMS.AcademicYears (TenantId, Name, StartDate, EndDate, IsActive, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @AyName, @AyStart, @AyEnd, 0, @ActingUserName, @Now, COALESCE(@Logs, N'AcademicYear created'), @CorrelationId);
                 SET @AffectedId = SCOPE_IDENTITY();
             END
             ELSE IF @Action = 'Update'
@@ -370,8 +385,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.Semesters WHERE AcademicYearId = @SemAyId AND SemesterNo = @SemNo AND isDeleted = 0)
                     THROW 50002, 'Duplicate SemesterNo for AcademicYear.', 1;
-                INSERT INTO CMS.Semesters (AcademicYearId, SemesterNo, Name, StartDate, EndDate, createdBy, createdAt, logs, correlationId)
-                VALUES (@SemAyId, @SemNo, @SemName, @SemStart, @SemEnd, @ActingUserName, @Now, COALESCE(@Logs, N'Semester created'), @CorrelationId);
+                INSERT INTO CMS.Semesters (TenantId, AcademicYearId, SemesterNo, Name, StartDate, EndDate, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @SemAyId, @SemNo, @SemName, @SemStart, @SemEnd, @ActingUserName, @Now, COALESCE(@Logs, N'Semester created'), @CorrelationId);
                 SET @AffectedId = SCOPE_IDENTITY();
             END
             ELSE IF @Action = 'Update'
@@ -404,8 +420,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.Departments WHERE Code = @DeptCode AND isDeleted = 0)
                     THROW 50002, 'Duplicate Department Code.', 1;
-                INSERT INTO CMS.Departments (Code, Name, HodEmployeeId, createdBy, createdAt, logs, correlationId)
-                VALUES (@DeptCode, @DeptName, @DeptHod, @ActingUserName, @Now, COALESCE(@Logs, N'Department created'), @CorrelationId);
+                INSERT INTO CMS.Departments (TenantId, Code, Name, HodEmployeeId, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @DeptCode, @DeptName, @DeptHod, @ActingUserName, @Now, COALESCE(@Logs, N'Department created'), @CorrelationId);
                 SET @AffectedId = SCOPE_IDENTITY();
             END
             ELSE IF @Action = 'Update'
@@ -441,8 +458,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.Programs WHERE Code = @PrCode AND isDeleted = 0)
                     THROW 50002, 'Duplicate Program Code.', 1;
-                INSERT INTO CMS.Programs (DepartmentId, Code, Name, [Level], DurationSemesters, GradeSchemeId, createdBy, createdAt, logs, correlationId)
-                VALUES (@PrDeptId, @PrCode, @PrName, @PrLevel, @PrDur, @PrGsId, @ActingUserName, @Now, COALESCE(@Logs, N'Program created'), @CorrelationId);
+                INSERT INTO CMS.Programs (TenantId, DepartmentId, Code, Name, [Level], DurationSemesters, GradeSchemeId, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @PrDeptId, @PrCode, @PrName, @PrLevel, @PrDur, @PrGsId, @ActingUserName, @Now, COALESCE(@Logs, N'Program created'), @CorrelationId);
                 SET @AffectedId = SCOPE_IDENTITY();
             END
             ELSE IF @Action = 'Update'
@@ -482,8 +500,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.Courses WHERE Code = @CrCode AND isDeleted = 0)
                     THROW 50002, 'Duplicate Course Code.', 1;
-                INSERT INTO CMS.Courses (ProgramId, SemesterNo, Code, Name, Credits, CourseType, MaxInternalMarks, MaxExternalMarks, PassMarksPercent, IsElective, createdBy, createdAt, logs, correlationId)
-                VALUES (@CrProgId, @CrSemNo, @CrCode, @CrName, @CrCredits, @CrType, @CrMaxInt, @CrMaxExt, @CrPassPct, @CrIsElec, @ActingUserName, @Now, COALESCE(@Logs, N'Course created'), @CorrelationId);
+                INSERT INTO CMS.Courses (TenantId, ProgramId, SemesterNo, Code, Name, Credits, CourseType, MaxInternalMarks, MaxExternalMarks, PassMarksPercent, IsElective, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @CrProgId, @CrSemNo, @CrCode, @CrName, @CrCredits, @CrType, @CrMaxInt, @CrMaxExt, @CrPassPct, @CrIsElec, @ActingUserName, @Now, COALESCE(@Logs, N'Course created'), @CorrelationId);
                 SET @AffectedId = SCOPE_IDENTITY();
             END
             ELSE IF @Action = 'Update'
@@ -519,8 +538,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.Sections WHERE ProgramId = @ScProgId AND AcademicYearId = @ScAyId AND SemesterNo = @ScSemNo AND Name = @ScName AND isDeleted = 0)
                     THROW 50002, 'Duplicate Section for Program/Year/Semester.', 1;
-                INSERT INTO CMS.Sections (ProgramId, AcademicYearId, SemesterNo, Name, Capacity, createdBy, createdAt, logs, correlationId)
-                VALUES (@ScProgId, @ScAyId, @ScSemNo, @ScName, @ScCap, @ActingUserName, @Now, COALESCE(@Logs, N'Section created'), @CorrelationId);
+                INSERT INTO CMS.Sections (TenantId, ProgramId, AcademicYearId, SemesterNo, Name, Capacity, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @ScProgId, @ScAyId, @ScSemNo, @ScName, @ScCap, @ActingUserName, @Now, COALESCE(@Logs, N'Section created'), @CorrelationId);
                 SET @AffectedId = SCOPE_IDENTITY();
             END
             ELSE IF @Action = 'Update'
@@ -553,8 +573,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.Batches WHERE ProgramId = @BtProgId AND AdmissionYear = @BtYear AND Name = @BtName AND isDeleted = 0)
                     THROW 50002, 'Duplicate Batch for Program/AdmissionYear.', 1;
-                INSERT INTO CMS.Batches (ProgramId, AdmissionYear, Name, createdBy, createdAt, logs, correlationId)
-                VALUES (@BtProgId, @BtYear, @BtName, @ActingUserName, @Now, COALESCE(@Logs, N'Batch created'), @CorrelationId);
+                INSERT INTO CMS.Batches (TenantId, ProgramId, AdmissionYear, Name, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @BtProgId, @BtYear, @BtName, @ActingUserName, @Now, COALESCE(@Logs, N'Batch created'), @CorrelationId);
                 SET @AffectedId = SCOPE_IDENTITY();
             END
             ELSE IF @Action = 'Update'
@@ -587,8 +608,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.Holidays WHERE AcademicYearId = @HlAyId AND HolidayDate = @HlDate AND isDeleted = 0)
                     THROW 50002, 'Duplicate Holiday on same date for AcademicYear.', 1;
-                INSERT INTO CMS.Holidays (AcademicYearId, HolidayDate, Title, createdBy, createdAt, logs, correlationId)
-                VALUES (@HlAyId, @HlDate, @HlTitle, @ActingUserName, @Now, COALESCE(@Logs, N'Holiday created'), @CorrelationId);
+                INSERT INTO CMS.Holidays (TenantId, AcademicYearId, HolidayDate, Title, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @HlAyId, @HlDate, @HlTitle, @ActingUserName, @Now, COALESCE(@Logs, N'Holiday created'), @CorrelationId);
                 SET @AffectedId = SCOPE_IDENTITY();
             END
             ELSE IF @Action = 'Update'
@@ -621,8 +643,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.FeeHeads WHERE Code = @FhCode AND isDeleted = 0)
                     THROW 50002, 'Duplicate FeeHead Code.', 1;
-                INSERT INTO CMS.FeeHeads (Code, Name, HeadType, createdBy, createdAt, logs, correlationId)
-                VALUES (@FhCode, @FhName, @FhType, @ActingUserName, @Now, COALESCE(@Logs, N'FeeHead created'), @CorrelationId);
+                INSERT INTO CMS.FeeHeads (TenantId, Code, Name, HeadType, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @FhCode, @FhName, @FhType, @ActingUserName, @Now, COALESCE(@Logs, N'FeeHead created'), @CorrelationId);
                 SET @AffectedId = SCOPE_IDENTITY();
             END
             ELSE IF @Action = 'Update'
@@ -646,10 +669,12 @@ BEGIN
         END
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             @Entity, CONVERT(NVARCHAR(50), @AffectedId), @Action,
             @OldJson, @NewJson, @RequestingUserId,
             @CorrelationId, @Now, @ActingUserName, @Now,
@@ -695,9 +720,10 @@ GO
       - @ActingUserName            | NVARCHAR(100)         | INPUT  | Acting username
       - @CorrelationId             | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @Logs                      | NVARCHAR(MAX) NULL    | INPUT  | Optional change note
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:45:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:45:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:45:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.GradeSchemes (Read, Insert, Update)
       - CMS.GradeSchemeDetails (Read, Insert, Update)
@@ -725,12 +751,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_MST_GradeScheme_Manage
     @RequestingUserId            INT = NULL,
     @ActingUserName              NVARCHAR(100) = N'anb',
     @CorrelationId               UNIQUEIDENTIFIER = NULL,
-    @Logs                        NVARCHAR(MAX) = NULL
+    @Logs                        NVARCHAR(MAX) = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'List'
     BEGIN
         SELECT GradeSchemeId, Code, Name, Regulation, PassMarksPercent, MinSubjectInternalPercent, MinSubjectExternalPercent, IsDefault, EffectiveFromAcademicYearId, active, rowVersion
@@ -775,11 +806,13 @@ BEGIN
                     THROW 50002, 'Duplicate GradeScheme Code.', 1;
 
                 INSERT INTO CMS.GradeSchemes (
+                    TenantId,
                     Code, Name, Regulation, PassMarksPercent, MinSubjectInternalPercent,
                     MinSubjectExternalPercent, IsDefault, EffectiveFromAcademicYearId,
                     createdBy, createdAt, logs, correlationId
                 )
                 VALUES (
+                    @TenantId,
                     @Code, @Name, @Regulation, @PassMarksPercent, @MinSubjectInternalPercent,
                     @MinSubjectExternalPercent, @IsDefault, @EffectiveFromAcademicYearId,
                     @ActingUserName, @Now, COALESCE(@Logs, N'GradeScheme created'), @CorrelationId
@@ -802,8 +835,9 @@ BEGIN
             END
 
             SELECT @NewJson = (SELECT GradeSchemeId, Code, Name, Regulation, PassMarksPercent, IsDefault FROM CMS.GradeSchemes WHERE GradeSchemeId = @GradeSchemeId FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
-            INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-            VALUES (N'GradeSchemes', CONVERT(NVARCHAR(50), @GradeSchemeId), CASE WHEN @OldJson IS NULL THEN 'Create' ELSE 'Update' END, @OldJson, @NewJson, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, N'GradeScheme saved'));
+            INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+            VALUES (@TenantId,
+            N'GradeSchemes', CONVERT(NVARCHAR(50), @GradeSchemeId), CASE WHEN @OldJson IS NULL THEN 'Create' ELSE 'Update' END, @OldJson, @NewJson, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, N'GradeScheme saved'));
         END
         ELSE IF @Action = 'DeleteScheme'
         BEGIN
@@ -813,8 +847,9 @@ BEGIN
             UPDATE CMS.GradeSchemes SET isDeleted = 1, active = 0, IsDefault = 0, updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'GradeScheme deleted'), correlationId = @CorrelationId
             WHERE GradeSchemeId = @GradeSchemeId AND isDeleted = 0;
 
-            INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-            VALUES (N'GradeSchemes', CONVERT(NVARCHAR(50), @GradeSchemeId), 'Delete', @OldJson, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, N'GradeScheme deleted'));
+            INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+            VALUES (@TenantId,
+            N'GradeSchemes', CONVERT(NVARCHAR(50), @GradeSchemeId), 'Delete', @OldJson, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, N'GradeScheme deleted'));
         END
         ELSE IF @Action = 'UpsertDetail'
         BEGIN
@@ -836,10 +871,12 @@ BEGIN
             IF @GradeSchemeDetailId IS NULL
             BEGIN
                 INSERT INTO CMS.GradeSchemeDetails (
+                    TenantId,
                     GradeSchemeId, Grade, MinPercent, MaxPercent, GradePoint, IsPassGrade, [Description],
                     createdBy, createdAt, logs, correlationId
                 )
                 VALUES (
+                    @TenantId,
                     @GradeSchemeId, @Grade, @MinPercent, @MaxPercent, @GradePoint, @IsPassGrade, @Description,
                     @ActingUserName, @Now, COALESCE(@Logs, N'Grade band added'), @CorrelationId
                 );
@@ -861,8 +898,9 @@ BEGIN
             END
 
             SELECT @NewJson = (SELECT GradeSchemeDetailId, GradeSchemeId, Grade, MinPercent, MaxPercent, GradePoint, IsPassGrade FROM CMS.GradeSchemeDetails WHERE GradeSchemeDetailId = @GradeSchemeDetailId FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
-            INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-            VALUES (N'GradeSchemeDetails', CONVERT(NVARCHAR(50), @GradeSchemeDetailId), CASE WHEN @OldJson IS NULL THEN 'Create' ELSE 'Update' END, @OldJson, @NewJson, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, N'GradeSchemeDetail saved'));
+            INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+            VALUES (@TenantId,
+            N'GradeSchemeDetails', CONVERT(NVARCHAR(50), @GradeSchemeDetailId), CASE WHEN @OldJson IS NULL THEN 'Create' ELSE 'Update' END, @OldJson, @NewJson, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, N'GradeSchemeDetail saved'));
         END
         ELSE IF @Action = 'DeleteDetail'
         BEGIN
@@ -872,8 +910,9 @@ BEGIN
             UPDATE CMS.GradeSchemeDetails SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'Grade band deleted'), correlationId = @CorrelationId
             WHERE GradeSchemeDetailId = @GradeSchemeDetailId AND isDeleted = 0;
 
-            INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-            VALUES (N'GradeSchemeDetails', CONVERT(NVARCHAR(50), @GradeSchemeDetailId), 'Delete', @OldJson, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, N'GradeSchemeDetail deleted'));
+            INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+            VALUES (@TenantId,
+            N'GradeSchemeDetails', CONVERT(NVARCHAR(50), @GradeSchemeDetailId), 'Delete', @OldJson, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, N'GradeSchemeDetail deleted'));
         END
         ELSE
             THROW 50004, 'Unsupported GradeScheme action.', 1;
@@ -906,9 +945,10 @@ GO
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Admin username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
       - @Logs             | NVARCHAR(MAX) NULL    | INPUT | Optional change note
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:45:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:45:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:45:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.InstitutionProfile (Read, Update)
       - CMS.AuditLog (Insert)
@@ -927,12 +967,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_MST_InstitutionProfile_GetUpdate
     @RequestingUserId INT = NULL,
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @Logs             NVARCHAR(MAX) = NULL
+    @Logs             NVARCHAR(MAX) = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'Get'
     BEGIN
         SELECT TOP (1)
@@ -1001,10 +1046,12 @@ BEGIN
         );
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'InstitutionProfile', CONVERT(NVARCHAR(50), @InstId), 'Update',
             @OldJson, @NewJson, @RequestingUserId,
             @CorrelationId, @Now, @ActingUserName, @Now,
@@ -1037,9 +1084,10 @@ GO
       - @RequestingUserId | INT                   | INPUT | Admin UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Admin username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:45:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:45:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:45:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Departments (Read, Insert, Update)
       - CMS.Programs (Read, Insert, Update)
@@ -1054,12 +1102,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_MST_Catalog_BulkImport
     @Strict           BIT = 1,
     @RequestingUserId INT,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Entity NOT IN (N'Departments',N'Programs',N'Courses',N'FeeHeads')
         THROW 50004, 'Unsupported entity for bulk master import.', 1;
 
@@ -1111,8 +1164,7 @@ BEGIN
                 WHERE d.isDeleted = 0 AND NOT EXISTS (SELECT 1 FROM @Errors e WHERE e.RowNumber = s.RowNumber);
                 SET @UpdatedRows = @@ROWCOUNT;
 
-                INSERT INTO CMS.Departments (Code, Name, createdBy, createdAt, logs, correlationId)
-                SELECT s.Code, s.Name, @ActingUserName, @Now, N'Inserted via bulk import', @CorrelationId
+                INSERT INTO CMS.Departments (TenantId, Code, Name, createdBy, createdAt, logs, correlationId) SELECT @TenantId, s.Code, s.Name, @ActingUserName, @Now, N'Inserted via bulk import', @CorrelationId
                 FROM @Depts s
                 WHERE NOT EXISTS (SELECT 1 FROM @Errors e WHERE e.RowNumber = s.RowNumber)
                   AND NOT EXISTS (SELECT 1 FROM CMS.Departments d WHERE d.Code = s.Code AND d.isDeleted = 0);
@@ -1163,8 +1215,7 @@ BEGIN
                 WHERE pr.isDeleted = 0 AND NOT EXISTS (SELECT 1 FROM @Errors e WHERE e.RowNumber = s.RowNumber);
                 SET @UpdatedRows = @@ROWCOUNT;
 
-                INSERT INTO CMS.Programs (DepartmentId, Code, Name, [Level], DurationSemesters, GradeSchemeId, createdBy, createdAt, logs, correlationId)
-                SELECT d.DepartmentId, s.Code, s.Name, s.[Level], s.DurationSemesters, COALESCE(gs.GradeSchemeId, @DefaultGradeSchemeId), @ActingUserName, @Now, N'Inserted via bulk import', @CorrelationId
+                INSERT INTO CMS.Programs (TenantId, DepartmentId, Code, Name, [Level], DurationSemesters, GradeSchemeId, createdBy, createdAt, logs, correlationId) SELECT @TenantId, d.DepartmentId, s.Code, s.Name, s.[Level], s.DurationSemesters, COALESCE(gs.GradeSchemeId, @DefaultGradeSchemeId), @ActingUserName, @Now, N'Inserted via bulk import', @CorrelationId
                 FROM @Progs s
                 JOIN CMS.Departments d ON d.Code = s.DepartmentCode AND d.isDeleted = 0
                 LEFT JOIN CMS.GradeSchemes gs ON gs.Code = s.GradeSchemeCode AND gs.isDeleted = 0
@@ -1213,8 +1264,7 @@ BEGIN
                 WHERE cr.isDeleted = 0 AND NOT EXISTS (SELECT 1 FROM @Errors e WHERE e.RowNumber = s.RowNumber);
                 SET @UpdatedRows = @@ROWCOUNT;
 
-                INSERT INTO CMS.Courses (ProgramId, SemesterNo, Code, Name, Credits, CourseType, MaxInternalMarks, MaxExternalMarks, createdBy, createdAt, logs, correlationId)
-                SELECT p.ProgramId, s.SemesterNo, s.Code, s.Name, s.Credits, s.CourseType, s.MaxInt, s.MaxExt, @ActingUserName, @Now, N'Inserted via bulk import', @CorrelationId
+                INSERT INTO CMS.Courses (TenantId, ProgramId, SemesterNo, Code, Name, Credits, CourseType, MaxInternalMarks, MaxExternalMarks, createdBy, createdAt, logs, correlationId) SELECT @TenantId, p.ProgramId, s.SemesterNo, s.Code, s.Name, s.Credits, s.CourseType, s.MaxInt, s.MaxExt, @ActingUserName, @Now, N'Inserted via bulk import', @CorrelationId
                 FROM @Courses s
                 JOIN CMS.Programs p ON p.Code = s.ProgramCode AND p.isDeleted = 0
                 WHERE NOT EXISTS (SELECT 1 FROM @Errors e WHERE e.RowNumber = s.RowNumber)
@@ -1251,8 +1301,7 @@ BEGIN
                 WHERE fh.isDeleted = 0 AND NOT EXISTS (SELECT 1 FROM @Errors e WHERE e.RowNumber = s.RowNumber);
                 SET @UpdatedRows = @@ROWCOUNT;
 
-                INSERT INTO CMS.FeeHeads (Code, Name, HeadType, createdBy, createdAt, logs, correlationId)
-                SELECT s.Code, s.Name, s.HeadType, @ActingUserName, @Now, N'Inserted via bulk import', @CorrelationId
+                INSERT INTO CMS.FeeHeads (TenantId, Code, Name, HeadType, createdBy, createdAt, logs, correlationId) SELECT @TenantId, s.Code, s.Name, s.HeadType, @ActingUserName, @Now, N'Inserted via bulk import', @CorrelationId
                 FROM @FeeHeads s
                 WHERE NOT EXISTS (SELECT 1 FROM @Errors e WHERE e.RowNumber = s.RowNumber)
                   AND NOT EXISTS (SELECT 1 FROM CMS.FeeHeads fh WHERE fh.Code = s.Code AND fh.isDeleted = 0);
@@ -1262,8 +1311,9 @@ BEGIN
 
         IF (@InsertedRows + @UpdatedRows) > 0
         BEGIN
-            INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+            INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
             VALUES (
+                @TenantId,
                 @Entity, N'BULK_IMPORT', 'Create', NULL,
                 CONCAT(N'{"totalRows":', @TotalRows, N',"insertedRows":', @InsertedRows, N',"updatedRows":', @UpdatedRows, N',"errorCount":', @ErrorCount, N'}'),
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,

@@ -1,0 +1,1106 @@
+/* ============================================================================
+   Project     : College Management System (CMS)
+   File        : DB/CMS_Procedures_plt.sql
+   Purpose     : Platform SuperAdmin (PSA), SaaS Subscription Plans, College
+                 Onboarding & Provisioning, Cross-Tenant Monitoring, and
+                 Per-Tenant Sequence generation stored procedures under CMS.
+   Standards   :
+     - Schema: CMS (CMS.usp_PLT_*, CMS.usp_SYS_NextSequenceValue)
+     - SET NOCOUNT ON, SET XACT_ABORT ON, TRY...CATCH + THROW
+     - Compulsory 4-part header comment on EVERY stored procedure:
+       1. Procedure Name & Purpose
+       2. Parameters (Name | Type | Use)
+       3. Created On / Created By (anb/avi) / Last Updated
+       4. Related Tables Used
+   Created On  : 2026-12-03 19:22:00 IST
+   Created By  : anb and avi
+   Last Updated: 2026-12-03 19:22:00 IST (anb) - Initial PLT & multi-tenant sequence procedures (Phase MT-1.5)
+   ============================================================================ */
+
+USE [CMS];
+GO
+
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_SYS_NextSequenceValue
+      Purpose        : Atomically increments and formats a per-tenant sequence
+                       value from CMS.TenantSequences (ApplicationNo,
+                       EnrolmentNo, HallTicketNo, ReceiptNo).
+   2. Parameters     :
+      - @TenantId       | INT          | INPUT  | Owning college TenantId
+      - @SequenceName   | VARCHAR(40)  | INPUT  | Sequence key name
+      - @ActingUserName | NVARCHAR(100)| INPUT  | Acting username
+      - @NextNumber     | BIGINT       | OUTPUT | Incremented numeric value
+      - @FormattedValue | NVARCHAR(40) | OUTPUT | Prefix + zero-padded code
+   3. Created On     : 2026-12-03 19:22:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:22:00 IST (anb) - Initial creation (Phase MT-1.5)
+   4. Related Tables Used :
+      - CMS.TenantSequences (Read, Write)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_SYS_NextSequenceValue
+    @TenantId       INT,
+    @SequenceName   VARCHAR(40),
+    @ActingUserName NVARCHAR(100) = N'SYSTEM',
+    @NextNumber     BIGINT        OUTPUT,
+    @FormattedValue NVARCHAR(40)  OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Prefix NVARCHAR(20);
+    DECLARE @OwnTran BIT = 0;
+
+    BEGIN TRY
+        IF @@TRANCOUNT = 0
+        BEGIN
+            SET @OwnTran = 1;
+            BEGIN TRANSACTION;
+        END
+
+        UPDATE ts WITH (UPDLOCK, HOLDLOCK)
+        SET
+            @NextNumber    = ts.CurrentValue + 1,
+            ts.CurrentValue = ts.CurrentValue + 1,
+            @Prefix         = ts.Prefix,
+            ts.updatedBy    = @ActingUserName,
+            ts.updatedAt    = SYSUTCDATETIME()
+        FROM CMS.TenantSequences ts
+        WHERE ts.TenantId = @TenantId
+          AND ts.SequenceName = @SequenceName
+          AND ts.isDeleted = 0;
+
+        IF @@ROWCOUNT = 0
+        BEGIN
+            SET @Prefix = CASE @SequenceName
+                WHEN 'ApplicationNo' THEN N'APP-2026-'
+                WHEN 'EnrolmentNo'   THEN N'26ENR'
+                WHEN 'HallTicketNo'  THEN N'HT-2026-'
+                WHEN 'ReceiptNo'     THEN N'RCP-2627-'
+                ELSE N'DOC-'
+            END;
+            SET @NextNumber = 1;
+
+            INSERT INTO CMS.TenantSequences (TenantId, SequenceName, CurrentValue, Prefix, createdBy, logs)
+            VALUES (@TenantId, @SequenceName, 1, @Prefix, @ActingUserName, N'Auto-initialized tenant sequence');
+        END
+
+        SET @FormattedValue = @Prefix + RIGHT(N'000000' + CAST(@NextNumber AS NVARCHAR(20)), 6);
+
+        IF @OwnTran = 1
+            COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @OwnTran = 1 AND @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_User_ValidateLogin
+      Purpose        : Authenticates a Platform SuperAdmin (PSA) account from
+                       CMS.PlatformUsers separately from college CMS.Users.
+   2. Parameters     :
+      - @UserName | NVARCHAR(200) | INPUT | Submitted platform username or email
+   3. Created On     : 2026-12-03 19:22:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:22:00 IST (anb) - Initial creation (Phase MT-1.5)
+   4. Related Tables Used :
+      - CMS.PlatformUsers (Read)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_User_ValidateLogin
+    @UserName NVARCHAR(200)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    SELECT TOP (1)
+        pu.PlatformUserId,
+        pu.UserName,
+        pu.Email,
+        pu.PasswordHash,
+        pu.RoleCode,
+        pu.IsActive,
+        pu.active,
+        pu.TwoFactorEnabled,
+        pu.FailedAttempts,
+        pu.LockoutUntil,
+        pu.SecurityStamp,
+        pu.LastLoginOn,
+        pu.rowVersion
+    FROM CMS.PlatformUsers pu
+    WHERE (pu.UserName = @UserName OR pu.Email = @UserName)
+      AND pu.isDeleted = 0;
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Plan_CRUD
+      Purpose        : Lists public or all SaaS subscription Plans, or creates,
+                       updates, and soft-deletes a Plan.
+   2. Parameters     :
+      - @Action             | VARCHAR(15)      | INPUT | List / GetById / Upsert / Delete
+      - @PlanId             | INT NULL         | INPUT | Target PlanId
+      - @Code               | NVARCHAR(30)     | INPUT | Plan code
+      - @Name               | NVARCHAR(100)    | INPUT | Plan name
+      - @Description        | NVARCHAR(500)    | INPUT | Plan description
+      - @MonthlyPriceInr    | DECIMAL(12,2)    | INPUT | Monthly price in INR
+      - @AnnualPriceInr     | DECIMAL(12,2)    | INPUT | Annual price in INR
+      - @MaxStudents        | INT              | INPUT | Student limit
+      - @MaxStaff           | INT              | INPUT | Staff limit
+      - @MaxStorageMb       | INT              | INPUT | Storage limit MB
+      - @EnabledModulesJson | NVARCHAR(MAX)    | INPUT | JSON array of modules
+      - @IsPublic           | BIT              | INPUT | Public visibility flag
+      - @PublicOnly         | BIT              | INPUT | Filter to public active plans
+      - @RowVer             | BINARY(8) NULL   | INPUT | Optimistic concurrency token
+      - @ActingUserName     | NVARCHAR(100)    | INPUT | Acting Platform SuperAdmin
+      - @CorrelationId      | UNIQUEIDENTIFIER | INPUT | Request trace correlation ID
+   3. Created On     : 2026-12-03 19:22:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:22:00 IST (anb) - Initial creation (Phase MT-1.5)
+   4. Related Tables Used :
+      - CMS.Plans (Read, Write)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Plan_CRUD
+    @Action             VARCHAR(15),
+    @PlanId             INT = NULL,
+    @Code               NVARCHAR(30) = NULL,
+    @Name               NVARCHAR(100) = NULL,
+    @Description        NVARCHAR(500) = NULL,
+    @MonthlyPriceInr    DECIMAL(12,2) = NULL,
+    @AnnualPriceInr     DECIMAL(12,2) = NULL,
+    @MaxStudents        INT = NULL,
+    @MaxStaff           INT = NULL,
+    @MaxStorageMb       INT = NULL,
+    @EnabledModulesJson NVARCHAR(MAX) = NULL,
+    @IsPublic           BIT = 1,
+    @PublicOnly         BIT = 0,
+    @RowVer             BINARY(8) = NULL,
+    @ActingUserName     NVARCHAR(100) = N'SYSTEM',
+    @CorrelationId      UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF @Action = 'List'
+    BEGIN
+        SELECT
+            PlanId, Code, Name, [Description], MonthlyPriceInr, AnnualPriceInr,
+            MaxStudents, MaxStaff, MaxStorageMb, EnabledModulesJson, IsPublic,
+            active, createdAt, rowVersion
+        FROM CMS.Plans
+        WHERE isDeleted = 0
+          AND (@PublicOnly = 0 OR (IsPublic = 1 AND active = 1))
+        ORDER BY MonthlyPriceInr ASC, PlanId ASC;
+        RETURN;
+    END
+
+    IF @Action = 'GetById'
+    BEGIN
+        SELECT
+            PlanId, Code, Name, [Description], MonthlyPriceInr, AnnualPriceInr,
+            MaxStudents, MaxStaff, MaxStorageMb, EnabledModulesJson, IsPublic,
+            active, createdAt, rowVersion
+        FROM CMS.Plans
+        WHERE PlanId = @PlanId AND isDeleted = 0;
+        RETURN;
+    END
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF @Action = 'Upsert'
+        BEGIN
+            IF @PlanId IS NULL OR @PlanId = 0
+            BEGIN
+                IF EXISTS (SELECT 1 FROM CMS.Plans WHERE Code = @Code AND isDeleted = 0)
+                    THROW 50002, 'Plan code already exists.', 1;
+
+                INSERT INTO CMS.Plans (
+                    Code, Name, [Description], MonthlyPriceInr, AnnualPriceInr,
+                    MaxStudents, MaxStaff, MaxStorageMb, EnabledModulesJson, IsPublic,
+                    createdBy, correlationId, logs
+                )
+                VALUES (
+                    UPPER(LTRIM(RTRIM(@Code))), @Name, @Description, @MonthlyPriceInr, @AnnualPriceInr,
+                    @MaxStudents, @MaxStaff, @MaxStorageMb, @EnabledModulesJson, @IsPublic,
+                    @ActingUserName, @CorrelationId, N'Plan created'
+                );
+
+                SET @PlanId = SCOPE_IDENTITY();
+            END
+            ELSE
+            BEGIN
+                IF EXISTS (SELECT 1 FROM CMS.Plans WHERE Code = @Code AND PlanId <> @PlanId AND isDeleted = 0)
+                    THROW 50002, 'Plan code already exists.', 1;
+
+                UPDATE CMS.Plans
+                SET
+                    Code               = UPPER(LTRIM(RTRIM(@Code))),
+                    Name               = @Name,
+                    [Description]      = @Description,
+                    MonthlyPriceInr    = @MonthlyPriceInr,
+                    AnnualPriceInr     = @AnnualPriceInr,
+                    MaxStudents        = @MaxStudents,
+                    MaxStaff           = @MaxStaff,
+                    MaxStorageMb       = @MaxStorageMb,
+                    EnabledModulesJson = @EnabledModulesJson,
+                    IsPublic           = @IsPublic,
+                    updatedBy          = @ActingUserName,
+                    updatedAt          = SYSUTCDATETIME(),
+                    correlationId      = @CorrelationId,
+                    logs               = N'Plan updated'
+                WHERE PlanId = @PlanId
+                  AND isDeleted = 0
+                  AND (@RowVer IS NULL OR rowVersion = @RowVer);
+
+                IF @@ROWCOUNT = 0
+                    THROW 50009, 'Concurrency conflict or plan not found.', 1;
+            END
+
+            SELECT
+                PlanId, Code, Name, [Description], MonthlyPriceInr, AnnualPriceInr,
+                MaxStudents, MaxStaff, MaxStorageMb, EnabledModulesJson, IsPublic,
+                active, createdAt, rowVersion
+            FROM CMS.Plans
+            WHERE PlanId = @PlanId;
+        END
+        ELSE IF @Action = 'Delete'
+        BEGIN
+            IF EXISTS (SELECT 1 FROM CMS.Tenants WHERE PlanId = @PlanId AND isDeleted = 0)
+                THROW 50003, 'Cannot delete plan assigned to active tenants.', 1;
+
+            UPDATE CMS.Plans
+            SET
+                isDeleted     = 1,
+                active        = 0,
+                updatedBy     = @ActingUserName,
+                updatedAt     = SYSUTCDATETIME(),
+                correlationId = @CorrelationId,
+                logs          = N'Plan soft-deleted'
+            WHERE PlanId = @PlanId AND isDeleted = 0;
+
+            IF @@ROWCOUNT = 0
+                THROW 50001, 'Plan not found.', 1;
+        END
+        ELSE
+        BEGIN
+            THROW 50004, 'Unsupported action for CMS.usp_PLT_Plan_CRUD.', 1;
+        END
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Onboarding_Submit
+      Purpose        : Saves a public college plan-purchase and onboarding
+                       request into CMS.TenantOnboardingRequests for Platform
+                       SuperAdmin verification and approval.
+   2. Parameters     :
+      - @CollegeName         | NVARCHAR(200)    | INPUT  | Purchasing college name
+      - @DesiredSlug         | NVARCHAR(60)     | INPUT  | Desired subdomain slug
+      - @DesiredCollegeCode  | NVARCHAR(20)     | INPUT  | Desired short login code
+      - @OfficialEmail       | NVARCHAR(200)    | INPUT  | Official contact email
+      - @ContactName         | NVARCHAR(150)    | INPUT  | Admin contact person
+      - @ContactPhone        | NVARCHAR(30)     | INPUT  | Contact phone
+      - @Address             | NVARCHAR(500)    | INPUT  | Campus address
+      - @PlanId              | INT              | INPUT  | Selected PlanId
+      - @BillingCycle        | VARCHAR(15)      | INPUT  | Monthly / Annual
+      - @PaymentReference    | NVARCHAR(120)    | INPUT  | Payment UTR/txn ref
+      - @PaymentProofPath    | NVARCHAR(500)    | INPUT  | Uploaded proof file path
+      - @CorrelationId       | UNIQUEIDENTIFIER | INPUT  | Trace correlation ID
+      - @OnboardingRequestId | BIGINT           | OUTPUT | Created request PK
+      - @RequestNo           | NVARCHAR(30)     | OUTPUT | Generated request no
+   3. Created On     : 2026-12-03 19:22:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:22:00 IST (anb) - Initial creation (Phase MT-1.5)
+   4. Related Tables Used :
+      - CMS.Plans (Read)
+      - CMS.Tenants (Read)
+      - CMS.TenantOnboardingRequests (Read, Write)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Onboarding_Submit
+    @CollegeName         NVARCHAR(200),
+    @DesiredSlug         NVARCHAR(60),
+    @DesiredCollegeCode  NVARCHAR(20),
+    @OfficialEmail       NVARCHAR(200),
+    @ContactName         NVARCHAR(150),
+    @ContactPhone        NVARCHAR(30),
+    @Address             NVARCHAR(500),
+    @PlanId              INT,
+    @BillingCycle        VARCHAR(15),
+    @PaymentReference    NVARCHAR(120) = NULL,
+    @PaymentProofPath    NVARCHAR(500) = NULL,
+    @CorrelationId       UNIQUEIDENTIFIER = NULL,
+    @OnboardingRequestId BIGINT OUTPUT,
+    @RequestNo           NVARCHAR(30) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @SlugNorm NVARCHAR(60) = LOWER(LTRIM(RTRIM(@DesiredSlug)));
+    DECLARE @CodeNorm NVARCHAR(20) = UPPER(LTRIM(RTRIM(@DesiredCollegeCode)));
+    DECLARE @QuotedAmount DECIMAL(12,2);
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        SELECT @QuotedAmount = CASE WHEN @BillingCycle = 'Annual' THEN p.AnnualPriceInr ELSE p.MonthlyPriceInr END
+        FROM CMS.Plans p
+        WHERE p.PlanId = @PlanId AND p.isDeleted = 0 AND p.active = 1;
+
+        IF @QuotedAmount IS NULL
+            THROW 50001, 'Selected subscription plan is invalid or inactive.', 1;
+
+        IF EXISTS (SELECT 1 FROM CMS.Tenants WHERE Slug = @SlugNorm AND isDeleted = 0)
+           OR EXISTS (SELECT 1 FROM CMS.TenantOnboardingRequests WHERE DesiredSlug = @SlugNorm AND [Status] = 'PendingApproval' AND isDeleted = 0)
+            THROW 50002, 'Desired college subdomain slug is already taken or pending approval.', 1;
+
+        IF EXISTS (SELECT 1 FROM CMS.Tenants WHERE CollegeCode = @CodeNorm AND isDeleted = 0)
+           OR EXISTS (SELECT 1 FROM CMS.TenantOnboardingRequests WHERE DesiredCollegeCode = @CodeNorm AND [Status] = 'PendingApproval' AND isDeleted = 0)
+            THROW 50002, 'Desired college code is already taken or pending approval.', 1;
+
+        DECLARE @NextSeq BIGINT = COALESCE((SELECT MAX(OnboardingRequestId) FROM CMS.TenantOnboardingRequests), 0) + 1;
+        SET @RequestNo = N'ONB-2026-' + RIGHT(N'000000' + CAST(@NextSeq AS NVARCHAR(20)), 6);
+
+        INSERT INTO CMS.TenantOnboardingRequests (
+            RequestNo, CollegeName, DesiredSlug, DesiredCollegeCode, OfficialEmail,
+            ContactName, ContactPhone, Address, PlanId, BillingCycle, QuotedAmountInr,
+            PaymentReference, PaymentProofPath, [Status], createdBy, correlationId, logs
+        )
+        VALUES (
+            @RequestNo, @CollegeName, @SlugNorm, @CodeNorm, @OfficialEmail,
+            @ContactName, @ContactPhone, @Address, @PlanId, @BillingCycle, @QuotedAmount,
+            @PaymentReference, @PaymentProofPath, 'PendingApproval', N'PUB', @CorrelationId,
+            N'Public college onboarding request submitted'
+        );
+
+        SET @OnboardingRequestId = SCOPE_IDENTITY();
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Onboarding_Query
+      Purpose        : Lists paged onboarding requests for Platform SuperAdmin
+                       or retrieves a single onboarding request status by
+                       RequestNo / ID.
+   2. Parameters     :
+      - @Action              | VARCHAR(15)   | INPUT  | List / GetByNo / GetById
+      - @OnboardingRequestId | BIGINT NULL   | INPUT  | Target OnboardingRequestId
+      - @RequestNo           | NVARCHAR(30)  | INPUT  | Canonical request number
+      - @Status              | VARCHAR(20)   | INPUT  | Status filter
+      - @Search              | NVARCHAR(100) | INPUT  | Search college/email/code
+      - @PageNo              | INT           | INPUT  | 1-based page number
+      - @PageSize            | INT           | INPUT  | Page size
+      - @TotalCount          | INT           | OUTPUT | Total matched records
+   3. Created On     : 2026-12-03 19:22:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:22:00 IST (anb) - Initial creation (Phase MT-1.5)
+   4. Related Tables Used :
+      - CMS.TenantOnboardingRequests (Read)
+      - CMS.Plans (Read)
+      - CMS.Tenants (Read)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Onboarding_Query
+    @Action              VARCHAR(15) = 'List',
+    @OnboardingRequestId BIGINT = NULL,
+    @RequestNo           NVARCHAR(30) = NULL,
+    @Status              VARCHAR(20) = NULL,
+    @Search              NVARCHAR(100) = NULL,
+    @PageNo              INT = 1,
+    @PageSize            INT = 20,
+    @TotalCount          INT = 0 OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF @Action IN ('GetByNo', 'GetById')
+    BEGIN
+        SELECT
+            r.OnboardingRequestId, r.RequestNo, r.CollegeName, r.DesiredSlug, r.DesiredCollegeCode,
+            r.OfficialEmail, r.ContactName, r.ContactPhone, r.Address,
+            r.PlanId, p.Code AS PlanCode, p.Name AS PlanName, r.BillingCycle, r.QuotedAmountInr,
+            r.PaymentReference, r.PaymentProofPath, r.[Status],
+            r.ReviewedByPlatformUserId, r.ReviewedOn, r.ReviewRemarks,
+            r.ProvisionedTenantId, t.Slug AS ProvisionedSlug, r.createdAt, r.rowVersion
+        FROM CMS.TenantOnboardingRequests r
+        JOIN CMS.Plans p ON p.PlanId = r.PlanId
+        LEFT JOIN CMS.Tenants t ON t.TenantId = r.ProvisionedTenantId
+        WHERE r.isDeleted = 0
+          AND ((@Action = 'GetById' AND r.OnboardingRequestId = @OnboardingRequestId)
+               OR (@Action = 'GetByNo' AND r.RequestNo = @RequestNo));
+        RETURN;
+    END
+
+    SELECT @TotalCount = COUNT(1)
+    FROM CMS.TenantOnboardingRequests r
+    WHERE r.isDeleted = 0
+      AND (@Status IS NULL OR r.[Status] = @Status)
+      AND (@Search IS NULL OR r.CollegeName LIKE N'%' + @Search + N'%'
+           OR r.RequestNo LIKE N'%' + @Search + N'%'
+           OR r.OfficialEmail LIKE N'%' + @Search + N'%'
+           OR r.DesiredCollegeCode LIKE N'%' + @Search + N'%');
+
+    SELECT
+        r.OnboardingRequestId, r.RequestNo, r.CollegeName, r.DesiredSlug, r.DesiredCollegeCode,
+        r.OfficialEmail, r.ContactName, r.ContactPhone, r.PlanId, p.Code AS PlanCode, p.Name AS PlanName,
+        r.BillingCycle, r.QuotedAmountInr, r.PaymentReference, r.[Status],
+        r.ReviewedOn, r.ProvisionedTenantId, r.createdAt, r.rowVersion
+    FROM CMS.TenantOnboardingRequests r
+    JOIN CMS.Plans p ON p.PlanId = r.PlanId
+    WHERE r.isDeleted = 0
+      AND (@Status IS NULL OR r.[Status] = @Status)
+      AND (@Search IS NULL OR r.CollegeName LIKE N'%' + @Search + N'%'
+           OR r.RequestNo LIKE N'%' + @Search + N'%'
+           OR r.OfficialEmail LIKE N'%' + @Search + N'%'
+           OR r.DesiredCollegeCode LIKE N'%' + @Search + N'%')
+    ORDER BY r.createdAt DESC, r.OnboardingRequestId DESC
+    OFFSET ((@PageNo - 1) * @PageSize) ROWS FETCH NEXT @PageSize ROWS ONLY;
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Onboarding_ApproveAndProvision
+      Purpose        : Atomically approves a college onboarding request and
+                       provisions the new Tenant, Subscription, Invoice,
+                       TenantSequences, InstitutionProfile, 11 RBAC Roles &
+                       RolePermissions, default CBCS-10PT GradeScheme, initial
+                       AcademicYear + Semesters, College Admin (SA) account,
+                       and welcome Notification.
+   2. Parameters     :
+      - @OnboardingRequestId      | BIGINT           | INPUT  | Request to approve
+      - @AdminUserName            | NVARCHAR(100)    | INPUT  | College Admin username
+      - @AdminEmail               | NVARCHAR(200)    | INPUT  | College Admin email
+      - @AdminPasswordHash        | NVARCHAR(255)    | INPUT  | PBKDF2-SHA256 hash
+      - @ReviewRemarks            | NVARCHAR(500)    | INPUT  | Approval remarks
+      - @RowVer                   | BINARY(8)        | INPUT  | Optimistic concurrency token
+      - @PlatformUserId           | INT              | INPUT  | Approving PSA ID
+      - @ActingUserName           | NVARCHAR(100)    | INPUT  | Approving PSA username
+      - @CorrelationId            | UNIQUEIDENTIFIER | INPUT  | Request correlation ID
+      - @ProvisionedTenantId      | INT              | OUTPUT | Created TenantId
+   3. Created On     : 2026-12-03 19:22:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:22:00 IST (anb) - Initial creation (Phase MT-1.5)
+   4. Related Tables Used :
+      - CMS.TenantOnboardingRequests (Read, Write)
+      - CMS.Plans (Read)
+      - CMS.Tenants (Write)
+      - CMS.TenantSubscriptions (Write)
+      - CMS.TenantInvoices (Write)
+      - CMS.TenantSequences (Write)
+      - CMS.InstitutionProfile (Write)
+      - CMS.Roles, CMS.Permissions, CMS.RolePermissions (Read, Write)
+      - CMS.GradeSchemes, CMS.GradeSchemeDetails (Write)
+      - CMS.AcademicYears, CMS.Semesters (Write)
+      - CMS.Users, CMS.UserRoles (Write)
+      - CMS.Notifications, CMS.AuditLog (Write)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Onboarding_ApproveAndProvision
+    @OnboardingRequestId BIGINT,
+    @AdminUserName       NVARCHAR(100),
+    @AdminEmail          NVARCHAR(200),
+    @AdminPasswordHash   NVARCHAR(255),
+    @ReviewRemarks       NVARCHAR(500) = N'Payment verified and tenant provisioned.',
+    @RowVer              BINARY(8) = NULL,
+    @PlatformUserId      INT,
+    @ActingUserName      NVARCHAR(100) = N'platform.admin',
+    @CorrelationId       UNIQUEIDENTIFIER = NULL,
+    @ProvisionedTenantId INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @CollegeName NVARCHAR(200), @Slug NVARCHAR(60), @CollegeCode NVARCHAR(20),
+            @OfficialEmail NVARCHAR(200), @ContactPhone NVARCHAR(30), @Address NVARCHAR(500),
+            @PlanId INT, @BillingCycle VARCHAR(15), @Amount DECIMAL(12,2),
+            @PayRef NVARCHAR(120), @CurrentStatus VARCHAR(20);
+
+    DECLARE @StartsOn DATE = CAST(SYSUTCDATETIME() AS DATE);
+    DECLARE @EndsOn DATE;
+    DECLARE @SubscriptionId BIGINT;
+    DECLARE @InvoiceNo NVARCHAR(40);
+    DECLARE @AdminUserId INT;
+    DECLARE @SaRoleId INT;
+    DECLARE @GradeSchemeId INT;
+    DECLARE @YearId INT;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        -- Ensure RLS permits platform provisioning across tenant-owned tables
+        EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+
+        SELECT
+            @CollegeName = CollegeName,
+            @Slug = DesiredSlug,
+            @CollegeCode = DesiredCollegeCode,
+            @OfficialEmail = OfficialEmail,
+            @ContactPhone = ContactPhone,
+            @Address = Address,
+            @PlanId = PlanId,
+            @BillingCycle = BillingCycle,
+            @Amount = QuotedAmountInr,
+            @PayRef = PaymentReference,
+            @CurrentStatus = [Status]
+        FROM CMS.TenantOnboardingRequests WITH (UPDLOCK, HOLDLOCK)
+        WHERE OnboardingRequestId = @OnboardingRequestId AND isDeleted = 0;
+
+        IF @CurrentStatus IS NULL
+            THROW 50001, 'Onboarding request not found.', 1;
+
+        IF @CurrentStatus <> 'PendingApproval'
+            THROW 50003, 'Onboarding request has already been processed.', 1;
+
+        IF @RowVer IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM CMS.TenantOnboardingRequests
+            WHERE OnboardingRequestId = @OnboardingRequestId AND rowVersion = @RowVer
+        )
+            THROW 50009, 'Concurrency conflict on onboarding request.', 1;
+
+        IF EXISTS (SELECT 1 FROM CMS.Tenants WHERE (Slug = @Slug OR CollegeCode = @CollegeCode) AND isDeleted = 0)
+            THROW 50002, 'Tenant slug or college code is already active.', 1;
+
+        SET @EndsOn = CASE WHEN @BillingCycle = 'Annual'
+            THEN DATEADD(YEAR, 1, @StartsOn)
+            ELSE DATEADD(MONTH, 1, @StartsOn)
+        END;
+
+        -- 1. Create Tenant
+        INSERT INTO CMS.Tenants (
+            Slug, CollegeCode, Name, PlanId, [Status], SubscriptionStartsOn, SubscriptionEndsOn,
+            OnboardingRequestId, createdBy, correlationId, logs
+        )
+        VALUES (
+            @Slug, @CollegeCode, @CollegeName, @PlanId, 'Active', @StartsOn, @EndsOn,
+            @OnboardingRequestId, @ActingUserName, @CorrelationId, N'Provisioned from onboarding approval'
+        );
+        SET @ProvisionedTenantId = SCOPE_IDENTITY();
+
+        -- 2. Create Subscription & Paid Invoice
+        INSERT INTO CMS.TenantSubscriptions (
+            TenantId, PlanId, BillingCycle, AmountInr, StartsOn, EndsOn, [Status],
+            createdBy, correlationId, logs
+        )
+        VALUES (
+            @ProvisionedTenantId, @PlanId, @BillingCycle, @Amount, @StartsOn, @EndsOn, 'Active',
+            @ActingUserName, @CorrelationId, N'Initial subscription'
+        );
+        SET @SubscriptionId = SCOPE_IDENTITY();
+
+        SET @InvoiceNo = N'INV-' + @CollegeCode + N'-' + RIGHT(N'000000' + CAST(@SubscriptionId AS NVARCHAR(20)), 6);
+        INSERT INTO CMS.TenantInvoices (
+            TenantId, SubscriptionId, InvoiceNo, AmountInr, PaymentStatus, PaymentRef, PaidOn,
+            createdBy, correlationId, logs
+        )
+        VALUES (
+            @ProvisionedTenantId, @SubscriptionId, @InvoiceNo, @Amount, 'Paid', @PayRef, SYSUTCDATETIME(),
+            @ActingUserName, @CorrelationId, N'Approved onboarding payment'
+        );
+
+        -- 3. Initialize TenantSequences
+        INSERT INTO CMS.TenantSequences (TenantId, SequenceName, CurrentValue, Prefix, createdBy, correlationId, logs)
+        VALUES
+            (@ProvisionedTenantId, 'ApplicationNo', 0, N'APP-' + CAST(YEAR(@StartsOn) AS NVARCHAR(4)) + N'-', @ActingUserName, @CorrelationId, N'Initial seed'),
+            (@ProvisionedTenantId, 'EnrolmentNo',   0, RIGHT(CAST(YEAR(@StartsOn) AS NVARCHAR(4)), 2) + N'ENR', @ActingUserName, @CorrelationId, N'Initial seed'),
+            (@ProvisionedTenantId, 'HallTicketNo',  0, N'HT-' + CAST(YEAR(@StartsOn) AS NVARCHAR(4)) + N'-',  @ActingUserName, @CorrelationId, N'Initial seed'),
+            (@ProvisionedTenantId, 'ReceiptNo',     0, N'RCP-' + RIGHT(CAST(YEAR(@StartsOn) AS NVARCHAR(4)), 2) + N'-', @ActingUserName, @CorrelationId, N'Initial seed');
+
+        -- 4. Seed InstitutionProfile
+        INSERT INTO CMS.InstitutionProfile (
+            TenantId, Name, Address, Email, Phone, PrimaryColorHex, Settings,
+            createdBy, correlationId, logs
+        )
+        VALUES (
+            @ProvisionedTenantId, @CollegeName, @Address, @OfficialEmail, @ContactPhone, '#3730A3',
+            N'{"attendanceThresholdPercent":75.00,"attendanceEditWindowHours":24,"maxUploadSizeBytes":2097152,"dateFormat":"dd-MMM-yyyy","currencyCode":"INR","twoFactorRequiredRoles":["SuperAdmin","Accountant","ExamController"],"lockoutMaxAttempts":5,"lockoutDurationMinutes":15,"passwordMinLength":10,"passwordHistoryCount":5,"hallTicketRequireClearDues":true,"hallTicketRequireMinAttendance":true}',
+            @ActingUserName, @CorrelationId, N'Provisioned institution profile'
+        );
+
+        -- 5. Seed 11 standard college Roles + SA full permissions
+        ;WITH RoleSeed (RoleCode, RoleName, [Description]) AS (
+            SELECT 'SA',  N'College Admin',             N'Full college administration and configuration' UNION ALL
+            SELECT 'MG',  N'Management / Principal',    N'Executive oversight, approvals, and MIS dashboards' UNION ALL
+            SELECT 'RG',  N'Registrar / Admin Staff',   N'Admissions, SIS records, certificates, and student masters' UNION ALL
+            SELECT 'HOD', N'Head of Department',        N'Department faculty, timetable, attendance, and leave approvals' UNION ALL
+            SELECT 'FAC', N'Faculty',                   N'Teaching, attendance marking, and internal marks entry' UNION ALL
+            SELECT 'EXC', N'Exam Controller',           N'Exam scheduling, hall tickets, marks lock, and results publication' UNION ALL
+            SELECT 'ACC', N'Accountant',                N'Fee structures, demands, counter receipts, concessions, and Tally exports' UNION ALL
+            SELECT 'LIB', N'Librarian',                 N'Book catalog, circulation, reservations, and overdue fines' UNION ALL
+            SELECT 'WRD', N'Hostel / Transport Warden', N'Hostel room allocation and transport route/pass management' UNION ALL
+            SELECT 'STU', N'Student',                   N'Student self-service portal' UNION ALL
+            SELECT 'PAR', N'Parent / Guardian',         N'Parent self-service portal for linked wards'
+        )
+        INSERT INTO CMS.Roles (TenantId, RoleCode, RoleName, [Description], createdBy, correlationId, logs)
+        SELECT @ProvisionedTenantId, rs.RoleCode, rs.RoleName, rs.[Description], @ActingUserName, @CorrelationId, N'Provisioned tenant role'
+        FROM RoleSeed rs;
+
+        SELECT @SaRoleId = RoleId FROM CMS.Roles WHERE TenantId = @ProvisionedTenantId AND RoleCode = 'SA' AND isDeleted = 0;
+
+        INSERT INTO CMS.RolePermissions (TenantId, RoleId, PermissionId, createdBy, correlationId, logs)
+        SELECT @ProvisionedTenantId, @SaRoleId, p.PermissionId, @ActingUserName, @CorrelationId, N'College Admin full permission grant'
+        FROM CMS.Permissions p
+        WHERE p.isDeleted = 0;
+
+        -- 6. Seed initial active AcademicYear, Semesters, and default CBCS-10PT GradeScheme
+        INSERT INTO CMS.AcademicYears (TenantId, Name, StartDate, EndDate, IsActive, createdBy, correlationId, logs)
+        VALUES (@ProvisionedTenantId, N'2026-27', '2026-07-01', '2027-06-30', 1, @ActingUserName, @CorrelationId, N'Initial active academic year');
+        SET @YearId = SCOPE_IDENTITY();
+
+        INSERT INTO CMS.Semesters (TenantId, AcademicYearId, SemesterNo, Name, StartDate, EndDate, createdBy, correlationId, logs)
+        VALUES
+            (@ProvisionedTenantId, @YearId, 1, N'Odd Semester 2026',  '2026-07-15', '2026-12-20', @ActingUserName, @CorrelationId, N'Initial Odd Semester'),
+            (@ProvisionedTenantId, @YearId, 2, N'Even Semester 2027', '2027-01-10', '2027-05-30', @ActingUserName, @CorrelationId, N'Initial Even Semester');
+
+        INSERT INTO CMS.GradeSchemes (
+            TenantId, Code, Name, Regulation, PassMarksPercent, MinSubjectInternalPercent,
+            MinSubjectExternalPercent, IsDefault, EffectiveFromAcademicYearId, createdBy, correlationId, logs
+        )
+        VALUES (
+            @ProvisionedTenantId, N'CBCS-10PT', N'CBCS 10-Point Grading Scale', N'UGC-CBCS-2026',
+            40.00, 40.00, 35.00, 1, @YearId, @ActingUserName, @CorrelationId, N'Default CBCS grading scheme'
+        );
+        SET @GradeSchemeId = SCOPE_IDENTITY();
+
+        INSERT INTO CMS.GradeSchemeDetails (TenantId, GradeSchemeId, Grade, MinPercent, MaxPercent, GradePoint, IsPassGrade, [Description], createdBy, correlationId, logs)
+        VALUES
+            (@ProvisionedTenantId, @GradeSchemeId, N'O',  90.00, 100.00, 10.00, 1, N'Outstanding',   @ActingUserName, @CorrelationId, N'Default band'),
+            (@ProvisionedTenantId, @GradeSchemeId, N'A+', 80.00,  89.99,  9.00, 1, N'Excellent',     @ActingUserName, @CorrelationId, N'Default band'),
+            (@ProvisionedTenantId, @GradeSchemeId, N'A',  70.00,  79.99,  8.00, 1, N'Very Good',     @ActingUserName, @CorrelationId, N'Default band'),
+            (@ProvisionedTenantId, @GradeSchemeId, N'B+', 60.00,  69.99,  7.00, 1, N'Good',          @ActingUserName, @CorrelationId, N'Default band'),
+            (@ProvisionedTenantId, @GradeSchemeId, N'B',  50.00,  59.99,  6.00, 1, N'Above Average', @ActingUserName, @CorrelationId, N'Default band'),
+            (@ProvisionedTenantId, @GradeSchemeId, N'C',  40.00,  49.99,  5.00, 1, N'Pass',          @ActingUserName, @CorrelationId, N'Default band'),
+            (@ProvisionedTenantId, @GradeSchemeId, N'F',   0.00,  39.99,  0.00, 0, N'Fail',          @ActingUserName, @CorrelationId, N'Default band');
+
+        -- 7. Create College Admin User
+        INSERT INTO CMS.Users (
+            TenantId, UserName, Email, PasswordHash, MustChangePassword, IsActive, TwoFactorEnabled,
+            createdBy, correlationId, logs
+        )
+        VALUES (
+            @ProvisionedTenantId, LTRIM(RTRIM(@AdminUserName)), LTRIM(RTRIM(@AdminEmail)),
+            @AdminPasswordHash, 1, 1, 0, @ActingUserName, @CorrelationId, N'Provisioned College Admin account'
+        );
+        SET @AdminUserId = SCOPE_IDENTITY();
+
+        INSERT INTO CMS.UserRoles (TenantId, UserId, RoleId, createdBy, correlationId, logs)
+        VALUES (@ProvisionedTenantId, @AdminUserId, @SaRoleId, @ActingUserName, @CorrelationId, N'Assigned College Admin role');
+
+        -- 8. Update Onboarding Request status
+        UPDATE CMS.TenantOnboardingRequests
+        SET
+            [Status]                 = 'Approved',
+            ReviewedByPlatformUserId = @PlatformUserId,
+            ReviewedOn               = SYSUTCDATETIME(),
+            ReviewRemarks            = @ReviewRemarks,
+            ProvisionedTenantId      = @ProvisionedTenantId,
+            updatedBy                = @ActingUserName,
+            updatedAt                = SYSUTCDATETIME(),
+            correlationId            = @CorrelationId,
+            logs                     = N'Approved and tenant provisioned'
+        WHERE OnboardingRequestId = @OnboardingRequestId;
+
+        -- 9. Queue welcome notification & audit log
+        INSERT INTO CMS.Notifications (
+            TenantId, UserId, Channel, Title, [Message], [Status], DedupeKey,
+            createdBy, correlationId, logs
+        )
+        VALUES (
+            @ProvisionedTenantId, @AdminUserId, 'Email',
+            N'Welcome to AnbCrafts CMS — Your College Portal Is Ready',
+            N'Your college (' + @CollegeName + N') has been provisioned. Slug: ' + @Slug + N', Admin Username: ' + @AdminUserName + N'. Please sign in and change your temporary password.',
+            'Queued', N'TENANT_WELCOME:' + CAST(@ProvisionedTenantId AS NVARCHAR(20)),
+            @ActingUserName, @CorrelationId, N'Onboarding welcome notification queued'
+        );
+
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], NewValue, UserId, correlationId, createdBy, logs)
+        VALUES (
+            @ProvisionedTenantId, N'Tenants', CAST(@ProvisionedTenantId AS NVARCHAR(50)), 'Approve',
+            N'{"slug":"' + REPLACE(@Slug, N'"', N'\"') + N'","planId":' + CAST(@PlanId AS NVARCHAR(20)) + N'}',
+            @PlatformUserId, @CorrelationId, @ActingUserName, N'Platform SuperAdmin provisioned college tenant'
+        );
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Onboarding_Reject
+      Purpose        : Rejects a pending college onboarding request with
+                       reviewer remarks.
+   2. Parameters     :
+      - @OnboardingRequestId | BIGINT           | INPUT | Target request ID
+      - @ReviewRemarks       | NVARCHAR(500)    | INPUT | Rejection reason
+      - @RowVer              | BINARY(8) NULL   | INPUT | Optimistic concurrency token
+      - @PlatformUserId      | INT              | INPUT | Reviewing PSA ID
+      - @ActingUserName      | NVARCHAR(100)    | INPUT | Reviewing PSA username
+      - @CorrelationId       | UNIQUEIDENTIFIER | INPUT | Trace correlation ID
+   3. Created On     : 2026-12-03 19:22:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:22:00 IST (anb) - Initial creation (Phase MT-1.5)
+   4. Related Tables Used :
+      - CMS.TenantOnboardingRequests (Read, Write)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Onboarding_Reject
+    @OnboardingRequestId BIGINT,
+    @ReviewRemarks       NVARCHAR(500),
+    @RowVer              BINARY(8) = NULL,
+    @PlatformUserId      INT,
+    @ActingUserName      NVARCHAR(100) = N'platform.admin',
+    @CorrelationId       UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    UPDATE CMS.TenantOnboardingRequests
+    SET
+        [Status]                 = 'Rejected',
+        ReviewedByPlatformUserId = @PlatformUserId,
+        ReviewedOn               = SYSUTCDATETIME(),
+        ReviewRemarks            = @ReviewRemarks,
+        updatedBy                = @ActingUserName,
+        updatedAt                = SYSUTCDATETIME(),
+        correlationId            = @CorrelationId,
+        logs                     = N'Onboarding request rejected'
+    WHERE OnboardingRequestId = @OnboardingRequestId
+      AND [Status] = 'PendingApproval'
+      AND isDeleted = 0
+      AND (@RowVer IS NULL OR rowVersion = @RowVer);
+
+    IF @@ROWCOUNT = 0
+        THROW 50009, 'Onboarding request not found, already processed, or concurrency conflict.', 1;
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Tenant_ListAndActivity
+      Purpose        : Returns paged college tenants with plan details, active
+                       student/staff counts, fee volume, and recent login
+                       activity for Platform SuperAdmin monitoring.
+   2. Parameters     :
+      - @Search     | NVARCHAR(100) | INPUT  | Search name, slug, or code
+      - @Status     | VARCHAR(20)   | INPUT  | Active/Suspended/Expired/Archived
+      - @PlanId     | INT NULL      | INPUT  | Filter by PlanId
+      - @PageNo     | INT           | INPUT  | 1-based page number
+      - @PageSize   | INT           | INPUT  | Page size
+      - @TotalCount | INT           | OUTPUT | Total matching tenants
+   3. Created On     : 2026-12-03 19:22:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:22:00 IST (anb) - Initial creation (Phase MT-1.5)
+   4. Related Tables Used :
+      - CMS.Tenants (Read)
+      - CMS.Plans (Read)
+      - CMS.Students (Read)
+      - CMS.Employees (Read)
+      - CMS.Users (Read)
+      - CMS.Payments (Read)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Tenant_ListAndActivity
+    @Search     NVARCHAR(100) = NULL,
+    @Status     VARCHAR(20) = NULL,
+    @PlanId     INT = NULL,
+    @PageNo     INT = 1,
+    @PageSize   INT = 20,
+    @TotalCount INT = 0 OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+
+    SELECT @TotalCount = COUNT(1)
+    FROM CMS.Tenants t
+    WHERE t.isDeleted = 0
+      AND (@Status IS NULL OR t.[Status] = @Status)
+      AND (@PlanId IS NULL OR t.PlanId = @PlanId)
+      AND (@Search IS NULL OR t.Name LIKE N'%' + @Search + N'%'
+           OR t.Slug LIKE N'%' + @Search + N'%'
+           OR t.CollegeCode LIKE N'%' + @Search + N'%');
+
+    SELECT
+        t.TenantId, t.Slug, t.CollegeCode, t.Name, t.[Status],
+        t.PlanId, p.Code AS PlanCode, p.Name AS PlanName,
+        p.MaxStudents, p.MaxStaff, t.SubscriptionStartsOn, t.SubscriptionEndsOn,
+        (SELECT COUNT(1) FROM CMS.Students s WHERE s.TenantId = t.TenantId AND s.Status = 'Active' AND s.isDeleted = 0) AS ActiveStudents,
+        (SELECT COUNT(1) FROM CMS.Employees e WHERE e.TenantId = t.TenantId AND e.Status = 'Active' AND e.isDeleted = 0) AS ActiveStaff,
+        (SELECT COUNT(1) FROM CMS.Users u WHERE u.TenantId = t.TenantId AND u.IsActive = 1 AND u.isDeleted = 0) AS ActiveUsers,
+        (SELECT COALESCE(SUM(py.TotalAmount), 0) FROM CMS.Payments py WHERE py.TenantId = t.TenantId AND py.Status = 'Success' AND py.isDeleted = 0) AS CollegeFeeCollectedInr,
+        (SELECT MAX(u.LastLoginOn) FROM CMS.Users u WHERE u.TenantId = t.TenantId AND u.isDeleted = 0) AS LastUserActivityUtc,
+        t.createdAt, t.rowVersion
+    FROM CMS.Tenants t
+    JOIN CMS.Plans p ON p.PlanId = t.PlanId
+    WHERE t.isDeleted = 0
+      AND (@Status IS NULL OR t.[Status] = @Status)
+      AND (@PlanId IS NULL OR t.PlanId = @PlanId)
+      AND (@Search IS NULL OR t.Name LIKE N'%' + @Search + N'%'
+           OR t.Slug LIKE N'%' + @Search + N'%'
+           OR t.CollegeCode LIKE N'%' + @Search + N'%')
+    ORDER BY t.createdAt DESC, t.TenantId DESC
+    OFFSET ((@PageNo - 1) * @PageSize) ROWS FETCH NEXT @PageSize ROWS ONLY;
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Tenant_UpdateStatus
+      Purpose        : Suspends, reactivates, renews, or switches the plan for
+                       an onboarded college tenant.
+   2. Parameters     :
+      - @TenantId           | INT              | INPUT | Target TenantId
+      - @NewStatus          | VARCHAR(20) NULL | INPUT | Active/Suspended/Expired/Archived
+      - @NewPlanId          | INT NULL         | INPUT | Optional updated PlanId
+      - @SubscriptionEndsOn | DATE NULL        | INPUT | Optional extended end date
+      - @Reason             | NVARCHAR(500)    | INPUT | Audit remarks
+      - @RowVer             | BINARY(8) NULL   | INPUT | Optimistic concurrency token
+      - @PlatformUserId     | INT              | INPUT | Acting PSA ID
+      - @ActingUserName     | NVARCHAR(100)    | INPUT | Acting PSA username
+      - @CorrelationId      | UNIQUEIDENTIFIER | INPUT | Trace correlation ID
+   3. Created On     : 2026-12-03 19:22:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:22:00 IST (anb) - Initial creation (Phase MT-1.5)
+   4. Related Tables Used :
+      - CMS.Tenants (Read, Write)
+      - CMS.AuditLog (Write)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Tenant_UpdateStatus
+    @TenantId           INT,
+    @NewStatus          VARCHAR(20) = NULL,
+    @NewPlanId          INT = NULL,
+    @SubscriptionEndsOn DATE = NULL,
+    @Reason             NVARCHAR(500) = NULL,
+    @RowVer             BINARY(8) = NULL,
+    @PlatformUserId     INT,
+    @ActingUserName     NVARCHAR(100) = N'platform.admin',
+    @CorrelationId      UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+
+        UPDATE CMS.Tenants
+        SET
+            [Status]           = COALESCE(@NewStatus, [Status]),
+            PlanId             = COALESCE(@NewPlanId, PlanId),
+            SubscriptionEndsOn = COALESCE(@SubscriptionEndsOn, SubscriptionEndsOn),
+            updatedBy          = @ActingUserName,
+            updatedAt          = SYSUTCDATETIME(),
+            correlationId      = @CorrelationId,
+            logs               = COALESCE(@Reason, N'Tenant status/plan updated by Platform SuperAdmin')
+        WHERE TenantId = @TenantId
+          AND isDeleted = 0
+          AND (@RowVer IS NULL OR rowVersion = @RowVer);
+
+        IF @@ROWCOUNT = 0
+            THROW 50009, 'Tenant not found or concurrency conflict.', 1;
+
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], NewValue, UserId, correlationId, createdBy, logs)
+        VALUES (
+            @TenantId, N'Tenants', CAST(@TenantId AS NVARCHAR(50)), 'Update',
+            N'{"status":"' + COALESCE(@NewStatus, N'') + N'"}',
+            @PlatformUserId, @CorrelationId, @ActingUserName, COALESCE(@Reason, N'Platform status update')
+        );
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Dashboard_Overview
+      Purpose        : Returns cross-college KPIs, plan distribution, and recent
+                       college activities for the Platform SuperAdmin dashboard.
+   2. Parameters     : None
+   3. Created On     : 2026-12-03 19:22:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:22:00 IST (anb) - Initial creation (Phase MT-1.5)
+   4. Related Tables Used :
+      - CMS.Tenants (Read)
+      - CMS.TenantOnboardingRequests (Read)
+      - CMS.TenantInvoices (Read)
+      - CMS.Plans (Read)
+      - CMS.Students (Read)
+      - CMS.Employees (Read)
+      - CMS.AuditLog (Read)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Dashboard_Overview
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+
+    -- 1. Platform KPIs
+    SELECT
+        (SELECT COUNT(1) FROM CMS.Tenants WHERE [Status] = 'Active' AND isDeleted = 0) AS ActiveColleges,
+        (SELECT COUNT(1) FROM CMS.Tenants WHERE [Status] = 'Suspended' AND isDeleted = 0) AS SuspendedColleges,
+        (SELECT COUNT(1) FROM CMS.TenantOnboardingRequests WHERE [Status] = 'PendingApproval' AND isDeleted = 0) AS PendingOnboardingApprovals,
+        (SELECT COALESCE(SUM(AmountInr), 0) FROM CMS.TenantInvoices WHERE PaymentStatus = 'Paid' AND isDeleted = 0) AS TotalPlatformRevenueInr,
+        (SELECT COUNT(1) FROM CMS.Students WHERE Status = 'Active' AND isDeleted = 0) AS TotalStudentsAcrossColleges,
+        (SELECT COUNT(1) FROM CMS.Employees WHERE Status = 'Active' AND isDeleted = 0) AS TotalStaffAcrossColleges;
+
+    -- 2. Tenants by Plan
+    SELECT
+        p.PlanId, p.Code AS PlanCode, p.Name AS PlanName,
+        COUNT(t.TenantId) AS TenantCount
+    FROM CMS.Plans p
+    LEFT JOIN CMS.Tenants t ON t.PlanId = p.PlanId AND t.isDeleted = 0
+    WHERE p.isDeleted = 0
+    GROUP BY p.PlanId, p.Code, p.Name
+    ORDER BY TenantCount DESC, p.PlanId ASC;
+
+    -- 3. Recent cross-college activity (latest 20 audit events)
+    SELECT TOP (20)
+        a.AuditId, a.TenantId, t.Name AS CollegeName, t.Slug,
+        a.Entity, a.EntityId, a.[Action], a.createdBy, a.[Timestamp]
+    FROM CMS.AuditLog a
+    JOIN CMS.Tenants t ON t.TenantId = a.TenantId
+    ORDER BY a.[Timestamp] DESC, a.AuditId DESC;
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Tenant_Resolve
+      Purpose        : Resolves a college tenant and its active plan limits by
+                       Slug, CollegeCode, or TenantId for API middleware and
+                       login flows without inline SQL.
+   2. Parameters     :
+      - @Slug        | NVARCHAR(60) NULL | INPUT | Subdomain / tenant slug
+      - @CollegeCode | NVARCHAR(20) NULL | INPUT | College login code
+      - @TenantId    | INT NULL          | INPUT | TenantId lookup
+   3. Created On     : 2026-12-03 19:42:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:42:00 IST (anb) - Initial creation (Phase MT-2.2)
+   4. Related Tables Used :
+      - CMS.Tenants (Read)
+      - CMS.Plans (Read)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Tenant_Resolve
+    @Slug        NVARCHAR(60) = NULL,
+    @CollegeCode NVARCHAR(20) = NULL,
+    @TenantId    INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    SELECT TOP (1)
+        t.TenantId,
+        t.Slug,
+        t.CollegeCode,
+        t.Name,
+        t.[Status],
+        t.PlanId,
+        p.Code AS PlanCode,
+        p.MaxStudents,
+        p.MaxStaff,
+        p.MaxStorageMb,
+        p.EnabledModulesJson,
+        t.SubscriptionStartsOn,
+        t.SubscriptionEndsOn
+    FROM CMS.Tenants t
+    JOIN CMS.Plans p ON p.PlanId = t.PlanId
+    WHERE t.isDeleted = 0
+      AND (
+          (@TenantId IS NOT NULL AND t.TenantId = @TenantId)
+          OR (@Slug IS NOT NULL AND t.Slug = LOWER(LTRIM(RTRIM(@Slug))))
+          OR (@CollegeCode IS NOT NULL AND t.CollegeCode = UPPER(LTRIM(RTRIM(@CollegeCode))))
+      );
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_User_RecordLoginAttempt
+      Purpose        : Updates PlatformUsers lockout counters / LastLoginOn
+                       after Platform SuperAdmin authentication attempts.
+   2. Parameters     :
+      - @PlatformUserId    | INT NULL | INPUT | Matched PlatformUserId
+      - @Success           | BIT      | INPUT | Authentication success flag
+      - @MaxFailedAttempts | INT      | INPUT | Lockout threshold (default 5)
+      - @LockoutMinutes    | INT      | INPUT | Lockout duration minutes (default 15)
+   3. Created On     : 2026-12-03 19:42:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 19:42:00 IST (anb) - Initial creation (Phase MT-2.2)
+   4. Related Tables Used :
+      - CMS.PlatformUsers (Update)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_User_RecordLoginAttempt
+    @PlatformUserId    INT = NULL,
+    @Success           BIT,
+    @MaxFailedAttempts INT = 5,
+    @LockoutMinutes    INT = 15
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF @PlatformUserId IS NULL
+        RETURN;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+
+    IF @Success = 1
+    BEGIN
+        UPDATE CMS.PlatformUsers
+        SET FailedAttempts = 0,
+            LockoutUntil   = NULL,
+            LastLoginOn    = @Now,
+            updatedBy      = UserName,
+            updatedAt      = @Now
+        WHERE PlatformUserId = @PlatformUserId AND isDeleted = 0;
+    END
+    ELSE
+    BEGIN
+        UPDATE CMS.PlatformUsers
+        SET FailedAttempts = FailedAttempts + 1,
+            LockoutUntil   = CASE WHEN FailedAttempts + 1 >= @MaxFailedAttempts
+                                  THEN DATEADD(MINUTE, @LockoutMinutes, @Now)
+                                  ELSE LockoutUntil END,
+            updatedBy      = N'SYSTEM',
+            updatedAt      = @Now
+        WHERE PlatformUserId = @PlatformUserId AND isDeleted = 0;
+    END
+END
+GO

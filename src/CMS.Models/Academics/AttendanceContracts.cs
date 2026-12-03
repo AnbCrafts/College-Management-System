@@ -68,6 +68,7 @@ public sealed class DecideEditRequestDto
 public sealed class OutboxNotificationItem
 {
     public long NotificationId { get; set; }
+    public int TenantId { get; set; } = 1;
     public int UserId { get; set; }
     public string Channel { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;

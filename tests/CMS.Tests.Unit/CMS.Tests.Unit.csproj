@@ -13,7 +13,6 @@
     <ProjectReference Include="..\..\src\CMS.DataAccess\CMS.DataAccess.csproj" />
     <ProjectReference Include="..\..\src\CMS.Business\CMS.Business.csproj" />
     <ProjectReference Include="..\..\src\CMS.Api\CMS.Api.csproj" />
-    <ProjectReference Include="..\..\src\CMS.Web\CMS.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>

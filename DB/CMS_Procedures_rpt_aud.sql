@@ -14,7 +14,7 @@
        4. Related Tables Used
    Created On  : 2026-12-02 15:05:00 IST
    Created By  : anb and avi
-   Last Updated: 2026-12-02 15:05:00 IST (anb) - Initial RPT & AUD procedures creation
+   Last Updated: 2026-12-02 15:05:00 IST (anb) - Initial RPT & AUD procedures creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping (Phase MT-1.6)
    ============================================================================ */
 
 USE [CMS];
@@ -34,9 +34,10 @@ GO
       - @AcademicYearId   | INT NULL    | INPUT | Target AcademicYearId (NULL=active)
       - @RequestingUserId | INT         | INPUT | Caller UserId
       - @RequestingRole   | VARCHAR(10) | INPUT | Caller RoleCode
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:05:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:05:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:05:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.AcademicYears (Read)
       - CMS.Users (Read)
@@ -58,12 +59,17 @@ GO
 CREATE OR ALTER PROCEDURE CMS.usp_RPT_Dashboard_Admin
     @AcademicYearId   INT = NULL,
     @RequestingUserId INT = 1,
-    @RequestingRole   VARCHAR(10) = 'SA'
+    @RequestingRole   VARCHAR(10) = 'SA',
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @AcademicYearId IS NULL
         SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE IsActive = 1 AND isDeleted = 0;
 
@@ -146,9 +152,10 @@ GO
       - @MonthStart       | DATE NULL        | INPUT | First day of month (PayrollExport)
       - @RequestingUserId | INT              | INPUT | Caller UserId
       - @RequestingRole   | VARCHAR(10)      | INPUT | Caller RoleCode
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:05:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:05:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:05:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.AcademicYears (Read)
       - CMS.Departments (Read)
@@ -175,12 +182,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_RPT_StandardAndRegulatory_Get
     @ExportType       VARCHAR(20) = 'Registration',
     @MonthStart       DATE = NULL,
     @RequestingUserId INT = 1,
-    @RequestingRole   VARCHAR(10) = 'SA'
+    @RequestingRole   VARCHAR(10) = 'SA',
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @AcademicYearId IS NULL
         SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE IsActive = 1 AND isDeleted = 0;
 
@@ -345,9 +357,10 @@ GO
       - @PageNo     | INT = 1            | INPUT  | 1-based page number
       - @PageSize   | INT = 25           | INPUT  | Page size (1..100)
       - @TotalCount | INT OUTPUT         | OUTPUT | Total matching audit rows
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:05:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:05:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:05:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.AuditLog (Read)
       - CMS.Users (Read)
@@ -361,12 +374,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUD_AuditLog_Search
     @ToDate     DATETIME2(0) = NULL,
     @PageNo     INT = 1,
     @PageSize   INT = 25,
-    @TotalCount INT = 0 OUTPUT
+    @TotalCount INT = 0 OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @PageNo < 1 SET @PageNo = 1;
     IF @PageSize < 1 OR @PageSize > 100 SET @PageSize = 25;
 
@@ -413,9 +431,10 @@ GO
       - @ActingUserName | NVARCHAR(100)         | INPUT  | Acting username
       - @Logs           | NVARCHAR(MAX) NULL    | INPUT  | Human-readable audit note
       - @AuditId        | BIGINT OUTPUT         | OUTPUT | Created AuditId
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:05:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:05:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:05:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.AuditLog (Insert)
    ============================================================================ */
@@ -430,19 +449,26 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUD_AuditLog_Insert
     @IpAddress      NVARCHAR(45) = NULL,
     @ActingUserName NVARCHAR(100) = N'SYSTEM',
     @Logs           NVARCHAR(MAX) = NULL,
-    @AuditId        BIGINT = NULL OUTPUT
+    @AuditId        BIGINT = NULL OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
 
     INSERT INTO CMS.AuditLog (
+        TenantId,
         Entity, EntityId, [Action], OldValue, NewValue, UserId,
         correlationId, IpAddress, [Timestamp], createdBy, createdAt, logs
     )
     VALUES (
+        @TenantId,
         @Entity, @EntityId, @Action, @OldValue, @NewValue, @UserId,
         @CorrelationId, @IpAddress, @Now, @ActingUserName, @Now, @Logs
     );

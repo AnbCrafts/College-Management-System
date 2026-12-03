@@ -4,6 +4,7 @@ public sealed class LoginRequest
 {
     public string UserName { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
+    public string? CollegeCode { get; set; }
 }
 
 public sealed class OtpVerifyRequest
@@ -92,6 +93,9 @@ public sealed class LinkedWardDto
 public sealed class AuthenticatedUserDto
 {
     public int UserId { get; set; }
+    public int TenantId { get; set; } = 1;
+    public string? TenantSlug { get; set; }
+    public bool IsPlatformAdmin { get; set; }
     public string UserName { get; set; } = string.Empty;
     public string? Email { get; set; }
     public string DisplayName { get; set; } = string.Empty;
@@ -104,6 +108,7 @@ public sealed class AuthenticatedUserDto
     public DateTime? LastLoginOn { get; set; }
     public List<RoleSummaryDto> Roles { get; set; } = [];
     public List<string> Permissions { get; set; } = [];
+    public List<string> EnabledModules { get; set; } = [];
     public List<LinkedWardDto> Wards { get; set; } = [];
 }
 

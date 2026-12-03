@@ -16,7 +16,7 @@
        4. Related Tables Used
    Created On  : 2026-12-02 15:03:00 IST
    Created By  : anb and avi
-   Last Updated: 2026-12-02 15:03:00 IST (anb) - Initial COM & POR procedures creation
+   Last Updated: 2026-12-02 15:03:00 IST (anb) - Initial COM & POR procedures creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping (Phase MT-1.6)
    ============================================================================ */
 
 USE [CMS];
@@ -37,7 +37,7 @@ GO
       - @WorkerId  | NVARCHAR(50)  | INPUT | Worker instance identifier
    3. Created On     : 2026-12-02 15:03:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Notifications (Read, Update)
       - CMS.Users (Read)
@@ -57,12 +57,16 @@ BEGIN
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @Claimed TABLE (NotificationId BIGINT NOT NULL PRIMARY KEY);
 
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = NULL;
+
     BEGIN TRY
         BEGIN TRANSACTION;
 
         ;WITH NextBatch AS (
             SELECT TOP (@BatchSize) n.NotificationId
             FROM CMS.Notifications n WITH (UPDLOCK, READPAST)
+            JOIN CMS.Tenants t ON t.TenantId = n.TenantId AND t.[Status] = 'Active' AND t.isDeleted = 0
             WHERE n.Status = 'Queued'
               AND n.Channel IN ('Email','Sms')
               AND n.Attempts < n.MaxAttempts
@@ -81,7 +85,7 @@ BEGIN
         JOIN NextBatch nb ON nb.NotificationId = n.NotificationId;
 
         SELECT
-            n.NotificationId, n.UserId, n.Channel, n.Title, n.[Message],
+            n.NotificationId, n.TenantId, n.UserId, n.Channel, n.Title, n.[Message],
             n.Attempts, n.MaxAttempts, n.DedupeKey,
             u.Email AS RecipientEmail,
             CASE
@@ -128,9 +132,10 @@ GO
       - @RequestingRole   | VARCHAR(10)           | INPUT  | Caller RoleCode
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:03:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Notices (Read, Insert, Update)
       - CMS.NoticeTargets (Read, Insert, Update)
@@ -157,12 +162,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_COM_Notice_Manage
     @RequestingUserId INT = 1,
     @RequestingRole   VARCHAR(10) = 'SA',
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
 
     IF @Action = 'List'
@@ -223,8 +233,9 @@ BEGIN
 
             IF @NoticeId IS NULL
             BEGIN
-                INSERT INTO CMS.Notices (Title, Body, PublishOn, ExpiresOn, AttachmentPath, Status, createdBy, createdAt, logs, correlationId)
-                VALUES (@Title, @Body, @PublishOn, @ExpiresOn, @AttachmentPath, @Status, @ActingUserName, @Now, N'Notice created', @CorrelationId);
+                INSERT INTO CMS.Notices (TenantId, Title, Body, PublishOn, ExpiresOn, AttachmentPath, Status, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @Title, @Body, @PublishOn, @ExpiresOn, @AttachmentPath, @Status, @ActingUserName, @Now, N'Notice created', @CorrelationId);
                 SET @NoticeId = SCOPE_IDENTITY();
             END
             ELSE
@@ -242,8 +253,7 @@ BEGIN
                 UPDATE CMS.NoticeTargets SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
                 WHERE NoticeId = @NoticeId AND isDeleted = 0;
 
-                INSERT INTO CMS.NoticeTargets (NoticeId, TargetType, TargetId, createdBy, createdAt, logs, correlationId)
-                SELECT @NoticeId, JSON_VALUE(value, '$.targetType'), TRY_CAST(JSON_VALUE(value, '$.targetId') AS INT),
+                INSERT INTO CMS.NoticeTargets (TenantId, NoticeId, TargetType, TargetId, createdBy, createdAt, logs, correlationId) SELECT @TenantId, @NoticeId, JSON_VALUE(value, '$.targetType'), TRY_CAST(JSON_VALUE(value, '$.targetId') AS INT),
                        @ActingUserName, @Now, N'Notice target assigned', @CorrelationId
                 FROM OPENJSON(@TargetsJson);
             END
@@ -268,8 +278,9 @@ BEGIN
                           OR (nt.TargetType = 'Batch'      AND s.BatchId = nt.TargetId)
                       )
                 )
-                INSERT INTO CMS.Notifications (UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
-                SELECT
+                INSERT INTO CMS.Notifications (TenantId, UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
+        SELECT
+                    @TenantId,
                     tu.UserId,
                     ch.[value],
                     @Title,
@@ -301,8 +312,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported Notice action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Notices', CONVERT(NVARCHAR(50), @NoticeId), CASE WHEN @Action = 'Delete' THEN 'Delete' WHEN @Status = 'Published' THEN 'Publish' ELSE 'Update' END,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Notices', CONVERT(NVARCHAR(50), @NoticeId), CASE WHEN @Action = 'Delete' THEN 'Delete' WHEN @Status = 'Published' THEN 'Publish' ELSE 'Update' END,
                 NULL, CONCAT(N'{"title":"', COALESCE(@Title, N''), N'","status":"', COALESCE(@Status, N''), N'"}'),
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Notice ', @Action));
 
@@ -329,9 +341,10 @@ GO
       - @Error             | NVARCHAR(500) NULL | INPUT | Delivery error message
       - @RequestingUserId  | INT                | INPUT | Caller UserId
       - @ActingUserName    | NVARCHAR(100)      | INPUT | Caller/worker name
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:03:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Notifications (Read, Update)
    ============================================================================ */
@@ -343,12 +356,25 @@ CREATE OR ALTER PROCEDURE CMS.usp_COM_Notification_QueryAndRead
     @ProviderMessageId NVARCHAR(120) = NULL,
     @Error             NVARCHAR(500) = NULL,
     @RequestingUserId  INT = 1,
-    @ActingUserName    NVARCHAR(100) = N'anb'
+    @ActingUserName    NVARCHAR(100) = N'anb',
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    IF @Action IN ('RecordDelivery', 'MarkDelivery') AND @TenantId IS NULL AND @NotificationId IS NOT NULL
+    BEGIN
+        EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+        SELECT TOP (1) @TenantId = n.TenantId
+        FROM CMS.Notifications n
+        WHERE n.NotificationId = @NotificationId AND n.isDeleted = 0;
+    END
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
 
     IF @Action = 'ListOwn'
@@ -430,9 +456,10 @@ GO
       - @RequestingUserId | INT                   | INPUT  | Caller UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:03:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.MessageTemplates (Read, Insert, Update)
       - CMS.Events (Read, Insert, Update)
@@ -454,12 +481,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_COM_TemplateAndEvent_Manage
     @Audience         VARCHAR(30) = 'All',
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'ListTemplates'
     BEGIN
         SELECT TemplateId, Code, Channel, Subject, Body, DltTemplateId, active, rowVersion
@@ -485,8 +517,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.MessageTemplates WHERE Code = @Code AND Channel = @Channel AND isDeleted = 0)
                     THROW 50002, 'Duplicate MessageTemplate Code and Channel.', 1;
-                INSERT INTO CMS.MessageTemplates (Code, Channel, Subject, Body, DltTemplateId, createdBy, createdAt, logs, correlationId)
-                VALUES (@Code, @Channel, @Subject, @Body, @DltTemplateId, @ActingUserName, @Now, N'Template created', @CorrelationId);
+                INSERT INTO CMS.MessageTemplates (TenantId, Code, Channel, Subject, Body, DltTemplateId, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @Code, @Channel, @Subject, @Body, @DltTemplateId, @ActingUserName, @Now, N'Template created', @CorrelationId);
                 SET @TemplateId = SCOPE_IDENTITY();
             END
             ELSE
@@ -509,8 +542,9 @@ BEGIN
             IF @EndOn < @StartOn THROW 50004, 'Event EndOn must be >= StartOn.', 1;
             IF @EventId IS NULL
             BEGIN
-                INSERT INTO CMS.Events (Title, [Description], StartOn, EndOn, Audience, createdBy, createdAt, logs, correlationId)
-                VALUES (@Title, @Description, @StartOn, @EndOn, COALESCE(@Audience, 'All'), @ActingUserName, @Now, N'Event created', @CorrelationId);
+                INSERT INTO CMS.Events (TenantId, Title, [Description], StartOn, EndOn, Audience, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @Title, @Description, @StartOn, @EndOn, COALESCE(@Audience, 'All'), @ActingUserName, @Now, N'Event created', @CorrelationId);
                 SET @EventId = SCOPE_IDENTITY();
             END
             ELSE
@@ -531,8 +565,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported TemplateAndEvent action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (CASE WHEN @Action LIKE '%Template' THEN N'MessageTemplates' ELSE N'Events' END,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            CASE WHEN @Action LIKE '%Template' THEN N'MessageTemplates' ELSE N'Events' END,
                 CONVERT(NVARCHAR(50), COALESCE(@TemplateId, @EventId)),
                 CASE WHEN @Action LIKE 'Delete%' THEN 'Delete' ELSE 'Update' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'COM ', @Action));
@@ -569,9 +604,10 @@ GO
       - @RequestingRole    | VARCHAR(10)           | INPUT  | Caller RoleCode
       - @ActingUserName    | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId     | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:03:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Grievances (Read, Insert, Update)
       - CMS.GrievanceComments (Read, Insert)
@@ -595,12 +631,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_COM_Grievance_Manage
     @RequestingUserId  INT = 1,
     @RequestingRole    VARCHAR(10) = 'SA',
     @ActingUserName    NVARCHAR(100) = N'anb',
-    @CorrelationId     UNIQUEIDENTIFIER = NULL
+    @CorrelationId     UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @IsStaff BIT = CASE WHEN @RequestingRole IN ('SA','RG','MG','HOD','ACC','EXC','LIB','WRD') THEN 1 ELSE 0 END;
 
@@ -654,10 +695,12 @@ BEGIN
             DECLARE @TicketNo NVARCHAR(30) = CONCAT(N'GRV-', YEAR(@Now), N'-', RIGHT(CONCAT(N'000000', @NextNo), 6));
 
             INSERT INTO CMS.Grievances (
+                TenantId,
                 TicketNo, RaisedByUserId, StudentId, Category, Subject, [Description], Priority, Status,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @TicketNo, @RequestingUserId, @StudentId, @Category, @Subject, @Description, COALESCE(@Priority, 'Medium'), 'Open',
                 @ActingUserName, @Now, N'Grievance ticket raised', @CorrelationId
             );
@@ -672,10 +715,12 @@ BEGIN
                 THROW 50003, 'Forbidden: cannot comment on another user''s ticket.', 1;
 
             INSERT INTO CMS.GrievanceComments (
+                TenantId,
                 TicketId, AuthorUserId, CommentText, IsInternalNote, AttachmentPath,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @TicketId, @RequestingUserId, @CommentText, CASE WHEN @IsStaff = 1 THEN @IsInternalNote ELSE 0 END,
                 @AttachmentPath, @ActingUserName, @Now, N'Grievance comment added', @CorrelationId
             );
@@ -700,8 +745,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported Grievance action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Grievances', CONVERT(NVARCHAR(50), @TicketId), CASE WHEN @Action = 'Raise' THEN 'Create' ELSE 'Update' END,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Grievances', CONVERT(NVARCHAR(50), @TicketId), CASE WHEN @Action = 'Raise' THEN 'Create' ELSE 'Update' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Grievance ', @Action));
 
         COMMIT TRANSACTION;
@@ -725,9 +771,10 @@ GO
       - @StudentId        | INT NULL    | INPUT | Target ward StudentId (auto for STU)
       - @RequestingUserId | INT         | INPUT | Caller UserId
       - @RequestingRole   | VARCHAR(10) | INPUT | STU or PAR (or SA/RG)
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 15:03:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 15:03:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Users (Read)
       - CMS.Students (Read)
@@ -755,12 +802,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_POR_Dashboard_Get
     @Action           VARCHAR(15) = 'Dashboard',
     @StudentId        INT = NULL,
     @RequestingUserId INT,
-    @RequestingRole   VARCHAR(10)
+    @RequestingRole   VARCHAR(10),
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @Today DATE = CAST(@Now AS DATE);
     DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);

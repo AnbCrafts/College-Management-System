@@ -14,7 +14,7 @@
        4. Related Tables Used
    Created On  : 2026-12-02 13:42:00 IST
    Created By  : anb and avi
-   Last Updated: 2026-12-02 13:42:00 IST (anb) - Initial AUTH procedures creation
+   Last Updated: 2026-12-02 13:42:00 IST (anb) - Initial AUTH procedures creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping (Phase MT-1.6)
    ============================================================================ */
 
 USE [CMS];
@@ -31,9 +31,10 @@ GO
                        effective permissions for login verification.
    2. Parameters     :
       - @UserName | NVARCHAR(200) | INPUT | Submitted username or email address
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Users (Read)
       - CMS.UserRoles (Read)
@@ -42,22 +43,32 @@ GO
       - CMS.Permissions (Read)
    ============================================================================ */
 CREATE OR ALTER PROCEDURE CMS.usp_AUTH_User_ValidateLogin
-    @UserName NVARCHAR(200)
+    @UserName NVARCHAR(200),
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @MatchedUserId INT;
 
     SELECT TOP (1) @MatchedUserId = u.UserId
     FROM CMS.Users u
-    WHERE (u.UserName = @UserName OR (u.Email IS NOT NULL AND u.Email = @UserName))
+    JOIN CMS.Tenants t ON t.TenantId = u.TenantId
+    WHERE u.TenantId = @TenantId
+      AND t.[Status] = 'Active'
+      AND t.isDeleted = 0
+      AND (u.UserName = @UserName OR (u.Email IS NOT NULL AND u.Email = @UserName))
       AND u.isDeleted = 0;
 
     -- Resultset 1: Core user credentials & lockout state
     SELECT
         u.UserId,
+        u.TenantId,
         u.UserName,
         u.Email,
         u.PasswordHash,
@@ -119,9 +130,10 @@ GO
       - @LockoutMinutes    | INT = 15              | INPUT | Lockout duration in minutes
       - @CorrelationId     | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
       - @CreatedBy         | NVARCHAR(100)         | INPUT | Acting system/username
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.LoginAudit (Insert)
       - CMS.Users (Read, Update)
@@ -136,22 +148,29 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_User_RecordLoginAttempt
     @MaxFailedAttempts INT = 5,
     @LockoutMinutes    INT = 15,
     @CorrelationId     UNIQUEIDENTIFIER = NULL,
-    @CreatedBy         NVARCHAR(100) = N'SYSTEM'
+    @CreatedBy         NVARCHAR(100) = N'SYSTEM',
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
 
     BEGIN TRY
         BEGIN TRANSACTION;
 
         INSERT INTO CMS.LoginAudit (
+            TenantId,
             UserId, UserNameTried, Success, FailureReason, IpAddress, UserAgent,
             AttemptedOn, createdBy, createdAt, logs, correlationId
         )
         VALUES (
+            @TenantId,
             @UserId, @UserNameTried, @Success, @FailureReason, @IpAddress, @UserAgent,
             @Now, @CreatedBy, @Now,
             CASE WHEN @Success = 1 THEN N'Successful authentication' ELSE COALESCE(@FailureReason, N'Authentication failed') END,
@@ -223,9 +242,10 @@ GO
       - @ActingUserName  | NVARCHAR(100)         | INPUT  | Acting username/system
       - @IsReuseDetected | BIT OUTPUT            | OUTPUT | 1 if revoked token was replayed
       - @UserId          | INT OUTPUT            | OUTPUT | Resolved owning UserId
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.RefreshTokens (Read, Insert, Update)
       - CMS.Users (Read)
@@ -241,12 +261,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_RefreshToken_Rotate
     @CorrelationId   UNIQUEIDENTIFIER = NULL,
     @ActingUserName  NVARCHAR(100) = N'SYSTEM',
     @IsReuseDetected BIT OUTPUT,
-    @UserId          INT OUTPUT
+    @UserId          INT OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @FoundTokenId BIGINT;
     DECLARE @FoundUserId INT;
@@ -267,10 +292,12 @@ BEGIN
                 THROW 50004, 'InputUserId is required when issuing a new refresh token.', 1;
 
             INSERT INTO CMS.RefreshTokens (
+                TenantId,
                 UserId, TokenFamilyId, TokenHash, ExpiresOn, CreatedByIp,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @InputUserId, @TokenFamilyId, @NewTokenHash, @ExpiresOn, @IpAddress,
                 @ActingUserName, @Now, N'Initial refresh token issued', @CorrelationId
             );
@@ -313,10 +340,12 @@ BEGIN
               AND isDeleted = 0;
 
             INSERT INTO CMS.AuditLog (
+                TenantId,
                 Entity, EntityId, [Action], OldValue, NewValue, UserId,
                 correlationId, IpAddress, [Timestamp], createdBy, createdAt, logs
             )
             VALUES (
+                @TenantId,
                 N'RefreshTokens', CONVERT(NVARCHAR(50), @FoundFamilyId), 'Lock',
                 NULL, N'{"revokedReason":"ReuseDetected"}', @FoundUserId,
                 @CorrelationId, @IpAddress, @Now, @ActingUserName, @Now,
@@ -356,10 +385,12 @@ BEGIN
         WHERE RefreshTokenId = @FoundTokenId;
 
         INSERT INTO CMS.RefreshTokens (
+            TenantId,
             UserId, TokenFamilyId, TokenHash, ExpiresOn, CreatedByIp,
             createdBy, createdAt, logs, correlationId
         )
         VALUES (
+            @TenantId,
             @FoundUserId, @FoundFamilyId, @NewTokenHash, @ExpiresOn, @IpAddress,
             @ActingUserName, @Now, N'Rotated refresh token', @CorrelationId
         );
@@ -389,9 +420,10 @@ GO
       - @CorrelationId      | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @CreatedBy          | NVARCHAR(100)         | INPUT  | Acting username/system
       - @OtpId              | BIGINT OUTPUT         | OUTPUT | Newly created OtpId
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.UserOtps (Update, Insert)
    ============================================================================ */
@@ -405,12 +437,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_Otp_Create
     @CreatedByIp        NVARCHAR(45) = NULL,
     @CorrelationId      UNIQUEIDENTIFIER = NULL,
     @CreatedBy          NVARCHAR(100) = N'SYSTEM',
-    @OtpId              BIGINT OUTPUT
+    @OtpId              BIGINT OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
 
     BEGIN TRY
@@ -429,11 +466,13 @@ BEGIN
           AND isDeleted = 0;
 
         INSERT INTO CMS.UserOtps (
+            TenantId,
             UserId, Purpose, Channel, OtpHash, ChallengeTokenHash,
             Attempts, MaxAttempts, ResendCount, ExpiresOn, CreatedByIp,
             createdBy, createdAt, logs, correlationId
         )
         VALUES (
+            @TenantId,
             @UserId, @Purpose, @Channel, @OtpHash, @ChallengeTokenHash,
             0, 5, 0, @ExpiresOn, @CreatedByIp,
             @CreatedBy, @Now, N'OTP challenge issued', @CorrelationId
@@ -463,9 +502,10 @@ GO
       - @IsValid            | BIT OUTPUT            | OUTPUT | 1=Verified, 0=Rejected
       - @RemainingAttempts  | TINYINT OUTPUT        | OUTPUT | Attempts left before lock
       - @FailureCode        | VARCHAR(30) OUTPUT    | OUTPUT | OTP_INVALID / OTP_EXPIRED / OTP_ATTEMPTS_EXCEEDED
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.UserOtps (Read, Update)
    ============================================================================ */
@@ -478,12 +518,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_Otp_Verify
     @UserId             INT OUTPUT,
     @IsValid            BIT OUTPUT,
     @RemainingAttempts  TINYINT OUTPUT,
-    @FailureCode        VARCHAR(30) OUTPUT
+    @FailureCode        VARCHAR(30) OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @OtpId BIGINT;
     DECLARE @StoredHash NVARCHAR(128);
@@ -590,9 +635,10 @@ GO
       - @Channel               | VARCHAR(10) OUTPUT    | OUTPUT | Delivery channel (Email/Sms)
       - @ResendStatus          | VARCHAR(30) OUTPUT    | OUTPUT | OK / INVALID / EXPIRED / COOLDOWN / RESEND_LIMIT_EXCEEDED
       - @RetryAfterSeconds     | INT OUTPUT            | OUTPUT | Remaining cooldown seconds
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.UserOtps (Read, Update)
    ============================================================================ */
@@ -608,12 +654,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_Otp_Resend
     @UserId                INT OUTPUT,
     @Channel               VARCHAR(10) OUTPUT,
     @ResendStatus          VARCHAR(30) OUTPUT,
-    @RetryAfterSeconds     INT OUTPUT
+    @RetryAfterSeconds     INT OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @OtpId BIGINT;
     DECLARE @ExpiresOn DATETIME2(0);
@@ -708,9 +759,10 @@ GO
       - @RequestingRole   | VARCHAR(10)           | INPUT | Authenticated caller RoleCode
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Acting username
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.RefreshTokens (Update)
       - CMS.Users (Update SecurityStamp on LogoutAll)
@@ -725,12 +777,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_Session_Revoke
     @RequestingUserId INT,
     @RequestingRole   VARCHAR(10),
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @ActingUserName   NVARCHAR(100) = N'SYSTEM'
+    @ActingUserName   NVARCHAR(100) = N'SYSTEM',
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @RequestingRole <> 'SA' AND @UserId <> @RequestingUserId
         THROW 50003, 'Forbidden: cannot revoke sessions belonging to another user.', 1;
 
@@ -787,10 +844,12 @@ BEGIN
         END
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'RefreshTokens', CONVERT(NVARCHAR(50), @UserId), 'Update',
             NULL,
             CONCAT(N'{"revokeAll":', CASE WHEN @RevokeAll = 1 THEN N'true' ELSE N'false' END, N',"reason":"', @EffectiveReason, N'"}'),
@@ -818,9 +877,10 @@ GO
       - @PageNo           | INT = 1     | INPUT  | 1-based page number
       - @PageSize         | INT = 20    | INPUT  | Page size
       - @TotalCount       | INT OUTPUT  | OUTPUT | Total active sessions count
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.RefreshTokens (Read)
    ============================================================================ */
@@ -830,12 +890,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_Session_ListByUser
     @RequestingRole   VARCHAR(10),
     @PageNo           INT = 1,
     @PageSize         INT = 20,
-    @TotalCount       INT OUTPUT
+    @TotalCount       INT OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @RequestingRole <> 'SA' AND @UserId <> @RequestingUserId
         THROW 50003, 'Forbidden: cannot view sessions belonging to another user.', 1;
 
@@ -878,9 +943,10 @@ GO
       - @PageNo           | INT = 1     | INPUT  | 1-based page number
       - @PageSize         | INT = 20    | INPUT  | Page size
       - @TotalCount       | INT OUTPUT  | OUTPUT | Total login audit entries
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.LoginAudit (Read)
    ============================================================================ */
@@ -890,12 +956,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_LoginHistory_ListByUser
     @RequestingRole   VARCHAR(10),
     @PageNo           INT = 1,
     @PageSize         INT = 20,
-    @TotalCount       INT OUTPUT
+    @TotalCount       INT OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @RequestingRole <> 'SA' AND @UserId <> @RequestingUserId
         THROW 50003, 'Forbidden: cannot view login history belonging to another user.', 1;
 
@@ -929,9 +1000,10 @@ GO
                        GET /auth/me.
    2. Parameters     :
       - @UserId | INT | INPUT | Authenticated UserId from JWT sub claim
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Users (Read)
       - CMS.Employees (Read)
@@ -945,12 +1017,17 @@ GO
       - CMS.Permissions (Read)
    ============================================================================ */
 CREATE OR ALTER PROCEDURE CMS.usp_AUTH_User_GetProfile
-    @UserId INT
+    @UserId INT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     -- Resultset 1: User profile + resolved display name
     SELECT
         u.UserId,
@@ -1037,9 +1114,10 @@ GO
       - @ActingUserName  | NVARCHAR(100)         | INPUT  | Acting username/system
       - @OutUserId       | INT OUTPUT            | OUTPUT | Resolved target UserId
       - @IsSuccess       | BIT OUTPUT            | OUTPUT | 1=Completed, 0=Invalid/expired token
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Users (Read, Update)
       - CMS.PasswordResetTokens (Read, Insert, Update)
@@ -1056,12 +1134,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_Password_ResetOrChange
     @CorrelationId   UNIQUEIDENTIFIER = NULL,
     @ActingUserName  NVARCHAR(100) = N'SYSTEM',
     @OutUserId       INT OUTPUT,
-    @IsSuccess       BIT OUTPUT
+    @IsSuccess       BIT OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     SET @OutUserId = NULL;
     SET @IsSuccess = 0;
@@ -1092,9 +1175,11 @@ BEGIN
                   AND isDeleted = 0;
 
                 INSERT INTO CMS.PasswordResetTokens (
+                    TenantId,
                     UserId, TokenHash, ExpiresOn, createdBy, createdAt, logs, correlationId
                 )
                 VALUES (
+                    @TenantId,
                     @OutUserId, @TokenHash, @ExpiresOn, @ActingUserName, @Now,
                     N'Password reset token issued', @CorrelationId
                 );
@@ -1174,10 +1259,12 @@ BEGIN
           AND isDeleted = 0;
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'Users', CONVERT(NVARCHAR(50), @UserId), 'Update',
             NULL, CONCAT(N'{"passwordChangedVia":"', @Action, N'"}'), @UserId,
             @CorrelationId, @Now, @ActingUserName, @Now,
@@ -1210,9 +1297,10 @@ GO
       - @SortBy     | NVARCHAR(50)       | INPUT  | Allow-listed sort column
       - @SortDir    | VARCHAR(4)         | INPUT  | ASC or DESC
       - @TotalCount | INT OUTPUT         | OUTPUT | Total matching records
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Users (Read)
       - CMS.UserRoles (Read)
@@ -1228,12 +1316,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_User_Search
     @PageSize   INT = 20,
     @SortBy     NVARCHAR(50) = N'UserId',
     @SortDir    VARCHAR(4) = 'ASC',
-    @TotalCount INT OUTPUT
+    @TotalCount INT OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
 
     IF @UserId IS NOT NULL
@@ -1360,9 +1453,10 @@ GO
       - @ActingUserName   | NVARCHAR(100)          | INPUT  | Admin username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL  | INPUT  | API trace correlation ID
       - @Logs             | NVARCHAR(MAX) NULL     | INPUT  | Optional change note
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Users (Read, Insert, Update)
       - CMS.UserRoles (Read, Insert, Update)
@@ -1381,12 +1475,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_User_Upsert
     @RequestingUserId INT,
     @ActingUserName   NVARCHAR(100),
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @Logs             NVARCHAR(MAX) = NULL
+    @Logs             NVARCHAR(MAX) = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @OldJson NVARCHAR(MAX) = NULL;
     DECLARE @NewJson NVARCHAR(MAX) = NULL;
@@ -1408,11 +1507,13 @@ BEGIN
                 THROW 50002, 'A user with the same UserName or Email already exists.', 1;
 
             INSERT INTO CMS.Users (
+                TenantId,
                 UserName, Email, PasswordHash, MustChangePassword, IsActive,
                 TwoFactorEnabled, LinkedEntityType, LinkedEntityId,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @UserName, @Email, @PasswordHash, 1, 1,
                 @TwoFactorEnabled, @LinkedEntityType, @LinkedEntityId,
                 @ActingUserName, @Now, COALESCE(@Logs, N'User created by admin'), @CorrelationId
@@ -1486,8 +1587,7 @@ BEGIN
         WHERE ur.UserId = @UserId
           AND (ur.isDeleted = 1 OR ur.active = 0);
 
-        INSERT INTO CMS.UserRoles (UserId, RoleId, createdBy, createdAt, logs, correlationId)
-        SELECT @UserId, r.Id, @ActingUserName, @Now, N'Role assigned', @CorrelationId
+        INSERT INTO CMS.UserRoles (TenantId, UserId, RoleId, createdBy, createdAt, logs, correlationId) SELECT @TenantId, @UserId, r.Id, @ActingUserName, @Now, N'Role assigned', @CorrelationId
         FROM @RoleIds r
         WHERE NOT EXISTS (
             SELECT 1 FROM CMS.UserRoles ur WHERE ur.UserId = @UserId AND ur.RoleId = r.Id
@@ -1501,10 +1601,12 @@ BEGIN
         );
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'Users', CONVERT(NVARCHAR(50), @UserId), @AuditAction,
             @OldJson, @NewJson, @RequestingUserId,
             @CorrelationId, @Now, @ActingUserName, @Now,
@@ -1534,9 +1636,10 @@ GO
       - @ActingUserName      | NVARCHAR(100)         | INPUT | Admin username
       - @CorrelationId       | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
       - @Logs                | NVARCHAR(MAX) NULL    | INPUT | Optional admin note
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Users (Read, Update)
       - CMS.RefreshTokens (Update)
@@ -1550,12 +1653,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_User_AdminAction
     @RequestingUserId    INT,
     @ActingUserName      NVARCHAR(100),
     @CorrelationId       UNIQUEIDENTIFIER = NULL,
-    @Logs                NVARCHAR(MAX) = NULL
+    @Logs                NVARCHAR(MAX) = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action NOT IN ('Activate','Deactivate','Unlock','ForceReset')
         THROW 50004, 'Unsupported admin user action.', 1;
 
@@ -1665,10 +1773,12 @@ BEGIN
         );
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'Users', CONVERT(NVARCHAR(50), @TargetUserId),
             CASE WHEN @Action = 'Deactivate' THEN 'Lock' WHEN @Action = 'Unlock' THEN 'Unlock' ELSE 'Update' END,
             @OldJson, @NewJson, @RequestingUserId,
@@ -1698,9 +1808,10 @@ GO
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Admin username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
       - @Logs             | NVARCHAR(MAX) NULL    | INPUT | Optional change note
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 13:42:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 13:42:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Roles (Read)
       - CMS.Permissions (Read)
@@ -1714,12 +1825,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_Role_PermissionsManage
     @RequestingUserId INT = NULL,
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @Logs             NVARCHAR(MAX) = NULL
+    @Logs             NVARCHAR(MAX) = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'List'
     BEGIN
         SELECT RoleId, RoleCode, RoleName, [Description], active
@@ -1785,8 +1901,7 @@ BEGIN
         WHERE rp.RoleId = @RoleId
           AND (rp.isDeleted = 1 OR rp.active = 0);
 
-        INSERT INTO CMS.RolePermissions (RoleId, PermissionId, createdBy, createdAt, logs, correlationId)
-        SELECT @RoleId, p.Id, @ActingUserName, @Now, N'Permission granted to role', @CorrelationId
+        INSERT INTO CMS.RolePermissions (TenantId, RoleId, PermissionId, createdBy, createdAt, logs, correlationId) SELECT @TenantId, @RoleId, p.Id, @ActingUserName, @Now, N'Permission granted to role', @CorrelationId
         FROM @PermissionIds p
         WHERE NOT EXISTS (
             SELECT 1 FROM CMS.RolePermissions rp WHERE rp.RoleId = @RoleId AND rp.PermissionId = p.Id
@@ -1802,10 +1917,12 @@ BEGIN
         );
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'RolePermissions', CONVERT(NVARCHAR(50), @RoleId), 'Update',
             @OldJson, @NewJson, @RequestingUserId,
             @CorrelationId, @Now, @ActingUserName, @Now,

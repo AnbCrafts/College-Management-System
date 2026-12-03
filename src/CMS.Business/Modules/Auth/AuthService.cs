@@ -34,6 +34,8 @@ public sealed class AuthService : IAuthService
     private readonly IPasswordHasher _hasher;
     private readonly IJwtTokenService _jwt;
     private readonly INotificationSender _notifications;
+    private readonly ITenantContext? _tenantContext;
+    private readonly IPlatformRepository? _platformRepo;
     private readonly int _refreshTokenDays;
     private readonly bool _isDevelopment;
 
@@ -42,12 +44,16 @@ public sealed class AuthService : IAuthService
         IPasswordHasher hasher,
         IJwtTokenService jwt,
         INotificationSender notifications,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        ITenantContext? tenantContext = null,
+        IPlatformRepository? platformRepo = null)
     {
         _authRepo = authRepo;
         _hasher = hasher;
         _jwt = jwt;
         _notifications = notifications;
+        _tenantContext = tenantContext;
+        _platformRepo = platformRepo;
         _refreshTokenDays = int.TryParse(configuration["Jwt:RefreshTokenDays"], out var days) && days is >= 1 and <= 30 ? days : 7;
         _isDevelopment = string.Equals(configuration["ASPNETCORE_ENVIRONMENT"], "Development", StringComparison.OrdinalIgnoreCase);
     }
@@ -58,14 +64,42 @@ public sealed class AuthService : IAuthService
         if (string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrEmpty(request.Password))
             throw DomainException.Validation("Username and password are required.", "INVALID_INPUT");
 
-        var record = await _authRepo.ValidateLoginAsync(request.UserName.Trim(), ct);
+        int? resolvedTenantId = _tenantContext is { TenantId: > 0 } ? _tenantContext.TenantId : null;
+        if (!string.IsNullOrWhiteSpace(request.CollegeCode) && _platformRepo is not null)
+        {
+            var tenant = await _platformRepo.ResolveTenantAsync(null, request.CollegeCode.Trim(), null, ct)
+                ?? throw DomainException.NotFound($"College code '{request.CollegeCode.Trim()}' was not found.");
+
+            if (!string.Equals(tenant.Status, "Active", StringComparison.OrdinalIgnoreCase))
+                throw DomainException.Forbidden($"College '{tenant.Name}' is currently {tenant.Status}.", "TENANT_INACTIVE");
+
+            if (tenant.SubscriptionEndsOn.Date < DateTime.UtcNow.Date)
+                throw DomainException.Forbidden($"College subscription for '{tenant.Name}' has expired.", "SUBSCRIPTION_EXPIRED");
+
+            resolvedTenantId = tenant.TenantId;
+            _tenantContext?.SetTenant(
+                tenant.TenantId,
+                tenant.Slug,
+                tenant.CollegeCode,
+                tenant.MaxStudents,
+                tenant.MaxStaff,
+                tenant.MaxStorageMb,
+                ParseModules(tenant.EnabledModulesJson));
+        }
+
+        var userName = request.UserName.Trim();
+        var record = resolvedTenantId.HasValue
+            ? await _authRepo.ValidateLoginAsync(userName, resolvedTenantId.Value, ct)
+            : await _authRepo.ValidateLoginAsync(userName, ct);
         if (record is null)
         {
-            await _authRepo.RecordLoginAttemptAsync(null, request.UserName.Trim(), false, "UnknownUser", ipAddress, userAgent, correlationId, ct);
+            await _authRepo.RecordLoginAttemptAsync(null, userName, false, "UnknownUser", ipAddress, userAgent, correlationId, ct);
             throw DomainException.Unauthorized("Invalid username or password.", "INVALID_CREDENTIALS");
         }
 
         var user = record.User;
+        if (_tenantContext is not null && _tenantContext.TenantId <= 0 && user.TenantId > 0)
+            _tenantContext.SetTenant(user.TenantId);
         if (!user.IsActive || !user.Active)
         {
             await _authRepo.RecordLoginAttemptAsync(user.UserId, user.UserName, false, "Inactive", ipAddress, userAgent, correlationId, ct);
@@ -216,11 +250,14 @@ public sealed class AuthService : IAuthService
         var profile = await _authRepo.GetProfileAsync(userId.Value, ct)
             ?? throw DomainException.Unauthorized("User account is no longer available.", "INVALID_CREDENTIALS");
 
+        EnrichTenantFields(profile);
+
         if (!profile.IsActive)
             throw DomainException.Forbidden("Account is deactivated.", "ACCOUNT_INACTIVE");
 
-        var (accessToken, expiresAt) = _jwt.GenerateAccessToken(
-            profile.UserId, profile.UserName, profile.SecurityStamp, familyId, profile.Roles);
+        var (accessToken, expiresAt) = profile.TenantId <= 1 && string.IsNullOrWhiteSpace(profile.TenantSlug)
+            ? _jwt.GenerateAccessToken(profile.UserId, profile.UserName, profile.SecurityStamp, familyId, profile.Roles)
+            : _jwt.GenerateAccessToken(profile.UserId, profile.UserName, profile.SecurityStamp, familyId, profile.Roles, profile.TenantId, profile.TenantSlug, "tenant");
 
         return new TokenPairDto
         {
@@ -254,8 +291,10 @@ public sealed class AuthService : IAuthService
 
     public async Task<AuthenticatedUserDto> GetMeAsync(int userId, CancellationToken ct = default)
     {
-        return await _authRepo.GetProfileAsync(userId, ct)
+        var profile = await _authRepo.GetProfileAsync(userId, ct)
             ?? throw DomainException.NotFound("Authenticated user profile not found.");
+        EnrichTenantFields(profile);
+        return profile;
     }
 
     public async Task<bool> ValidateSecurityStampAsync(int userId, Guid securityStamp, CancellationToken ct = default)
@@ -400,6 +439,8 @@ public sealed class AuthService : IAuthService
         var profile = await _authRepo.GetProfileAsync(userId, ct)
             ?? throw DomainException.Unauthorized("Unable to load user profile.", "PROFILE_LOAD_FAILED");
 
+        EnrichTenantFields(profile);
+
         var familyId = Guid.NewGuid();
         var rawRefresh = _hasher.GenerateOpaqueToken(48);
         var refreshHash = _hasher.HashOpaqueToken(rawRefresh);
@@ -415,8 +456,9 @@ public sealed class AuthService : IAuthService
             profile.UserName,
             ct);
 
-        var (accessToken, expiresAt) = _jwt.GenerateAccessToken(
-            profile.UserId, profile.UserName, profile.SecurityStamp, familyId, profile.Roles);
+        var (accessToken, expiresAt) = profile.TenantId <= 1 && string.IsNullOrWhiteSpace(profile.TenantSlug)
+            ? _jwt.GenerateAccessToken(profile.UserId, profile.UserName, profile.SecurityStamp, familyId, profile.Roles)
+            : _jwt.GenerateAccessToken(profile.UserId, profile.UserName, profile.SecurityStamp, familyId, profile.Roles, profile.TenantId, profile.TenantSlug, "tenant");
 
         return new AuthLoginResult
         {
@@ -441,6 +483,29 @@ public sealed class AuthService : IAuthService
                 "Password must be at least 8 characters and include uppercase, lowercase, and numeric characters.",
                 "WEAK_PASSWORD",
                 "newPassword");
+        }
+    }
+
+    private void EnrichTenantFields(AuthenticatedUserDto profile)
+    {
+        if (_tenantContext is { TenantId: > 0 })
+        {
+            if (profile.TenantId <= 0)
+                profile.TenantId = _tenantContext.TenantId;
+            profile.TenantSlug ??= _tenantContext.TenantSlug;
+        }
+    }
+
+    private static string[]? ParseModules(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<string[]>(json);
+        }
+        catch
+        {
+            return null;
         }
     }
 

@@ -14,6 +14,8 @@ public sealed record LoginValidationRecord(
 public interface IAuthRepository
 {
     Task<LoginValidationRecord?> ValidateLoginAsync(string userName, CancellationToken ct = default);
+    Task<LoginValidationRecord?> ValidateLoginAsync(string userName, int? tenantId, CancellationToken ct = default) =>
+        ValidateLoginAsync(userName, ct);
     Task RecordLoginAttemptAsync(int? userId, string userNameTried, bool success, string? failureReason, string? ipAddress, string? userAgent, Guid? correlationId, CancellationToken ct = default);
     Task<(bool IsReuseDetected, int? UserId)> RotateRefreshTokenAsync(string? oldTokenHash, string newTokenHash, Guid tokenFamilyId, DateTime expiresOn, string? ipAddress, int? inputUserId, Guid? correlationId, string actingUserName, CancellationToken ct = default);
     Task<long> CreateOtpAsync(int userId, string purpose, string channel, string otpHash, string challengeTokenHash, DateTime expiresOn, string? ipAddress, Guid? correlationId, CancellationToken ct = default);
@@ -37,15 +39,25 @@ public sealed class AuthRepository : IAuthRepository
 
     public AuthRepository(SqlHelper sql) => _sql = sql;
 
-    public async Task<LoginValidationRecord?> ValidateLoginAsync(string userName, CancellationToken ct = default)
+    public Task<LoginValidationRecord?> ValidateLoginAsync(string userName, CancellationToken ct = default) =>
+        ValidateLoginAsync(userName, null, ct);
+
+    public async Task<LoginValidationRecord?> ValidateLoginAsync(string userName, int? tenantId, CancellationToken ct = default)
     {
         Users? user = null;
         var roles = new List<RoleSummaryDto>();
         var permissions = new List<PermissionSummaryDto>();
 
+        var parameters = new List<SqlParameter>
+        {
+            SqlHelper.Param("@UserName", SqlDbType.NVarChar, userName)
+        };
+        if (tenantId.HasValue && tenantId.Value > 0)
+            parameters.Add(SqlHelper.Param("@TenantId", SqlDbType.Int, tenantId.Value));
+
         await _sql.ExecuteReaderAsync(
             StoredProcedures.AuthValidateLogin,
-            [SqlHelper.Param("@UserName", SqlDbType.NVarChar, userName)],
+            parameters,
             async (reader, token) =>
             {
                 if (await reader.ReadAsync(token))
@@ -53,6 +65,7 @@ public sealed class AuthRepository : IAuthRepository
                     user = new Users
                     {
                         UserId = reader.GetInt32("UserId"),
+                        TenantId = reader.HasColumn("TenantId") ? reader.GetInt32("TenantId") : 1,
                         UserName = reader.GetString("UserName"),
                         Email = reader.GetNullableString("Email"),
                         PasswordHash = reader.GetString("PasswordHash"),
@@ -339,6 +352,7 @@ public sealed class AuthRepository : IAuthRepository
                     dto = new AuthenticatedUserDto
                     {
                         UserId = reader.GetInt32("UserId"),
+                        TenantId = reader.HasColumn("TenantId") ? reader.GetInt32("TenantId") : 1,
                         UserName = reader.GetString("UserName"),
                         Email = reader.GetNullableString("Email"),
                         MustChangePassword = reader.GetBoolean("MustChangePassword"),

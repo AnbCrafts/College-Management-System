@@ -9,6 +9,7 @@ using CMS.Business.Modules.Fees;
 using CMS.Business.Modules.HostelTransport;
 using CMS.Business.Modules.Library;
 using CMS.Business.Modules.Masters;
+using CMS.Business.Modules.Platform;
 using CMS.Business.Modules.Portal;
 using CMS.Business.Modules.ReportsAudit;
 using CMS.Business.Modules.Students;
@@ -16,6 +17,7 @@ using CMS.Business.Modules.Timetable;
 using CMS.Business.Security;
 using CMS.DataAccess.Core;
 using CMS.DataAccess.Repositories;
+using CMS.Models.Core;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CMS.Business;
@@ -24,8 +26,12 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddCmsPlatformServices(this IServiceCollection services)
     {
-        // DataAccess (pure Microsoft.Data.SqlClient, SP-only)
-        services.AddSingleton<SqlHelper>();
+        // Multi-tenant per-request execution context
+        services.AddScoped<ITenantContext, TenantContext>();
+
+        // DataAccess (pure Microsoft.Data.SqlClient, SP-only; scoped so SqlHelper shares ITenantContext)
+        services.AddScoped<SqlHelper>();
+        services.AddScoped<IPlatformRepository, PlatformRepository>();
         services.AddScoped<ISystemRepository, SystemRepository>();
         services.AddScoped<IAuthRepository, AuthRepository>();
         services.AddScoped<IMastersRepository, MastersRepository>();
@@ -47,6 +53,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IPaymentGateway, FakePaymentGateway>();
         services.AddScoped<INotificationSender, FakeNotificationSender>();
+        services.AddScoped<IPlatformService, PlatformService>();
 
         // Domain Services
         services.AddScoped<IAuthService, AuthService>();

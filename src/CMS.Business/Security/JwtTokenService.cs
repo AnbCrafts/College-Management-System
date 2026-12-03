@@ -15,6 +15,32 @@ public interface IJwtTokenService
         Guid securityStamp,
         Guid tokenFamilyId,
         IEnumerable<RoleSummaryDto> roles);
+
+    (string AccessToken, DateTime ExpiresAtUtc) GenerateAccessToken(
+        int userId,
+        string userName,
+        Guid securityStamp,
+        Guid tokenFamilyId,
+        IEnumerable<RoleSummaryDto> roles,
+        int tenantId,
+        string? tenantSlug = null,
+        string scope = "tenant") =>
+        GenerateAccessToken(userId, userName, securityStamp, tokenFamilyId, roles);
+
+    (string AccessToken, DateTime ExpiresAtUtc) GeneratePlatformAccessToken(
+        int platformUserId,
+        string userName,
+        Guid securityStamp,
+        string roleCode = "PSA") =>
+        GenerateAccessToken(
+            platformUserId,
+            userName,
+            securityStamp,
+            Guid.NewGuid(),
+            [new RoleSummaryDto { RoleId = 0, RoleCode = roleCode, RoleName = "Platform SuperAdmin" }],
+            0,
+            null,
+            "platform");
 }
 
 public sealed class JwtTokenService : IJwtTokenService
@@ -44,7 +70,33 @@ public sealed class JwtTokenService : IJwtTokenService
         string userName,
         Guid securityStamp,
         Guid tokenFamilyId,
-        IEnumerable<RoleSummaryDto> roles)
+        IEnumerable<RoleSummaryDto> roles) =>
+        GenerateAccessToken(userId, userName, securityStamp, tokenFamilyId, roles, tenantId: 1, tenantSlug: null, scope: "tenant");
+
+    public (string AccessToken, DateTime ExpiresAtUtc) GeneratePlatformAccessToken(
+        int platformUserId,
+        string userName,
+        Guid securityStamp,
+        string roleCode = "PSA") =>
+        GenerateAccessToken(
+            platformUserId,
+            userName,
+            securityStamp,
+            Guid.NewGuid(),
+            [new RoleSummaryDto { RoleId = 0, RoleCode = roleCode, RoleName = "Platform SuperAdmin" }],
+            tenantId: 0,
+            tenantSlug: null,
+            scope: "platform");
+
+    public (string AccessToken, DateTime ExpiresAtUtc) GenerateAccessToken(
+        int userId,
+        string userName,
+        Guid securityStamp,
+        Guid tokenFamilyId,
+        IEnumerable<RoleSummaryDto> roles,
+        int tenantId,
+        string? tenantSlug = null,
+        string scope = "tenant")
     {
         var now = DateTime.UtcNow;
         var expires = now.AddMinutes(_accessTokenMinutes);
@@ -57,8 +109,13 @@ public sealed class JwtTokenService : IJwtTokenService
             new(ClaimTypes.Name, userName),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
             new("sst", securityStamp.ToString("N")),
-            new("tfid", tokenFamilyId.ToString("N"))
+            new("tfid", tokenFamilyId.ToString("N")),
+            new("tid", tenantId.ToString()),
+            new("scope", scope)
         };
+
+        if (!string.IsNullOrWhiteSpace(tenantSlug))
+            claims.Add(new Claim("tslug", tenantSlug));
 
         foreach (var role in roles)
         {

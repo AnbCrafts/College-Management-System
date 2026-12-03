@@ -558,3 +558,54 @@ All **12 sample SPs from `CMS-PRD-BRD-001` v1.0 (Section 10.2)** and all module 
 15. Hostel & Transport tables (`CMS.Hostels`, `CMS.HostelRooms`, `CMS.HostelAllocations`, `CMS.Routes`, `CMS.Stops`, `CMS.Vehicles`, `CMS.TransportAllocations`)
 16. Audit table (`CMS.AuditLog` on `PS_AuditLog_Yearly`)
 17. Nonclustered FK & query indexes → 18. Modular Stored Procedures (`DB/CMS_Procedures_*.sql`) → 19. Seed & Sample Data (`DB/CMS_sample_data.sql`) → 20. Permissions (`GRANT EXECUTE ON SCHEMA::CMS TO cms_app`).
+
+---
+
+## 13. Multi-Tenant SaaS Schema & Isolation Upgrade (`[Multi-Tenant Upgrade — Phase MT-1]`)
+
+> **Upgrade Purpose:** Converts the single-college database baseline (§§1–12) into a **shared-database multi-tenant SaaS schema** supporting multiple purchasing colleges (`Tenants`), public plan-purchase requests (`TenantOnboardingRequests`), a separate Platform SuperAdmin portal (`PlatformUsers` + `DB/CMS_Procedures_plt.sql`), and SQL Server Row-Level Security (`RLS`).
+
+### 13.1 New Platform, Billing & Tenancy Tables (`DB/CMS_tables.sql`)
+
+| Table | Columns, Types & Constraints |
+|---|---|
+| **PlatformUsers** | `PlatformUserId INT IDENTITY(1,1) PK`; `UserName NVARCHAR(100) NOT NULL`; `Email NVARCHAR(200) NOT NULL`; `PasswordHash NVARCHAR(255) NOT NULL` (`PBKDF2-SHA256$600000$...`); `RoleCode VARCHAR(10) NOT NULL DEFAULT 'PSA'`; `TwoFactorEnabled BIT NOT NULL DEFAULT 1`; `FailedAttempts INT NOT NULL DEFAULT 0`; `LockoutUntil DATETIME2(0) NULL`; `SecurityStamp UNIQUEIDENTIFIER NOT NULL DEFAULT NEWID()`; `LastLoginOn DATETIME2(0) NULL`; `UX_PlatformUsers_UserName` (`WHERE isDeleted = 0`); `UX_PlatformUsers_Email` (`WHERE isDeleted = 0`) |
+| **Plans** | `PlanId INT IDENTITY(1,1) PK`; `Code NVARCHAR(30) NOT NULL`; `Name NVARCHAR(100) NOT NULL`; `Description NVARCHAR(500) NULL`; `MonthlyPriceInr DECIMAL(12,2) NOT NULL`; `AnnualPriceInr DECIMAL(12,2) NOT NULL`; `MaxStudents INT NOT NULL`; `MaxStaff INT NOT NULL`; `MaxStorageMb INT NOT NULL`; `EnabledModulesJson NVARCHAR(MAX) NOT NULL CHECK (ISJSON(EnabledModulesJson) = 1)`; `IsPublic BIT NOT NULL DEFAULT 1`; `UX_Plans_Code` (`WHERE isDeleted = 0`) |
+| **Tenants** | `TenantId INT IDENTITY(1,1) PK`; `Slug NVARCHAR(60) NOT NULL`; `CollegeCode NVARCHAR(20) NOT NULL`; `Name NVARCHAR(200) NOT NULL`; `PlanId INT NOT NULL FK->Plans`; `Status VARCHAR(20) NOT NULL DEFAULT 'Active' CHECK IN ('Active','Suspended','Expired','Archived')`; `SubscriptionStartsOn DATE NOT NULL`; `SubscriptionEndsOn DATE NOT NULL`; `OnboardingRequestId BIGINT NULL`; `UX_Tenants_Slug` (`WHERE isDeleted = 0`); `UX_Tenants_CollegeCode` (`WHERE isDeleted = 0`) |
+| **TenantOnboardingRequests** | `OnboardingRequestId BIGINT IDENTITY(1,1) PK`; `RequestNo NVARCHAR(30) NOT NULL`; `CollegeName NVARCHAR(200) NOT NULL`; `DesiredSlug NVARCHAR(60) NOT NULL`; `OfficialEmail NVARCHAR(200) NOT NULL`; `ContactName NVARCHAR(150) NOT NULL`; `ContactPhone NVARCHAR(30) NOT NULL`; `Address NVARCHAR(500) NOT NULL`; `PlanId INT NOT NULL FK->Plans`; `BillingCycle VARCHAR(15) NOT NULL CHECK IN ('Monthly','Annual')`; `QuotedAmountInr DECIMAL(12,2) NOT NULL`; `PaymentReference NVARCHAR(120) NULL`; `PaymentProofPath NVARCHAR(500) NULL`; `Status VARCHAR(20) NOT NULL DEFAULT 'PendingApproval' CHECK IN ('PendingApproval','Approved','Rejected')`; `ReviewedByPlatformUserId INT NULL FK->PlatformUsers`; `ReviewedOn DATETIME2(0) NULL`; `ReviewRemarks NVARCHAR(500) NULL`; `ProvisionedTenantId INT NULL FK->Tenants`; `UX_Onboarding_RequestNo` (`WHERE isDeleted = 0`) |
+| **TenantSubscriptions** | `SubscriptionId BIGINT IDENTITY(1,1) PK`; `TenantId INT NOT NULL FK->Tenants`; `PlanId INT NOT NULL FK->Plans`; `BillingCycle VARCHAR(15) NOT NULL`; `AmountInr DECIMAL(12,2) NOT NULL`; `StartsOn DATE NOT NULL`; `EndsOn DATE NOT NULL`; `Status VARCHAR(20) NOT NULL CHECK IN ('Active','Expired','Cancelled')` |
+| **TenantInvoices** | `InvoiceId BIGINT IDENTITY(1,1) PK`; `TenantId INT NOT NULL FK->Tenants`; `SubscriptionId BIGINT NOT NULL FK->TenantSubscriptions`; `InvoiceNo NVARCHAR(40) NOT NULL`; `AmountInr DECIMAL(12,2) NOT NULL`; `PaymentStatus VARCHAR(20) NOT NULL CHECK IN ('Pending','Paid','Void')`; `PaymentRef NVARCHAR(120) NULL`; `PaidOn DATETIME2(0) NULL`; `UX_TenantInvoices_No` (`WHERE isDeleted = 0`) |
+| **TenantSequences** | `TenantId INT NOT NULL FK->Tenants`; `SequenceName VARCHAR(40) NOT NULL CHECK IN ('ApplicationNo','EnrolmentNo','HallTicketNo','ReceiptNo')`; `CurrentValue BIGINT NOT NULL DEFAULT 0`; `Prefix NVARCHAR(20) NOT NULL`; `PK(TenantId, SequenceName)` — replaces global `CMS.Seq_*` objects using `UPDLOCK, HOLDLOCK` per tenant |
+| **TenantIntegrations** | `IntegrationId INT IDENTITY(1,1) PK`; `TenantId INT NOT NULL FK->Tenants`; `IntegrationType VARCHAR(30) NOT NULL CHECK IN ('PaymentGateway','Smtp','Sms','Biometric')`; `ConfigEncrypted NVARCHAR(MAX) NOT NULL`; `IsEnabled BIT NOT NULL DEFAULT 1`; `UX_TenantIntegrations_Type` on `(TenantId, IntegrationType) WHERE isDeleted = 0` |
+
+### 13.2 `TenantId` Rollout & Scoped Unique Indexes
+- **Every tenant-owned table** across Security (`Users`, `Roles`, `UserRoles`, `RolePermissions`, `RefreshTokens`, `LoginAudit`, `PasswordResetTokens`, `UserOtps`), Master (`AcademicYears`..`InstitutionProfile`), Admissions, SIS, Faculty, Timetable, Attendance, Exams, Fees, Library, Hostel/Transport, Communication, and Audit (`AuditLog`) receives `TenantId INT NOT NULL FK -> CMS.Tenants(TenantId)` (with `Permissions` kept as global permission catalog or tenant-mapped).
+- **Scoped Unique Indexes (Replacing Global Uniqueness):**
+  - `UX_AcademicYears_SingleActive` → `(TenantId, IsActive) WHERE IsActive = 1 AND isDeleted = 0`
+  - `UX_Users_UserName` → `(TenantId, UserName) WHERE isDeleted = 0`
+  - `UX_Users_Email` → `(TenantId, Email) WHERE Email IS NOT NULL AND isDeleted = 0`
+  - `UX_Roles_RoleCode` → `(TenantId, RoleCode) WHERE isDeleted = 0`
+  - `UX_Departments_Code`, `UX_Programs_Code`, `UX_Courses_Code`, `UX_GradeSchemes_Code`, `UX_Students_EnrolmentNo`, `UX_Applications_No`, `UX_Payments_ReceiptNo` → all prefixed with `TenantId`.
+
+### 13.3 SQL Server Row-Level Security (`RLS`) & Session Context
+- `CMS.DataAccess.Core.SqlHelper` sets `SESSION_CONTEXT(N'TenantId', @TenantId)` (or `SESSION_CONTEXT(N'IsPlatformContext', 1)` for Platform SuperAdmin operations) on every opened connection.
+- `CMS.fn_TenantAccessPredicate(@TenantId INT)` returns `1` when `@TenantId = CAST(SESSION_CONTEXT(N'TenantId') AS INT)` **or** `CAST(SESSION_CONTEXT(N'IsPlatformContext') AS BIT) = 1`.
+- `CREATE SECURITY POLICY CMS.TenantIsolationPolicy` binds `ADD FILTER PREDICATE` and `ADD BLOCK PREDICATE` to every tenant-owned table as defense-in-depth alongside `@TenantId` stored-procedure parameters.
+
+### 13.4 New Platform Stored Procedures (`DB/CMS_Procedures_plt.sql`)
+
+| # | Procedure | Purpose |
+|---|---|---|
+| 1 | `CMS.usp_PLT_User_ValidateLogin` | Authenticates `CMS.PlatformUsers` (`PSA`) separately from college `CMS.Users`. |
+| 2 | `CMS.usp_PLT_Plan_CRUD` | Lists public/all subscription `Plans`, creates/updates plans, and toggles visibility. |
+| 3 | `CMS.usp_PLT_Onboarding_Submit` | Public endpoint handler saving a college's plan-purchase request & payment reference into `CMS.TenantOnboardingRequests`. |
+| 4 | `CMS.usp_PLT_Onboarding_ApproveAndProvision` | Atomically approves payment, creates `CMS.Tenants`, `TenantSubscriptions`, `TenantInvoices`, `TenantSequences`, `InstitutionProfile`, default college `Roles`/`RolePermissions`, `CBCS-10PT` `GradeScheme`, initial `AcademicYear`, and the College Admin `Users` account (`MustChangePassword = 1`), and queues welcome email. |
+| 5 | `CMS.usp_PLT_Onboarding_Reject` | Marks a pending onboarding request `Rejected` with remarks + audit record. |
+| 6 | `CMS.usp_PLT_Tenant_ListAndActivity` | Cross-college listing with student/staff counts, fee/storage usage, last activity timestamp, and plan status for Platform SuperAdmin. |
+| 7 | `CMS.usp_PLT_Tenant_UpdateStatus` | Suspends, reactivates, renews, or upgrades/downgrades a college's plan & `SubscriptionEndsOn`. |
+| 8 | `CMS.usp_PLT_Dashboard_Overview` | Platform-wide KPIs (active colleges, pending approvals, MRR/revenue, total students/staff across tenants). |
+| 9 | `CMS.usp_SYS_NextSequenceValue` | Atomically increments `CMS.TenantSequences` (`UPDLOCK, HOLDLOCK`) for `ApplicationNo`, `EnrolmentNo`, `HallTicketNo`, and `ReceiptNo` scoped by `@TenantId`. |
+
+### 13.5 Multi-Tenant Deployment Order Delta
+- Deploy `CMS.PlatformUsers`, `CMS.Plans`, `CMS.Tenants`, `CMS.TenantOnboardingRequests`, `CMS.TenantSubscriptions`, `CMS.TenantInvoices`, `CMS.TenantSequences`, `CMS.TenantIntegrations` **before** `CMS.Users` and Master tables.
+- Deploy `CMS.fn_TenantAccessPredicate` + `CMS.TenantIsolationPolicy` **after** all tables and indexes are created, and deploy `DB/CMS_Procedures_plt.sql` alongside the refactored `DB/CMS_Procedures_*.sql` files.

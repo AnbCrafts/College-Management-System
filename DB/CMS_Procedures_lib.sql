@@ -15,7 +15,7 @@
        4. Related Tables Used
    Created On  : 2026-12-02 14:54:00 IST
    Created By  : anb and avi
-   Last Updated: 2026-12-02 14:54:00 IST (anb) - Initial LIB procedures creation
+   Last Updated: 2026-12-02 14:54:00 IST (anb) - Initial LIB procedures creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping (Phase MT-1.6)
    ============================================================================ */
 
 USE [CMS];
@@ -39,9 +39,10 @@ GO
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Librarian username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @IssueId          | INT OUTPUT            | OUTPUT | Created IssueId
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:54:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:54:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:54:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.BookCopies (Read, Update)
       - CMS.Members (Read)
@@ -56,12 +57,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_LIB_Book_Issue
     @RequestingUserId INT,
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @IssueId          INT OUTPUT
+    @IssueId          INT OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @BookId INT;
     DECLARE @CopyStatus VARCHAR(15);
@@ -113,10 +119,12 @@ BEGIN
             THROW 50004, 'BORROW_LIMIT_EXCEEDED: Member has reached maximum concurrent borrow limit.', 1;
 
         INSERT INTO CMS.Issues (
+            TenantId,
             CopyId, MemberId, IssueDate, DueDate, RenewCount,
             createdBy, createdAt, logs, correlationId
         )
         VALUES (
+            @TenantId,
             @CopyId, @MemberId, CAST(@Now AS DATE), @DueDate, 0,
             @ActingUserName, @Now, N'Book issued', @CorrelationId
         );
@@ -128,10 +136,12 @@ BEGIN
         WHERE CopyId = @CopyId;
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'Issues', CONVERT(NVARCHAR(50), @IssueId), 'Create', NULL,
             CONCAT(N'{"copyId":', @CopyId, N',"memberId":', @MemberId, N'}'),
             @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,
@@ -166,9 +176,10 @@ GO
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Librarian username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @FineAmount       | DECIMAL(12,2) OUTPUT  | OUTPUT | Total computed fine amount
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:54:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:54:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:54:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Issues (Read, Update)
       - CMS.BookCopies (Read, Update)
@@ -190,12 +201,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_LIB_Book_Return
     @RequestingUserId INT,
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @FineAmount       DECIMAL(12,2) OUTPUT
+    @FineAmount       DECIMAL(12,2) OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     IF @ReturnDate IS NULL SET @ReturnDate = CAST(@Now AS DATE);
 
@@ -255,8 +271,9 @@ BEGIN
 
         IF @FineAmount > 0
         BEGIN
-            INSERT INTO CMS.Fines (IssueId, Reason, Amount, Status, createdBy, createdAt, logs, correlationId)
-            VALUES (@IssueId, @Reason, @FineAmount, CASE WHEN @StudentId IS NOT NULL THEN 'Billed' ELSE 'Pending' END, @ActingUserName, @Now, N'Library fine assessed', @CorrelationId);
+            INSERT INTO CMS.Fines (TenantId, IssueId, Reason, Amount, Status, createdBy, createdAt, logs, correlationId)
+            VALUES (@TenantId,
+            @IssueId, @Reason, @FineAmount, CASE WHEN @StudentId IS NOT NULL THEN 'Billed' ELSE 'Pending' END, @ActingUserName, @Now, N'Library fine assessed', @CorrelationId);
             SET @FineId = SCOPE_IDENTITY();
 
             IF @StudentId IS NOT NULL
@@ -267,11 +284,13 @@ BEGIN
                 IF @FeeHeadId IS NOT NULL AND @ActiveYearId IS NOT NULL
                 BEGIN
                     INSERT INTO CMS.StudentFeeDemands (
+                        TenantId,
                         StudentId, FeeStructureDetailId, FeeHeadId, AcademicYearId, Term,
                         SourceType, SourceEntityId, Amount, ConcessionAmount, LateFee, PaidAmount, DueDate, Status,
                         createdBy, createdAt, logs, correlationId
                     )
                     VALUES (
+                        @TenantId,
                         @StudentId, NULL, @FeeHeadId, @ActiveYearId, 1,
                         'LibraryFine', @FineId, @FineAmount, 0, 0, 0, DATEADD(DAY, 7, @ReturnDate), 'Pending',
                         @ActingUserName, @Now, CONCAT(N'Billed from Library FineId ', @FineId), @CorrelationId
@@ -284,10 +303,12 @@ BEGIN
         END
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'Issues', CONVERT(NVARCHAR(50), @IssueId), 'Update', NULL,
             CONCAT(N'{"returnDate":"', CONVERT(VARCHAR(10), @ReturnDate, 23), N'","fineAmount":', @FineAmount, N'}'),
             @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,
@@ -333,9 +354,10 @@ GO
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @TotalCount       | INT OUTPUT            | OUTPUT | Total matching books for SearchOpac
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:54:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:54:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:54:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Books (Read, Insert, Update)
       - CMS.BookCopies (Read, Insert, Update)
@@ -363,12 +385,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_LIB_Catalog_Manage
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @TotalCount       INT = 0 OUTPUT
+    @TotalCount       INT = 0 OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'SearchOpac'
     BEGIN
         IF @PageNo < 1 SET @PageNo = 1;
@@ -438,8 +465,9 @@ BEGIN
         BEGIN
             IF @BookId IS NULL
             BEGIN
-                INSERT INTO CMS.Books (Isbn, Title, Author, Publisher, Category, Edition, [Type], createdBy, createdAt, logs, correlationId)
-                VALUES (@Isbn, @Title, @Author, @Publisher, @Category, @Edition, @Type, @ActingUserName, @Now, N'Book cataloged', @CorrelationId);
+                INSERT INTO CMS.Books (TenantId, Isbn, Title, Author, Publisher, Category, Edition, [Type], createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @Isbn, @Title, @Author, @Publisher, @Category, @Edition, @Type, @ActingUserName, @Now, N'Book cataloged', @CorrelationId);
                 SET @BookId = SCOPE_IDENTITY();
             END
             ELSE
@@ -464,8 +492,9 @@ BEGIN
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.BookCopies WHERE Barcode = @Barcode AND isDeleted = 0)
                     THROW 50002, 'Duplicate book copy barcode.', 1;
-                INSERT INTO CMS.BookCopies (BookId, Barcode, RackLocation, Status, createdBy, createdAt, logs, correlationId)
-                VALUES (@BookId, @Barcode, @RackLocation, COALESCE(@CopyStatus, 'Available'), @ActingUserName, @Now, N'Book copy added', @CorrelationId);
+                INSERT INTO CMS.BookCopies (TenantId, BookId, Barcode, RackLocation, Status, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @BookId, @Barcode, @RackLocation, COALESCE(@CopyStatus, 'Available'), @ActingUserName, @Now, N'Book copy added', @CorrelationId);
                 SET @CopyId = SCOPE_IDENTITY();
             END
             ELSE
@@ -486,8 +515,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported Library catalog action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Books', CONVERT(NVARCHAR(50), COALESCE(@BookId, @CopyId)), CASE WHEN @Action LIKE 'Delete%' THEN 'Delete' ELSE 'Update' END,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Books', CONVERT(NVARCHAR(50), COALESCE(@BookId, @CopyId)), CASE WHEN @Action LIKE 'Delete%' THEN 'Delete' ELSE 'Update' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Library ', @Action));
 
         COMMIT TRANSACTION;
@@ -515,9 +545,10 @@ GO
       - @RequestingRole   | VARCHAR(10)           | INPUT | Caller RoleCode
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:54:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:54:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:54:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Issues (Read, Update)
       - CMS.BookCopies (Read)
@@ -540,12 +571,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_LIB_Issue_RenewAndQuery
     @RequestingUserId INT = 1,
     @RequestingRole   VARCHAR(10) = 'LIB',
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
 
@@ -631,8 +667,9 @@ BEGIN
             logs = CONCAT(N'Renewed #', @RenewCount + 1)
         WHERE IssueId = @IssueId;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Issues', CONVERT(NVARCHAR(50), @IssueId), 'Update', NULL,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Issues', CONVERT(NVARCHAR(50), @IssueId), 'Update', NULL,
                 CONCAT(N'{"newDueDate":"', CONVERT(VARCHAR(10), @NewDueDate, 23), N'"}'),
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Library issue renewed');
 
@@ -659,9 +696,10 @@ GO
       - @RequestingUserId | INT                   | INPUT  | Caller UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:54:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:54:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:54:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Reservations (Read, Insert, Update)
       - CMS.Books (Read)
@@ -675,12 +713,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_LIB_Reservation_Manage
     @MemberId         INT = NULL,
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'List'
     BEGIN
         SELECT
@@ -709,8 +752,9 @@ BEGIN
             )
                 THROW 50002, 'Active reservation already exists for this book and member.', 1;
 
-            INSERT INTO CMS.Reservations (BookId, MemberId, ReservedOn, Status, createdBy, createdAt, logs, correlationId)
-            VALUES (@BookId, @MemberId, @Now, 'Active', @ActingUserName, @Now, N'Book reserved', @CorrelationId);
+            INSERT INTO CMS.Reservations (TenantId, BookId, MemberId, ReservedOn, Status, createdBy, createdAt, logs, correlationId)
+            VALUES (@TenantId,
+            @BookId, @MemberId, @Now, 'Active', @ActingUserName, @Now, N'Book reserved', @CorrelationId);
             SET @ReservationId = SCOPE_IDENTITY();
         END
         ELSE IF @Action = 'Cancel'
@@ -723,8 +767,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported Reservation action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Reservations', CONVERT(NVARCHAR(50), @ReservationId), CASE WHEN @Action = 'Create' THEN 'Create' ELSE 'Update' END,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Reservations', CONVERT(NVARCHAR(50), @ReservationId), CASE WHEN @Action = 'Create' THEN 'Create' ELSE 'Update' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Reservation ', @Action));
 
         COMMIT TRANSACTION;

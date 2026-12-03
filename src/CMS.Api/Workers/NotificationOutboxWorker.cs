@@ -39,6 +39,7 @@ public sealed class NotificationOutboxWorker : BackgroundService
     private async Task ProcessBatchAsync(CancellationToken ct)
     {
         using var scope = _scopeFactory.CreateScope();
+        scope.ServiceProvider.GetRequiredService<CMS.Models.Core.ITenantContext>().SetPlatformMode();
         var repo = scope.ServiceProvider.GetRequiredService<IAttendanceRepository>();
         var sender = scope.ServiceProvider.GetRequiredService<INotificationSender>();
 

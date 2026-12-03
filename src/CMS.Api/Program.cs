@@ -50,13 +50,31 @@ builder.Services
         {
             OnTokenValidated = async ctx =>
             {
-                var sub = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
-                var sst = ctx.Principal?.FindFirstValue("sst");
+                var principal = ctx.Principal;
+                var sub = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var sst = principal?.FindFirstValue("sst");
                 if (!int.TryParse(sub, out var userId) || !Guid.TryParse(sst, out var stamp))
                 {
                     ctx.Fail("Missing user identity or security stamp.");
                     return;
                 }
+
+                var tenantContext = ctx.HttpContext.RequestServices.GetRequiredService<CMS.Models.Core.ITenantContext>();
+                var scope = principal?.FindFirstValue("scope");
+                if (string.Equals(scope, "platform", StringComparison.OrdinalIgnoreCase))
+                {
+                    tenantContext.SetPlatformMode();
+                    var userName = principal?.FindFirstValue(ClaimTypes.Name) ?? principal?.Identity?.Name ?? string.Empty;
+                    var platformService = ctx.HttpContext.RequestServices.GetRequiredService<CMS.Business.Modules.Platform.IPlatformService>();
+                    var validPlatform = await platformService.ValidatePlatformSecurityStampAsync(userName, stamp, ctx.HttpContext.RequestAborted);
+                    if (!validPlatform)
+                        ctx.Fail("Platform administrator session invalidated. Please sign in again.");
+                    return;
+                }
+
+                var tidRaw = principal?.FindFirstValue("tid");
+                if (int.TryParse(tidRaw, out var tid) && tid > 0)
+                    tenantContext.SetTenant(tid, principal?.FindFirstValue("tslug"));
 
                 var authService = ctx.HttpContext.RequestServices.GetRequiredService<IAuthService>();
                 var valid = await authService.ValidateSecurityStampAsync(userId, stamp, ctx.HttpContext.RequestAborted);
@@ -66,7 +84,31 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["https://localhost:7001", "http://localhost:5173", "http://localhost:5174", "http://localhost:3000"];
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("CmsExternalFrontends", policy =>
+    {
+        policy.WithOrigins(corsOrigins)
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
+    });
+});
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("PlatformAdmin", policy =>
+        policy.RequireAuthenticatedUser()
+              .RequireRole("PSA")
+              .RequireClaim("scope", "platform"));
+
+    options.AddPolicy("TenantUser", policy =>
+        policy.RequireAuthenticatedUser()
+              .RequireClaim("tid"));
+});
 
 var app = builder.Build();
 
@@ -80,7 +122,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseCors("CmsExternalFrontends");
 app.UseAuthentication();
+app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 

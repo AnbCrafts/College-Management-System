@@ -15,7 +15,7 @@
        4. Related Tables Used
    Created On  : 2026-12-02 14:37:00 IST
    Created By  : anb and avi
-   Last Updated: 2026-12-02 14:37:00 IST (anb) - Initial STU procedures creation
+   Last Updated: 2026-12-02 14:37:00 IST (anb) - Initial STU procedures creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping (Phase MT-1.6)
    ============================================================================ */
 
 USE [CMS];
@@ -44,9 +44,10 @@ GO
       - @SortBy           | NVARCHAR(50)       | INPUT  | Allow-listed sort column
       - @SortDir          | VARCHAR(4)         | INPUT  | ASC or DESC
       - @TotalCount       | INT OUTPUT         | OUTPUT | Total matching scoped rows
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:37:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Students (Read)
       - CMS.Programs (Read)
@@ -71,12 +72,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_STU_Student_Search
     @PageSize         INT = 20,
     @SortBy           NVARCHAR(50) = N'EnrolmentNo',
     @SortDir          VARCHAR(4) = 'ASC',
-    @TotalCount       INT OUTPUT
+    @TotalCount       INT OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @PageNo < 1 SET @PageNo = 1;
     IF @PageSize < 1 OR @PageSize > 100 SET @PageSize = 20;
     IF UPPER(@SortDir) NOT IN ('ASC','DESC') SET @SortDir = 'ASC';
@@ -203,9 +209,10 @@ GO
       - @StudentId        | INT         | INPUT | Target StudentId
       - @RequestingUserId | INT         | INPUT | Authenticated caller UserId
       - @RequestingRole   | VARCHAR(10) | INPUT | Authenticated caller RoleCode
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:37:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Students (Read)
       - CMS.Programs (Read)
@@ -237,12 +244,17 @@ GO
 CREATE OR ALTER PROCEDURE CMS.usp_STU_Student_Get360
     @StudentId        INT,
     @RequestingUserId INT,
-    @RequestingRole   VARCHAR(10)
+    @RequestingRole   VARCHAR(10),
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
     DECLARE @DeptHodEmployeeId INT;
     DECLARE @SectionId INT;
@@ -390,9 +402,10 @@ GO
       - @RequestingUserId | INT                   | INPUT  | Registrar UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT  | Registrar username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:37:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Students (Read, Update)
       - CMS.StudentFeeDemands (Read)
@@ -414,12 +427,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_STU_Promotion_Execute
     @StudentIds         CMS.IdListType READONLY,
     @RequestingUserId   INT,
     @ActingUserName     NVARCHAR(100) = N'anb',
-    @CorrelationId      UNIQUEIDENTIFIER = NULL
+    @CorrelationId      UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Outcome NOT IN ('Promoted','Detained','ReAdmitted')
         THROW 50004, 'Outcome must be Promoted, Detained, or ReAdmitted.', 1;
 
@@ -488,10 +506,12 @@ BEGIN
         BEGIN TRANSACTION;
 
         INSERT INTO CMS.Promotions (
+            TenantId,
             StudentId, FromSemesterNo, ToSemesterNo, AcademicYearId, Outcome, Remarks,
             createdBy, createdAt, logs, correlationId
         )
         SELECT
+            @TenantId,
             e.StudentId,
             e.FromSemesterNo,
             CASE WHEN @Outcome = 'Detained' THEN e.FromSemesterNo ELSE @ToSemesterNo END,
@@ -527,10 +547,12 @@ BEGIN
             WHERE se.AcademicYearId = @FromYearId AND se.SemesterNo = e.FromSemesterNo AND se.isDeleted = 0;
 
             INSERT INTO CMS.StudentEnrollments (
+                TenantId,
                 StudentId, AcademicYearId, SemesterNo, SectionId, Status,
                 createdBy, createdAt, logs, correlationId
             )
-            SELECT
+        SELECT
+                @TenantId,
                 e.StudentId, @ToYearId, @ToSemesterNo, COALESCE(@ToSectionId, e.CurrentSectionId), 'Enrolled',
                 @ActingUserName, @Now, N'Promoted semester enrollment', @CorrelationId
             FROM @Eval e
@@ -543,10 +565,12 @@ BEGIN
         END
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'Promotions', CONCAT(@ToYearId, N'-SEM', @ToSemesterNo), 'Create', NULL,
             CONCAT(N'{"outcome":"', @Outcome, N'","processedCount":', @AffectedCount, N'}'),
             @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,
@@ -580,9 +604,10 @@ GO
       - @RequestingUserId | INT                   | INPUT | Registrar UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Registrar username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:37:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.ProfileUpdateRequests (Read, Update)
       - CMS.Students (Read, Update)
@@ -597,12 +622,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_STU_ProfileUpdateRequest_Decide
     @RowVer           BINARY(8) = NULL,
     @RequestingUserId INT,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Decision NOT IN ('Approved','Rejected')
         THROW 50004, 'Decision must be Approved or Rejected.', 1;
 
@@ -683,10 +713,12 @@ BEGIN
         END
 
         INSERT INTO CMS.AuditLog (
+            TenantId,
             Entity, EntityId, [Action], OldValue, NewValue, UserId,
             correlationId, [Timestamp], createdBy, createdAt, logs
         )
         VALUES (
+            @TenantId,
             N'ProfileUpdateRequests', CONVERT(NVARCHAR(50), @RequestId),
             CASE WHEN @Decision = 'Approved' THEN 'Approve' ELSE 'Reject' END,
             CONCAT(N'{"field":"', @FieldName, N'","value":"', COALESCE(@OldValue, N''), N'"}'),
@@ -737,9 +769,10 @@ GO
       - @ActingUserName    | NVARCHAR(100)         | INPUT  | Registrar username
       - @CorrelationId     | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
       - @Logs              | NVARCHAR(MAX) NULL    | INPUT  | Change notes/remarks
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:37:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Students (Read, Insert, Update)
       - CMS.StudentEnrollments (Insert)
@@ -769,12 +802,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_STU_Student_UpsertAndStatus
     @RequestingUserId  INT,
     @ActingUserName    NVARCHAR(100) = N'anb',
     @CorrelationId     UNIQUEIDENTIFIER = NULL,
-    @Logs              NVARCHAR(MAX) = NULL
+    @Logs              NVARCHAR(MAX) = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @OldJson NVARCHAR(MAX) = NULL;
     DECLARE @NewJson NVARCHAR(MAX) = NULL;
@@ -788,15 +826,24 @@ BEGIN
                 SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE IsActive = 1 AND isDeleted = 0;
 
             DECLARE @YearStart INT = (SELECT YEAR(StartDate) FROM CMS.AcademicYears WHERE AcademicYearId = @AcademicYearId);
-            DECLARE @SeqVal BIGINT = NEXT VALUE FOR CMS.Seq_EnrolmentNo;
+            DECLARE @SeqVal BIGINT;
+            DECLARE @FormattedEnrSeq NVARCHAR(40);
+            EXEC CMS.usp_SYS_NextSequenceValue
+                @TenantId       = @TenantId,
+                @SequenceName   = 'EnrolmentNo',
+                @ActingUserName = @ActingUserName,
+                @NextNumber     = @SeqVal OUTPUT,
+                @FormattedValue = @FormattedEnrSeq OUTPUT;
             DECLARE @EnrolmentNo NVARCHAR(30) = CONCAT(N'ENR-', COALESCE(@YearStart, YEAR(@Now)), N'-', RIGHT(CONCAT(N'000000', @SeqVal), 6));
 
             INSERT INTO CMS.Students (
+                TenantId,
                 EnrolmentNo, RollNo, FirstName, LastName, DOB, Gender, Email, Mobile, Address,
                 ProgramId, BatchId, SectionId, CurrentSemesterNo, Status, AdmissionDate, ConsentGivenOn,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @EnrolmentNo, @RollNo, @FirstName, @LastName, @DOB, @Gender, @Email, @Mobile, @Address,
                 @ProgramId, @BatchId, @SectionId, @CurrentSemesterNo, 'Active', COALESCE(@AdmissionDate, CAST(@Now AS DATE)), @Now,
                 @ActingUserName, @Now, COALESCE(@Logs, N'Manual student created'), @CorrelationId
@@ -805,8 +852,9 @@ BEGIN
 
             IF @SectionId IS NOT NULL AND @AcademicYearId IS NOT NULL
             BEGIN
-                INSERT INTO CMS.StudentEnrollments (StudentId, AcademicYearId, SemesterNo, SectionId, Status, createdBy, createdAt, logs, correlationId)
-                VALUES (@StudentId, @AcademicYearId, @CurrentSemesterNo, @SectionId, 'Enrolled', @ActingUserName, @Now, N'Initial enrollment', @CorrelationId);
+                INSERT INTO CMS.StudentEnrollments (TenantId, StudentId, AcademicYearId, SemesterNo, SectionId, Status, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @StudentId, @AcademicYearId, @CurrentSemesterNo, @SectionId, 'Enrolled', @ActingUserName, @Now, N'Initial enrollment', @CorrelationId);
             END
         END
         ELSE IF @Action = 'Update'
@@ -859,8 +907,9 @@ BEGIN
 
         SELECT @NewJson = (SELECT StudentId, EnrolmentNo, FirstName, LastName, Status, SectionId, CurrentSemesterNo FROM CMS.Students WHERE StudentId = @StudentId FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'Students', CONVERT(NVARCHAR(50), @StudentId), CASE WHEN @Action = 'Create' THEN 'Create' ELSE 'Update' END, @OldJson, @NewJson, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, CONCAT(N'Student ', @Action)));
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'Students', CONVERT(NVARCHAR(50), @StudentId), CASE WHEN @Action = 'Create' THEN 'Create' ELSE 'Update' END, @OldJson, @NewJson, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, CONCAT(N'Student ', @Action)));
 
         COMMIT TRANSACTION;
 
@@ -892,9 +941,10 @@ GO
       - @RequestingUserId | INT                   | INPUT | Registrar UserId
       - @ActingUserName   | NVARCHAR(100)         | INPUT | Registrar username
       - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:37:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.Guardians (Read, Insert, Update)
       - CMS.StudentGuardians (Read, Insert, Update)
@@ -914,12 +964,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_STU_Guardian_Link
     @IsPrimary        BIT = 0,
     @RequestingUserId INT = NULL,
     @ActingUserName   NVARCHAR(100) = N'anb',
-    @CorrelationId    UNIQUEIDENTIFIER = NULL
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'List'
     BEGIN
         SELECT g.GuardianId, g.Name, g.Relation, g.Mobile, g.Email, g.Occupation, g.UserId, sg.IsPrimary
@@ -942,8 +997,9 @@ BEGIN
         BEGIN
             IF @GuardianId IS NULL
             BEGIN
-                INSERT INTO CMS.Guardians (Name, Relation, Mobile, Email, Occupation, UserId, createdBy, createdAt, logs, correlationId)
-                VALUES (@Name, @Relation, @Mobile, @Email, @Occupation, @GuardianUserId, @ActingUserName, @Now, N'Guardian created', @CorrelationId);
+                INSERT INTO CMS.Guardians (TenantId, Name, Relation, Mobile, Email, Occupation, UserId, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @Name, @Relation, @Mobile, @Email, @Occupation, @GuardianUserId, @ActingUserName, @Now, N'Guardian created', @CorrelationId);
                 SET @GuardianId = SCOPE_IDENTITY();
             END
 
@@ -962,8 +1018,9 @@ BEGIN
             END
             ELSE
             BEGIN
-                INSERT INTO CMS.StudentGuardians (StudentId, GuardianId, IsPrimary, createdBy, createdAt, logs, correlationId)
-                VALUES (@StudentId, @GuardianId, @IsPrimary, @ActingUserName, @Now, N'Guardian linked to student', @CorrelationId);
+                INSERT INTO CMS.StudentGuardians (TenantId, StudentId, GuardianId, IsPrimary, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId,
+            @StudentId, @GuardianId, @IsPrimary, @ActingUserName, @Now, N'Guardian linked to student', @CorrelationId);
             END
         END
         ELSE IF @Action = 'Unlink'
@@ -975,8 +1032,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported Guardian action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'StudentGuardians', CONCAT(@StudentId, N'-', @GuardianId), CASE WHEN @Action = 'Unlink' THEN 'Delete' ELSE 'Update' END, NULL,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'StudentGuardians', CONCAT(@StudentId, N'-', @GuardianId), CASE WHEN @Action = 'Unlink' THEN 'Delete' ELSE 'Update' END, NULL,
                 CONCAT(N'{"studentId":', @StudentId, N',"guardianId":', @GuardianId, N',"isPrimary":', @IsPrimary, N'}'),
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Guardian ', @Action));
 
@@ -1007,9 +1065,10 @@ GO
       - @RequestingUserId  | INT NULL              | INPUT  | Caller UserId
       - @ActingUserName    | NVARCHAR(100)         | INPUT  | Caller username
       - @CorrelationId     | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:37:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.StudentDocuments (Read, Insert, Update)
       - CMS.Students (Read)
@@ -1026,12 +1085,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_STU_Document_Manage
     @SizeBytes         INT = NULL,
     @RequestingUserId  INT = NULL,
     @ActingUserName    NVARCHAR(100) = N'anb',
-    @CorrelationId     UNIQUEIDENTIFIER = NULL
+    @CorrelationId     UNIQUEIDENTIFIER = NULL,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @Action = 'List'
     BEGIN
         SELECT StudentDocumentId, StudentId, DocType, FileName, StoredPath, MimeType, SizeBytes, createdAt
@@ -1063,10 +1127,12 @@ BEGIN
                 THROW 50004, 'Document size must be between 1 byte and 2 MB.', 1;
 
             INSERT INTO CMS.StudentDocuments (
+                TenantId,
                 StudentId, DocType, FileName, StoredPath, MimeType, SizeBytes,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
+                @TenantId,
                 @StudentId, @DocType, @FileName, @StoredPath, @MimeType, @SizeBytes,
                 @ActingUserName, @Now, N'Student document uploaded', @CorrelationId
             );
@@ -1084,8 +1150,9 @@ BEGIN
         ELSE
             THROW 50004, 'Unsupported StudentDocument action.', 1;
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'StudentDocuments', CONVERT(NVARCHAR(50), @StudentDocumentId), CASE WHEN @Action = 'Insert' THEN 'Create' ELSE 'Delete' END, NULL,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'StudentDocuments', CONVERT(NVARCHAR(50), @StudentDocumentId), CASE WHEN @Action = 'Insert' THEN 'Create' ELSE 'Delete' END, NULL,
                 CONCAT(N'{"studentId":', COALESCE(@StudentId, 0), N',"docType":"', COALESCE(@DocType, N''), N'"}'),
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Student document ', @Action));
 
@@ -1119,9 +1186,10 @@ GO
       - @PageSize          | INT = 20              | INPUT  | Page size
       - @TotalCount        | INT OUTPUT            | OUTPUT | Total matching queue items
       - @RequestId         | INT OUTPUT            | OUTPUT | Created RequestId on Submit
+      - @TenantId       | INT NULL         | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
    3. Created On     : 2026-12-02 14:37:00 IST
       Created By     : anb
-      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation
+      Last Updated   : 2026-12-02 14:37:00 IST (anb) - Initial creation; 2026-12-03 19:25:00 IST (anb) - Multi-tenant @TenantId scoping
    4. Related Tables Used :
       - CMS.ProfileUpdateRequests (Read, Insert)
       - CMS.Students (Read)
@@ -1145,12 +1213,17 @@ CREATE OR ALTER PROCEDURE CMS.usp_STU_ProfileUpdateRequest_SubmitList
     @PageNo            INT = 1,
     @PageSize          INT = 20,
     @TotalCount        INT = 0 OUTPUT,
-    @RequestId         INT = NULL OUTPUT
+    @RequestId         INT = NULL OUTPUT,
+    @TenantId INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     IF @PageNo < 1 SET @PageNo = 1;
     IF @PageSize < 1 OR @PageSize > 100 SET @PageSize = 20;
 
@@ -1236,18 +1309,21 @@ BEGIN
         BEGIN TRANSACTION;
 
         INSERT INTO CMS.ProfileUpdateRequests (
+            TenantId,
             StudentId, RequestedByUserId, FieldName, OldValue, NewValue,
             SupportingDocPath, Reason, Status, createdBy, createdAt, logs, correlationId
         )
         VALUES (
+            @TenantId,
             @StudentId, @RequestingUserId, @FieldName, @OldValue, @NewValue,
             @SupportingDocPath, @Reason, 'Pending', @ActingUserName, @Now,
             N'Profile update request submitted', @CorrelationId
         );
         SET @RequestId = SCOPE_IDENTITY();
 
-        INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
-        VALUES (N'ProfileUpdateRequests', CONVERT(NVARCHAR(50), @RequestId), 'Create', NULL,
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId,
+            N'ProfileUpdateRequests', CONVERT(NVARCHAR(50), @RequestId), 'Create', NULL,
                 CONCAT(N'{"studentId":', @StudentId, N',"field":"', @FieldName, N'"}'),
                 @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Profile update requested');
 

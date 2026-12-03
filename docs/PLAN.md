@@ -259,3 +259,60 @@ Every engineering task executed from this plan should follow:
 - Every FR across all 14 PDF §7 modules (`55 Must + 21 Should + 3 Could = 79 FRs`) maps cleanly to Phases `P4`–`P7`: `AUTH/MST/ADM/STU` → `P4`, `FAC/TT/ATT/COM` → `P5`, `EXM/FEE` → `P6`, `LIB/HST/TRN/POR/RPT` + remaining `Should`/`Could` + Hardening → `P7`.
 - Leaf tasks sized to ~1–2 hours when decomposed; complex engines (`T5.8`, `T5.4`, `T4.5`) split into SP, Service, API, and MVC sub-tasks before coding.
 - Verified fix: `T0.5` MVC shell (replacing earlier typo) and `T3.3` Foundation `IPaymentGateway` dependency (eliminating circular dependency on `P7`).
+
+---
+
+## Multi-Tenant SaaS Transformation Roadmap `[Multi-Tenant Upgrade — Active Execution Plan]`
+
+> **Target Product Topology:**
+> - **1 Shared Backend API (`CMS.Api` + `CMS.Business` + `CMS.DataAccess` + `CMS.Models` + `DB/`)** serving two independent frontends.
+> - **College & Users Frontend (`CMS.Web`, inside this repo):** Public SaaS Landing Page (with 3 section scroll animations) + Subscription Plans & Purchase/Onboarding Request Form (`yourcms.com`), plus per-college Admin Dashboard and 10 Role Dashboards (`{slug}.yourcms.com`).
+> - **Platform SuperAdmin Frontend (Separate External Project/Repo, `admin.yourcms.com`):** Consumes `/api/v1/platform/*` on the shared `CMS.Api` to view all colleges & their activities, review purchase/payment requests, approve & provision College Admin credentials, manage plans, and suspend/renew tenants.
+> - **Execution Strategy:** **DB first (`MT-1`) → Shared Backend & Auth Split (`MT-2`) → Backend Verification Gate (`MT-3`) → College UI (`MT-4`) → External SuperAdmin UI (`MT-5`) → Hosting & E2E (`MT-6`).**
+
+### Multi-Tenant High-Risk Edge-Case Pinning Tests
+
+1. **Cross-Tenant Data Isolation:** College A's JWT or forged `TenantId`/header querying College B's student, fee, or exam IDs is blocked by both `@TenantId` filtering and SQL Server RLS (`403`/`404`).
+2. **Scoped Uniqueness & Per-Tenant Sequences:** Two colleges can both activate `2026-27`, create department `CSE` / course `CS101` / user `admin`, and generate independent `ReceiptNo`/`ApplicationNo`/`EnrolmentNo` sequences without colliding.
+3. **Platform vs. Tenant Privilege Boundary:** A College Admin (`CA`/`SA`) JWT calling `/api/v1/platform/*` receives `403 Forbidden`; a Platform SuperAdmin (`PSA`) token is rejected by tenant-scoped endpoints unless using explicit platform monitoring endpoints.
+4. **Atomic College Provisioning:** Approving an onboarding request executes `usp_PLT_Onboarding_ApproveAndProvision` once—atomically creating `Tenants`, `TenantSubscriptions`, `InstitutionProfile`, default roles/permissions, `CBCS-10PT` grade scheme, initial `AcademicYear`, and the College Admin account (`MustChangePassword = 1`). Duplicate approval returns `409 Conflict`.
+5. **Suspended / Expired Tenant Lockout:** Suspending a college in Platform SuperAdmin blocks logins and API calls for that college immediately without impacting any other tenant.
+
+### Phase Breakdown (`MT-0` – `MT-6`)
+
+#### Phase `MT-0` — Git Sync & Clean Baseline
+- [x] **MT-0.1 Pull/merge `anb` branch (`fe03259`), push baseline, and verify `dotnet test --solution CMS.slnx` passes (`29/29`).**
+
+#### Phase `MT-1` — Multi-Tenant Database Foundation (`DB/`)
+**Definition of Done:** All `DB/` scripts run idempotently on SQL Server; `TenantId` + scoped unique indexes + RLS + `TenantSequences` + `CMS_Procedures_plt.sql` deployed and verified with multi-tenant seed data.
+
+- [x] **MT-1.1 Platform, Billing & Sequence Tables (`DB/CMS_tables.sql`):** Add `CMS.Plans`, `CMS.TenantOnboardingRequests`, `CMS.Tenants`, `CMS.TenantSubscriptions`, `CMS.TenantInvoices`, `CMS.TenantSequences`, `CMS.TenantIntegrations`, and `CMS.PlatformUsers`.
+- [x] **MT-1.2 Add `TenantId` Across All Domain Tables (`DB/CMS_tables.sql`):** Add `TenantId INT NOT NULL FK -> CMS.Tenants(TenantId)` to all tenant-owned tables (including `Users`, `Roles`, `AuditLog`, `LoginAudit`, `Notifications`, `InstitutionProfile`, `AcademicYears`, `Students`, etc.).
+- [x] **MT-1.3 Scope Unique Indexes & Replace Global Sequences (`DB/CMS_tables.sql`):** Convert global unique indexes (`UX_AcademicYears_SingleActive`, `UX_Users_UserName`, `UX_Users_Email`, `UX_Roles_RoleCode`, `UX_Departments_Code`, `UX_Programs_Code`, `UX_Courses_Code`, `UX_GradeSchemes_Code`, `UX_Students_EnrolmentNo`, `UX_Applications_No`, `UX_Payments_ReceiptNo`, etc.) to `(TenantId, ...)`; replace global `CMS.Seq_*` usage with `CMS.TenantSequences` (`UPDLOCK, HOLDLOCK` per tenant).
+- [x] **MT-1.4 SQL Server Row-Level Security (`DB/CMS_tables.sql`):** Create `CMS.fn_TenantAccessPredicate(@TenantId)` and `CMS.TenantIsolationPolicy` reading `SESSION_CONTEXT(N'TenantId')` and `SESSION_CONTEXT(N'IsPlatformContext')` for defense-in-depth.
+- [x] **MT-1.5 Platform Stored Procedures (`DB/CMS_Procedures_plt.sql`):** Implement `usp_PLT_Plan_CRUD`, `usp_PLT_Onboarding_Submit`, `usp_PLT_Onboarding_ApproveAndProvision`, `usp_PLT_Tenant_ListAndActivity`, `usp_PLT_Tenant_UpdateStatus`, `usp_PLT_Dashboard_Overview`, and `usp_PLT_User_ValidateLogin`.
+- [x] **MT-1.6 Refactor Existing 13 Procedure Files (`DB/CMS_Procedures_*.sql`):** Add `@TenantId INT` to every tenant-scoped SP, filter all reads/writes by `TenantId`, write `TenantId` on inserts, and switch numbering calls to `CMS.TenantSequences`.
+- [x] **MT-1.7 Multi-Tenant Seed Data (`DB/CMS_sample_data.sql`):** Seed SaaS `Plans` (Starter/Growth/Enterprise), default `PlatformUsers` superadmin, and sample `TenantId = 1` + `TenantId = 2` for isolation testing.
+
+#### Phase `MT-2` — Shared Backend API Split (`CMS.Models`, `CMS.DataAccess`, `CMS.Business`, `CMS.Api`) *(Next Up)*
+**Definition of Done:** `CMS.Api` cleanly separates `/api/v1/public/*`, `/api/v1/*` (tenant-scoped), and `/api/v1/platform/*` (SuperAdmin-scoped), compiles and passes unit + API isolation tests.
+
+- [x] **MT-2.1 Shared Contracts (`CMS.Models`):** Added `ITenantContext`/`TenantContext`, `Platform/*` DTOs (`PlatformUserDto`, `SubscriptionPlanDto`, `TenantResolutionDto`, `TenantSummaryDto`, `OnboardingRequestDto`, `PlatformDashboardDto`, request/response contracts), and `TenantId`/`TenantSlug`/`CollegeCode`/`IsPlatformAdmin` to Auth & Notification DTOs.
+- [x] **MT-2.2 Tenant-Aware ADO.NET Layer (`CMS.DataAccess`):** Injected `ITenantContext` into `SqlHelper.cs` (`sp_set_session_context` via `CommandType.StoredProcedure` per opened connection); added `PlatformRepository.cs` + `StoredProcedures.cs` constants; updated `AuthRepository.cs` & `AttendanceRepository.cs` for `TenantId`.
+- [x] **MT-2.3 Auth Split & Provisioning (`CMS.Business`):** Implemented `PlatformService.cs`; updated `JwtTokenService.cs` & `AuthService.cs` for `PlatformAdmin` (`PSA`, `scope="platform"`) vs. `TenantUser` (`tid`, `tslug`, `scope="tenant"`) tokens + `CollegeCode`/active/expiry verification; switched `SqlHelper` to `Scoped`; updated `NotificationOutboxWorker.cs` to `SetPlatformMode()`. *(Note: per-tenant quota enforcement guards inside academic/fee create flows and future `IFileStorage` path scoping (`uploads/t-{tenantId}/...`) will attach directly to `ITenantContext` when file upload adapters are added.)*
+- [x] **MT-2.4 Tenant Middleware, Platform Controller & Dual CORS (`CMS.Api`):** Added `TenantResolutionMiddleware` (JWT `tid`/`scope` for authenticated calls; `X-Tenant-Slug`, `X-College-Code`, query, or host subdomain for public/tenant calls; blocks suspended/expired tenants), `PlatformController` (`[Authorize(Policy = "PlatformAdmin")]` + `[AllowAnonymous]` onboarding/plans routes), and `Program.cs` `OnTokenValidated` + `PlatformAdmin`/`TenantUser` policies + `Cors:AllowedOrigins`.
+
+#### Phase `MT-3` — Backend Verification Gate (Before Touching Any UI)
+- [ ] **MT-3.1 API & Isolation Verification:** Run `CMS.Tests.Unit` + integration/Swagger checks verifying: (a) College A cannot access College B rows, (b) College Admin receives `403` on `/api/v1/platform/*`, (c) `Submit Onboarding → Approve & Provision → College Admin Login` succeeds end-to-end.
+- [ ] **MT-3.2 Freeze `/api/v1` Contracts & Package `CMS.Models`:** Lock API endpoints and publish/share `CMS.Models` so both UI projects build against a stable contract.
+
+#### Phase `MT-4` — College & Users UI (`CMS.Web`)
+- [ ] **MT-4.1 SaaS Landing, Plans & Onboarding Request (`CMS.Web` Root Domain):** Update `Home/Index.cshtml` with finalized theme (`Indigo & Warm Amber` / `Electric Indigo & Mint`), the 3 landing-only scroll animations (`CMS_THEME_AND_ANIMATIONS.md`), Pricing Plans view, and Purchase/Onboarding Request + Status Tracker (`OnboardingController`).
+- [ ] **MT-4.2 Tenant-Aware Login, College Admin Dashboard & Role Portals (`CMS.Web` `{slug}.yourcms.com`):** Load `InstitutionProfile` branding dynamically per `TenantId`; separate College Admin Dashboard (`Students`, `Employees`, `Teachers`, `Exams`, `Fees`, `Users`, `Roles`, `Plan Usage`) from the 10 sub-role dashboards.
+
+#### Phase `MT-5` — Separate External SuperAdmin UI Project (New Repo/Project)
+- [ ] **MT-5.1 Create External SuperAdmin MVC Project:** Reference `CMS.Models` and connect strictly to `CMS.Api` (`/api/v1/platform/*`).
+- [ ] **MT-5.2 SuperAdmin Modules:** Build Platform Login (+ 2FA), Cross-College KPI & Activity Monitor, Purchase Request & Payment Approval Queue (creates College Admin credentials), Plans CRUD, and Suspend/Renew controls.
+
+#### Phase `MT-6` — Integration, Security & Multi-App Hosting
+- [ ] **MT-6.1 Hosting & CORS Lockdown:** Deploy `CMS.Api` (`api.yourcms.com`), `CMS.Web` (`yourcms.com` + `*.yourcms.com`), and external SuperAdmin UI (`admin.yourcms.com`) with strict origin policies, TLS, and E2E Playwright/VAPT regression across all 3 units.

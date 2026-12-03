@@ -223,3 +223,20 @@ Secrets reside in Azure Key Vault (`Azure.Security.KeyVault.Secrets 4.12.0` + `A
 - **Peak Events (Result Day, Fee Deadlines):** Load test to `1,500` concurrent users with `Apache JMeter 5.6.3`; offload heavy notification bursts to `NotificationOutboxWorker`.
 - **Reliability & DR (`[Baseline: NFR-08, NFR-11]`):** Health-check endpoints (`/health/live`, `/health/ready`), structured logging with `X-Correlation-Id`, daily full + hourly transaction log backups (`RPO <= 1 h`, `RTO <= 4 h`, quarterly restore drills per `OPERATIONS_RUNBOOK.md`).
 - **Long-Term UI Migration Mitigation (`[Baseline: Risk R-09]`):** `CMS.Web` on `.NET Framework 4.8.1` / MVC 5 is isolated strictly as a thin API consumer; the API-first boundary allows future migration of the UI tier to ASP.NET Core MVC without modifying `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, or `CMS.Database`.
+
+---
+
+## 8. Multi-Tenant SaaS & Dual-Frontend Split (`[Multi-Tenant Upgrade — Phase MT-2+]`)
+
+- **Shared Backend (`CMS.Api` + `CMS.Business` + `CMS.DataAccess` + `CMS.Models`):** Single REST API (`https://api.yourcms.com/api/v1`) serving two independent MVC frontends with strict isolation:
+  1. **College & Users UI (`CMS.Web` — `yourcms.com` & `{slug}.yourcms.com`):** Public SaaS landing page, plan catalog, purchase/onboarding request form, per-college branding, College Admin dashboard, and the 10 role-based portals.
+  2. **Platform SuperAdmin UI (Separate External Project/Repo — `admin.yourcms.com`):** Dedicated SuperAdmin portal consuming `/api/v1/platform/*` to approve payments, provision college tenants & Admin credentials, manage plans, and inspect cross-college activity.
+- **API Route & Auth Scope Separation:**
+  - `/api/v1/public/*` (`[AllowAnonymous]`): SaaS plans, onboarding submission, and tenant-slug-resolved public login/admissions/webhooks.
+  - `/api/v1/*` (`[Authorize(Policy = "TenantUser")]`): Requires `scope = "tenant"` + `tid` (`TenantId`) JWT claim; blocked automatically if `Tenants.Status != 'Active'` or subscription is expired.
+  - `/api/v1/platform/*` (`[Authorize(Policy = "PlatformAdmin")]`): Authenticates against `CMS.PlatformUsers` (`PSA` role, `scope = "platform"`, distinct JWT audience/signing validation); sets `SESSION_CONTEXT(N'IsPlatformContext', 1)`.
+- **Tenant Resolution & Storage Isolation:**
+  - `TenantResolutionMiddleware` binds `ITenantContext` from verified JWT `tid` for authenticated requests, or from host subdomain / `X-Tenant-Slug` header on public endpoints.
+  - `SqlHelper` injects `SESSION_CONTEXT(N'TenantId')` per connection for SQL Server Row-Level Security (`CMS.TenantIsolationPolicy`).
+  - Uploaded files (`IFileStorage`), `InstitutionProfile` theme caches, and `NotificationOutboxWorker` templates are partitioned by `TenantId`.
+- **Dual-Origin CORS Policy:** In `Production`, `CMS.Api` allows only explicit configured frontend origins (`CMS.Web` root/wildcard college subdomains + the separate `SuperAdmin` UI origin) when browser-to-API calls are used, keeping server-to-server `ApiClient` as the default transport.

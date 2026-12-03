@@ -18,6 +18,18 @@ public static class HttpContextUserExtensions
     public static string GetPrimaryRole(this ClaimsPrincipal user) =>
         user.FindFirstValue(ClaimTypes.Role) ?? "PUB";
 
+    public static int GetTenantId(this ClaimsPrincipal user)
+    {
+        var val = user.FindFirstValue("tid");
+        return int.TryParse(val, out var tid) ? tid : 0;
+    }
+
+    public static string? GetTenantSlug(this ClaimsPrincipal user) =>
+        user.FindFirstValue("tslug");
+
+    public static bool IsPlatformAdmin(this ClaimsPrincipal user) =>
+        string.Equals(user.FindFirstValue("scope"), "platform", StringComparison.OrdinalIgnoreCase);
+
     public static Guid? GetCorrelationId(this HttpContext context) =>
         context.Items.TryGetValue(CorrelationIdMiddleware.ItemKey, out var obj) && obj is Guid guid ? guid : null;
 
