@@ -1,0 +1,71 @@
+@model PagedResult<EmployeeListItemDto>
+@{
+    var allocations = ViewBag.Allocations as List<SubjectAllocationViewDto> ?? [];
+    var depts = ViewBag.Departments as IReadOnlyList<DepartmentDto> ?? [];
+    var years = ViewBag.AcademicYears as IReadOnlyList<AcademicYearDto> ?? [];
+    var courses = ViewBag.Courses as IReadOnlyList<CourseDto> ?? [];
+    var sections = ViewBag.Sections as IReadOnlyList<SectionDto> ?? [];
+}
+<div class="max-w-6xl mx-auto space-y-6">
+    <div>
+        <h1 class="text-xl font-semibold">Faculty, Staff &amp; Subject Allocations</h1>
+        <p class="text-sm text-[var(--cms-text-muted)]">Manage employees and allocate courses/sections to faculty.</p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section class="cms-card p-5 space-y-4">
+            <h2 class="text-base font-semibold">Employees (@Model.TotalCount)</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <thead class="border-b border-[var(--cms-border)] text-xs uppercase text-[var(--cms-text-muted)]">
+                        <tr><th class="py-2">Code</th><th class="py-2">Name</th><th class="py-2">Dept</th><th class="py-2">Designation</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-[var(--cms-border)]">
+                        @foreach (var e in Model.Items)
+                        {
+                            <tr>
+                                <td class="py-2 cms-mono font-medium">@e.EmployeeCode</td>
+                                <td class="py-2">@e.FirstName @e.LastName <div class="text-xs text-[var(--cms-text-muted)]">@e.Email</div></td>
+                                <td class="py-2">@e.DepartmentCode</td>
+                                <td class="py-2 text-xs">@e.Designation</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="cms-card p-5 space-y-4">
+            <h2 class="text-base font-semibold">Subject Allocations (@allocations.Count)</h2>
+            @if (User.IsInRole("SA") || User.IsInRole("HOD"))
+            {
+                <form asp-action="AssignAllocation" method="post" class="grid grid-cols-2 gap-2 text-xs border-b border-[var(--cms-border)] pb-4">
+                    @Html.AntiForgeryToken()
+                    <select name="AcademicYearId" class="cms-input">
+                        @foreach (var y in years) { <option value="@y.AcademicYearId" selected="@y.IsActive">@y.Name</option> }
+                    </select>
+                    <select name="EmployeeId" class="cms-input">
+                        @foreach (var e in Model.Items) { <option value="@e.EmployeeId">@e.EmployeeCode — @e.FirstName</option> }
+                    </select>
+                    <select name="CourseId" class="cms-input">
+                        @foreach (var c in courses) { <option value="@c.CourseId">@c.Code — @c.Name</option> }
+                    </select>
+                    <select name="SectionId" class="cms-input">
+                        @foreach (var s in sections) { <option value="@s.SectionId">@s.ProgramCode @s.Name (Sem @s.SemesterNo)</option> }
+                    </select>
+                    <input name="WeeklyHours" type="number" value="4" min="1" max="20" class="cms-input tabular-nums" />
+                    <button type="submit" class="cms-btn-primary text-xs">Allocate Subject</button>
+                </form>
+            }
+            <div class="max-h-64 overflow-y-auto divide-y divide-[var(--cms-border)] text-sm">
+                @foreach (var a in allocations)
+                {
+                    <div class="py-2 flex items-center justify-between">
+                        <span><strong>@a.FacultyName</strong> · <span class="cms-mono">@a.CourseCode</span></span>
+                        <span class="text-xs text-[var(--cms-text-muted)]">@a.ProgramCode @a.SectionName · @a.WeeklyHours hrs/wk</span>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+</div>

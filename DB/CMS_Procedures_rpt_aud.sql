@@ -450,3 +450,24 @@ BEGIN
     SET @AuditId = SCOPE_IDENTITY();
 END;
 GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_SYS_Ping
+      Purpose        : Lightweight readiness probe executed by /health/ready
+                       to confirm SQL Server connectivity and CMS schema access
+                       without inline SQL.
+   2. Parameters     :
+      - (None)
+   3. Created On     : 2026-12-03 11:27:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-03 11:27:00 IST (anb) - Initial creation
+   4. Related Tables Used :
+      - CMS.AcademicYears (Read-lightweight check)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_SYS_Ping
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT TOP (1) 1 AS IsHealthy, SYSUTCDATETIME() AS UtcNow;
+END;
+GO

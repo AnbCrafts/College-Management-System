@@ -1,0 +1,213 @@
+using System.Data;
+using System.Text.Json;
+using CMS.DataAccess.Core;
+using CMS.Models.Attendance;
+
+namespace CMS.DataAccess.Repositories;
+
+public interface IAttendanceRepository
+{
+    Task<SaveBulkAttendanceResult> SaveBulkAsync(SaveBulkAttendanceRequest request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<List<AttendanceShortageRowDto>> GetShortageReportAsync(int sectionId, int? courseId, decimal threshold, DateTime? fromDate, DateTime? toDate, CancellationToken ct = default);
+    Task<List<AttendanceEditRequestViewDto>> ListEditRequestsAsync(string? status, int userId, string roleCode, CancellationToken ct = default);
+    Task<int> SubmitEditRequestAsync(long sessionId, string reason, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task DecideEditRequestAsync(int requestId, string decision, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<List<OutboxNotificationItem>> DequeueOutboxAsync(int batchSize, string workerId, CancellationToken ct = default);
+    Task RecordNotificationDeliveryAsync(long notificationId, bool success, string? providerMessageId, string? error, string workerId, CancellationToken ct = default);
+}
+
+public sealed class AttendanceRepository : IAttendanceRepository
+{
+    private readonly SqlHelper _sql;
+
+    public AttendanceRepository(SqlHelper sql) => _sql = sql;
+
+    public async Task<SaveBulkAttendanceResult> SaveBulkAsync(
+        SaveBulkAttendanceRequest req, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var sessionJson = JsonSerializer.Serialize(new
+        {
+            academicYearId = req.AcademicYearId,
+            sectionId = req.SectionId,
+            courseId = req.CourseId,
+            employeeId = req.EmployeeId,
+            periodId = req.PeriodId,
+            sessionDate = req.SessionDate.ToString("yyyy-MM-dd"),
+            timetableEntryId = req.TimetableEntryId
+        });
+
+        var tvp = TvpBuilder.CreateAttendanceDetails(req.Details.Select(d => (d.StudentId, d.Status, d.Remarks)));
+        var outSessionId = SqlHelper.OutputParam("@SessionId", SqlDbType.BigInt);
+        var outAlerts = SqlHelper.OutputParam("@AlertsQueued", SqlDbType.Int);
+
+        await _sql.ExecuteNonQueryAsync(
+            StoredProcedures.AttAttendanceSaveBulk,
+            [
+                SqlHelper.Param("@SessionInfo", SqlDbType.NVarChar, sessionJson),
+                SqlHelper.TvpParam("@Details", "CMS.AttendanceDetailType", tvp),
+                SqlHelper.Param("@ThresholdPercent", SqlDbType.Decimal, req.ThresholdPercent),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, roleCode),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId),
+                outSessionId,
+                outAlerts
+            ],
+            ct);
+
+        return new SaveBulkAttendanceResult
+        {
+            SessionId = outSessionId.Value is null or DBNull ? 0 : (long)outSessionId.Value,
+            AlertsQueued = outAlerts.Value is null or DBNull ? 0 : (int)outAlerts.Value
+        };
+    }
+
+    public async Task<List<AttendanceShortageRowDto>> GetShortageReportAsync(
+        int sectionId, int? courseId, decimal threshold, DateTime? fromDate, DateTime? toDate, CancellationToken ct = default)
+    {
+        var list = new List<AttendanceShortageRowDto>();
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.AttReportShortage,
+            [
+                SqlHelper.Param("@SectionId", SqlDbType.Int, sectionId),
+                SqlHelper.Param("@CourseId", SqlDbType.Int, courseId),
+                SqlHelper.Param("@Threshold", SqlDbType.Decimal, threshold),
+                SqlHelper.Param("@FromDate", SqlDbType.Date, fromDate?.Date),
+                SqlHelper.Param("@ToDate", SqlDbType.Date, toDate?.Date)
+            ],
+            async (reader, token) =>
+            {
+                while (await reader.ReadAsync(token))
+                {
+                    list.Add(new AttendanceShortageRowDto
+                    {
+                        StudentId = reader.GetInt32("StudentId"),
+                        EnrolmentNo = reader.GetString("EnrolmentNo"),
+                        RollNo = reader.GetNullableString("RollNo"),
+                        StudentName = reader.GetString("StudentName"),
+                        TotalClasses = reader.GetInt32("TotalClasses"),
+                        AttendedClasses = reader.GetInt32("AttendedClasses"),
+                        ActualPercent = reader.IsDBNull(reader.GetOrdinal("ActualPercent")) ? 0 : reader.GetDecimal("ActualPercent"),
+                        CondonedPercent = reader.IsDBNull(reader.GetOrdinal("CondonedPercent")) ? null : reader.GetDecimal("CondonedPercent"),
+                        EffectivePercent = reader.IsDBNull(reader.GetOrdinal("EffectivePercent")) ? 0 : reader.GetDecimal("EffectivePercent"),
+                        IsCondoned = reader.GetInt32("IsCondoned") == 1
+                    });
+                }
+            },
+            ct);
+        return list;
+    }
+
+    public async Task<List<AttendanceEditRequestViewDto>> ListEditRequestsAsync(
+        string? status, int userId, string roleCode, CancellationToken ct = default)
+    {
+        var list = new List<AttendanceEditRequestViewDto>();
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.AttEditRequestManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "List"),
+                SqlHelper.Param("@StatusFilter", SqlDbType.VarChar, status),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, roleCode)
+            ],
+            async (reader, token) =>
+            {
+                while (await reader.ReadAsync(token))
+                {
+                    list.Add(new AttendanceEditRequestViewDto
+                    {
+                        RequestId = reader.GetInt32("RequestId"),
+                        SessionId = reader.GetInt64("SessionId"),
+                        SessionDate = reader.GetDateTime("SessionDate"),
+                        SectionId = reader.GetInt32("SectionId"),
+                        SectionName = reader.GetString("SectionName"),
+                        CourseCode = reader.GetString("CourseCode"),
+                        RequestedByUserName = reader.GetString("RequestedByUserName"),
+                        Reason = reader.GetString("Reason"),
+                        Status = reader.GetString("Status"),
+                        CreatedAt = reader.GetDateTime("createdAt")
+                    });
+                }
+            },
+            ct);
+        return list;
+    }
+
+    public async Task<int> SubmitEditRequestAsync(
+        long sessionId, string reason, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var outId = SqlHelper.OutputParam("@RequestId", SqlDbType.Int);
+        await _sql.ExecuteNonQueryAsync(
+            StoredProcedures.AttEditRequestManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "Submit"),
+                outId,
+                SqlHelper.Param("@SessionId", SqlDbType.BigInt, sessionId),
+                SqlHelper.Param("@Reason", SqlDbType.NVarChar, reason.Trim()),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, roleCode),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+        return (int)outId.Value;
+    }
+
+    public Task DecideEditRequestAsync(
+        int requestId, string decision, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _sql.ExecuteNonQueryAsync(
+            StoredProcedures.AttEditRequestManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "Decide"),
+                SqlHelper.Param("@RequestId", SqlDbType.Int, requestId),
+                SqlHelper.Param("@Decision", SqlDbType.VarChar, decision),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, roleCode),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+
+    public async Task<List<OutboxNotificationItem>> DequeueOutboxAsync(int batchSize, string workerId, CancellationToken ct = default)
+    {
+        var list = new List<OutboxNotificationItem>();
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.ComNotificationsDequeueBatch,
+            [
+                SqlHelper.Param("@BatchSize", SqlDbType.Int, batchSize),
+                SqlHelper.Param("@WorkerId", SqlDbType.NVarChar, workerId)
+            ],
+            async (reader, token) =>
+            {
+                while (await reader.ReadAsync(token))
+                {
+                    list.Add(new OutboxNotificationItem
+                    {
+                        NotificationId = reader.GetInt64("NotificationId"),
+                        UserId = reader.GetInt32("UserId"),
+                        Channel = reader.GetString("Channel"),
+                        Title = reader.GetString("Title"),
+                        Message = reader.GetString("Message"),
+                        RecipientEmail = reader.GetNullableString("RecipientEmail"),
+                        RecipientMobile = reader.GetNullableString("RecipientMobile")
+                    });
+                }
+            },
+            ct);
+        return list;
+    }
+
+    public Task RecordNotificationDeliveryAsync(
+        long notificationId, bool success, string? providerMessageId, string? error, string workerId, CancellationToken ct = default) =>
+        _sql.ExecuteNonQueryAsync(
+            StoredProcedures.ComNotificationQueryAndRead,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "RecordDelivery"),
+                SqlHelper.Param("@NotificationId", SqlDbType.BigInt, notificationId),
+                SqlHelper.Param("@DeliverySuccess", SqlDbType.Bit, success),
+                SqlHelper.Param("@ProviderMessageId", SqlDbType.NVarChar, providerMessageId),
+                SqlHelper.Param("@Error", SqlDbType.NVarChar, error),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, workerId)
+            ],
+            ct);
+}

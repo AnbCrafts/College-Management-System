@@ -1,0 +1,41 @@
+@model InstitutionProfileUpdateRequest
+<div class="max-w-2xl mx-auto cms-card p-6 sm:p-8">
+    <h1 class="text-xl font-semibold">Institution Profile &amp; Branding</h1>
+    <p class="text-sm text-[var(--cms-text-muted)]">Update campus details and WCAG-validated primary theme color.</p>
+
+    <form asp-action="Index" method="post" class="mt-6 space-y-4">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="text-sm text-[var(--cms-error)] font-medium"></div>
+
+        <div>
+            <label asp-for="Name" class="block text-sm font-medium mb-1">Institution Name</label>
+            <input asp-for="Name" class="cms-input" required />
+        </div>
+        <div>
+            <label asp-for="Address" class="block text-sm font-medium mb-1">Address</label>
+            <input asp-for="Address" class="cms-input" required />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label asp-for="Email" class="block text-sm font-medium mb-1">Email</label>
+                <input asp-for="Email" type="email" class="cms-input" required />
+            </div>
+            <div>
+                <label asp-for="Phone" class="block text-sm font-medium mb-1">Phone</label>
+                <input asp-for="Phone" class="cms-input" required />
+            </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label asp-for="Website" class="block text-sm font-medium mb-1">Website</label>
+                <input asp-for="Website" class="cms-input" />
+            </div>
+            <div>
+                <label asp-for="PrimaryColorHex" class="block text-sm font-medium mb-1">Primary Theme Color (#RRGGBB)</label>
+                <input asp-for="PrimaryColorHex" class="cms-input cms-mono" required />
+            </div>
+        </div>
+        <input asp-for="Settings" type="hidden" />
+        <button type="submit" class="cms-btn-primary">Save Profile</button>
+    </form>
+</div>

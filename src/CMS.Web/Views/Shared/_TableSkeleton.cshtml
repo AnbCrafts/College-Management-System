@@ -1,17 +1,6 @@
-@model int
-@{
-    var cols = Math.Max(3, Model);
-}
-<div class="cms-card overflow-hidden animate-pulse" aria-busy="true" aria-label="Loading table data">
-    <div class="divide-y" style="border-color: var(--cms-border);">
-        @for (var r = 0; r < 5; r++)
-        {
-            <div class="grid gap-4 p-4" style="grid-template-columns: repeat(@cols, minmax(0, 1fr));">
-                @for (var c = 0; c < cols; c++)
-                {
-                    <div class="h-4 rounded" style="background: var(--cms-border);"></div>
-                }
-            </div>
-        }
-    </div>
+<div class="cms-card p-4 space-y-3" aria-hidden="true">
+    @for (var i = 0; i < 5; i++)
+    {
+        <div class="h-8 rounded bg-[var(--cms-border)]/40 animate-pulse"></div>
+    }
 </div>

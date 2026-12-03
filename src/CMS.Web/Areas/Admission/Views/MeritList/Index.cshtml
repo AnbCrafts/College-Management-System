@@ -1,0 +1,67 @@
+@model MeritListDetailDto?
+@{
+    var years = ViewBag.AcademicYears as IReadOnlyList<AcademicYearDto> ?? [];
+    var programs = ViewBag.Programs as IReadOnlyList<ProgramDto> ?? [];
+    var lists = ViewBag.Lists as List<MeritListHeaderDto> ?? [];
+}
+<div class="max-w-6xl mx-auto space-y-6">
+    <div>
+        <h1 class="text-xl font-semibold">Merit List Generator</h1>
+        <p class="text-sm text-[var(--cms-text-muted)]">Rank verified/shortlisted applicants using weighted scores and category quotas.</p>
+    </div>
+
+    <form asp-action="Generate" method="post" class="cms-card p-5 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+        @Html.AntiForgeryToken()
+        <div>
+            <label class="block text-xs font-medium mb-1">Academic Year</label>
+            <select name="AcademicYearId" class="cms-input">
+                @foreach (var y in years) { <option value="@y.AcademicYearId" selected="@y.IsActive">@y.Name</option> }
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-medium mb-1">Program</label>
+            <select name="ProgramId" class="cms-input">
+                @foreach (var p in programs) { <option value="@p.ProgramId">@p.Code — @p.Name</option> }
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-medium mb-1">Marks Weight</label>
+            <input name="MarksWeight" type="number" step="0.05" value="0.70" class="cms-input tabular-nums" />
+        </div>
+        <div>
+            <label class="block text-xs font-medium mb-1">Entrance Weight</label>
+            <input name="EntranceWeight" type="number" step="0.05" value="0.30" class="cms-input tabular-nums" />
+        </div>
+        <button type="submit" class="cms-btn-primary text-sm">Generate Merit List</button>
+    </form>
+
+    @if (Model is not null)
+    {
+        <div class="cms-card p-5 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="font-semibold">@Model.Header.ProgramCode — @Model.Header.AcademicYearName (@Model.Header.Status)</h2>
+                <span class="text-xs text-[var(--cms-text-muted)]">@Model.Items.Count ranked applicants</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <thead class="border-b border-[var(--cms-border)] text-xs uppercase text-[var(--cms-text-muted)]">
+                        <tr><th class="py-2">Rank</th><th class="py-2">App No</th><th class="py-2">Name</th><th class="py-2">Category / Quota</th><th class="py-2">Score</th><th class="py-2">Status</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-[var(--cms-border)]">
+                        @foreach (var item in Model.Items)
+                        {
+                            <tr>
+                                <td class="py-2 font-semibold tabular-nums">#@item.Rank</td>
+                                <td class="py-2 cms-mono"><a asp-controller="Applications" asp-action="Detail" asp-route-id="@item.ApplicationId" class="text-[var(--cms-primary)] hover:underline">@item.ApplicationNo</a></td>
+                                <td class="py-2">@item.FirstName @item.LastName</td>
+                                <td class="py-2">@item.Category / @item.QuotaType</td>
+                                <td class="py-2 tabular-nums font-medium">@item.Score.ToString("0.00")</td>
+                                <td class="py-2">@item.ApplicationStatus</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>

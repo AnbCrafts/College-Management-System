@@ -1,0 +1,92 @@
+namespace CMS.DataAccess.Core;
+
+/// <summary>
+/// Authoritative catalog of all CMS schema stored procedures.
+/// Zero inline SQL is permitted in application code.
+/// </summary>
+public static class StoredProcedures
+{
+    // System / Health
+    public const string SysPing = "CMS.usp_SYS_Ping";
+
+    // Auth & RBAC
+    public const string AuthValidateLogin = "CMS.usp_AUTH_User_ValidateLogin";
+    public const string AuthRecordLoginAttempt = "CMS.usp_AUTH_User_RecordLoginAttempt";
+    public const string AuthRefreshTokenRotate = "CMS.usp_AUTH_RefreshToken_Rotate";
+    public const string AuthOtpCreate = "CMS.usp_AUTH_Otp_Create";
+    public const string AuthOtpVerify = "CMS.usp_AUTH_Otp_Verify";
+    public const string AuthOtpResend = "CMS.usp_AUTH_Otp_Resend";
+    public const string AuthSessionRevoke = "CMS.usp_AUTH_Session_Revoke";
+    public const string AuthSessionListByUser = "CMS.usp_AUTH_Session_ListByUser";
+    public const string AuthLoginHistoryListByUser = "CMS.usp_AUTH_LoginHistory_ListByUser";
+    public const string AuthUserGetProfile = "CMS.usp_AUTH_User_GetProfile";
+    public const string AuthPasswordResetOrChange = "CMS.usp_AUTH_Password_ResetOrChange";
+    public const string AuthUserSearch = "CMS.usp_AUTH_User_Search";
+    public const string AuthUserUpsert = "CMS.usp_AUTH_User_Upsert";
+    public const string AuthUserAdminAction = "CMS.usp_AUTH_User_AdminAction";
+    public const string AuthRolePermissionsManage = "CMS.usp_AUTH_Role_PermissionsManage";
+
+    // Master Data
+    public const string MstAcademicYearActivate = "CMS.usp_MST_AcademicYear_Activate";
+    public const string MstCatalogCrud = "CMS.usp_MST_Catalog_CRUD";
+    public const string MstGradeSchemeManage = "CMS.usp_MST_GradeScheme_Manage";
+    public const string MstInstitutionProfileGetUpdate = "CMS.usp_MST_InstitutionProfile_GetUpdate";
+    public const string MstCatalogBulkImport = "CMS.usp_MST_Catalog_BulkImport";
+
+    // Admissions
+    public const string AdmApplicationInsert = "CMS.usp_ADM_Application_Insert";
+    public const string AdmApplicationTransitionStatus = "CMS.usp_ADM_Application_TransitionStatus";
+    public const string AdmMeritListGenerate = "CMS.usp_ADM_MeritList_Generate";
+    public const string AdmMeritListGet = "CMS.usp_ADM_MeritList_Get";
+    public const string AdmApplicationConfirmToStudent = "CMS.usp_ADM_Application_ConfirmToStudent";
+    public const string AdmApplicationSearch = "CMS.usp_ADM_Application_Search";
+    public const string AdmApplicationGetDetail = "CMS.usp_ADM_Application_GetDetail";
+    public const string AdmApplicationDocumentManage = "CMS.usp_ADM_ApplicationDocument_Manage";
+    public const string AdmQuotaGetUpdate = "CMS.usp_ADM_Quota_GetUpdate";
+    public const string AdmAnalyticsGet = "CMS.usp_ADM_Analytics_Get";
+
+    // Student Information System (SIS)
+    public const string StuStudentSearch = "CMS.usp_STU_Student_Search";
+    public const string StuStudentGet360 = "CMS.usp_STU_Student_Get360";
+    public const string StuPromotionExecute = "CMS.usp_STU_Promotion_Execute";
+    public const string StuProfileUpdateRequestDecide = "CMS.usp_STU_ProfileUpdateRequest_Decide";
+    public const string StuStudentUpsertAndStatus = "CMS.usp_STU_Student_UpsertAndStatus";
+    public const string StuGuardianLink = "CMS.usp_STU_Guardian_Link";
+    public const string StuDocumentManage = "CMS.usp_STU_Document_Manage";
+    public const string StuProfileUpdateRequestSubmitList = "CMS.usp_STU_ProfileUpdateRequest_SubmitList";
+
+    // Faculty & Staff
+    public const string FacLeaveApply = "CMS.usp_FAC_Leave_Apply";
+    public const string FacLeaveDecide = "CMS.usp_FAC_Leave_Decide";
+    public const string FacEmployeeManage = "CMS.usp_FAC_Employee_Manage";
+    public const string FacSubjectAllocationManage = "CMS.usp_FAC_SubjectAllocation_Manage";
+    public const string FacLeaveQueryAndTypes = "CMS.usp_FAC_Leave_QueryAndTypes";
+    public const string FacFeedbackCycleManage = "CMS.usp_FAC_FeedbackCycle_Manage";
+    public const string FacFeedbackSubmit = "CMS.usp_FAC_Feedback_Submit";
+    public const string FacWorkloadAndFeedbackReport = "CMS.usp_FAC_WorkloadAndFeedback_Report";
+
+    // Timetable
+    public const string TtEntryUpsert = "CMS.usp_TT_Entry_Upsert";
+    public const string TtTimetableGet = "CMS.usp_TT_Timetable_Get";
+    public const string TtReferenceCrud = "CMS.usp_TT_Reference_CRUD";
+    public const string TtSubstitutionManage = "CMS.usp_TT_Substitution_Manage";
+
+    // Attendance
+    public const string AttAttendanceSaveBulk = "CMS.usp_ATT_Attendance_SaveBulk";
+    public const string AttReportShortage = "CMS.usp_ATT_Report_Shortage";
+    public const string AttBiometricSyncBatch = "CMS.usp_ATT_Biometric_SyncBatch";
+    public const string AttSessionGetAndEdit = "CMS.usp_ATT_Session_GetAndEdit";
+    public const string AttEditRequestManage = "CMS.usp_ATT_EditRequest_Manage";
+    public const string AttStudentSummaryAndAlerts = "CMS.usp_ATT_StudentSummaryAndAlerts";
+    public const string AttCondonationManage = "CMS.usp_ATT_Condonation_Manage";
+    public const string AttReportsAndStaffQuery = "CMS.usp_ATT_ReportsAndStaffQuery";
+
+    // Communication / Outbox
+    public const string ComNotificationsDequeueBatch = "CMS.usp_COM_Notifications_DequeueBatch";
+    public const string ComNotificationQueryAndRead = "CMS.usp_COM_Notification_QueryAndRead";
+
+    // Reports & Audit
+    public const string RptDashboardAdmin = "CMS.usp_RPT_Dashboard_Admin";
+    public const string AudAuditLogSearch = "CMS.usp_AUD_AuditLog_Search";
+    public const string AudAuditLogInsert = "CMS.usp_AUD_AuditLog_Insert";
+}

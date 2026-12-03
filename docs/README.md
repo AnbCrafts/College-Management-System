@@ -33,7 +33,7 @@ Centralized, API-first web platform for admissions, student records, academics, 
 | **UI & Client Scripting** | Bootstrap 5 / Tailwind CSS, jQuery, DataTables, Chart.js, SweetAlert2 | `Tailwind CSS v4` (primary) *(or `Bootstrap 5.3.9`; Decision `D-01`, never mixed on same page)* · `aspnet-client-validation` (vanilla JS, zero jQuery) · `Chart.js 4.6.2` · `SweetAlert2 11.26.26` · `@microsoft/signalr` |
 | **API & Core Libraries** | ASP.NET Core 8 Web API (LTS) *(EOS `10-Nov-2026`)* | **`.NET 10 LTS` (`10.0.15`, SDK `10.0.404`, supported to `14-Nov-2028`)** (`CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, `CMS.Tests`) |
 | **API Docs, Auth & Security** | Swagger, JWT Bearer, FluentValidation, HtmlSanitizer | `Microsoft.AspNetCore.OpenApi 10.0.15` + `Scalar.AspNetCore 2.16.20` (or `Swashbuckle.AspNetCore 11.0.1`) · `JwtBearer 10.0.15` + `Microsoft.IdentityModel.Tokens 8.23.0` · `FluentValidation 12.2.0` · `HtmlSanitizer 11.0.74` · `PBKDF2-HMAC-SHA256 (>= 600,000 iterations)` (`BCrypt.Net-Next 4.2.0` noted compatible) |
-| **Data Access & Database** | ADO.NET + SPs only (`no ORM`), SQL Server 2019/2022 | **`SQL Server 2025 (17.x) CU11`** (`SQL Server 2022 CU28` compatible) · `EF Core 10` + `Dapper` (`Microsoft.Data.SqlClient 8.0.0`) · `Microsoft.SqlServer.DacFx 170.6.60` · Parameterized queries & `usp_*` Stored Procedures / TVPs |
+| **Data Access & Database** | ADO.NET + SPs only (`no ORM`), SQL Server 2019/2022 | **`SQL Server 2025 (17.x) CU11`** (`SQL Server 2022 CU28` compatible) · **Pure ADO.NET (`Microsoft.Data.SqlClient 8.0.0`)** · `CommandType.StoredProcedure` & TVPs only (`CMS.usp_*`; zero ORM/EF/Dapper) |
 | **Reporting & Exports** | RDLC / QuestPDF / ClosedXML | `QuestPDF 2026.9.2` (A4 PDFs) · `ClosedXML 0.105.1` (MIT Excel) |
 | **Logging & Monitoring** | Serilog (file + SQL), NLog/ELMAH | `Serilog 4.4.1` (`AspNetCore 11.0.0`, `File 7.0.0`, `MSSqlServer 8.1.0`) unified across `CMS.Api` and `CMS.Web` |
 | **Testing & Security QA** | xUnit/MSTest, Moq, Playwright/Selenium, Postman/Newman, JMeter, ZAP | `xunit.v3 4.0.3` · `Moq 4.21.0` · `AwesomeAssertions 9.6.0` · `Testcontainers.MsSql` + `Respawn 7.0.0` · `Microsoft.Playwright 1.65.1` (+ `axe-core`) · `Postman 12.x` + `postman-cli 1.94.0` · `Apache JMeter 5.6.3` · `OWASP ZAP 2.17.1` |
@@ -85,7 +85,7 @@ Centralized, API-first web platform for admissions, student records, academics, 
 │   ├── CMS.Web/                            # ASP.NET Core MVC / Razor Pages (.NET 10 LTS) — areas per module
 │   ├── CMS.Api/                            # ASP.NET Core 10 LTS REST API (/api/v1) + SignalR
 │   ├── CMS.Business/                       # .NET 10 LTS services, domain rules, FluentValidation, QuestPDF
-│   ├── CMS.DataAccess/                     # .NET 10 LTS EF Core 10 + Dapper repositories (SPs & TVPs)
+│   ├── CMS.DataAccess/                     # .NET 10 LTS ADO.NET (Microsoft.Data.SqlClient) SPs & TVPs only
 │   ├── CMS.Models/                         # .NET 10 LTS shared DTOs & envelopes
 │   └── CMS.Database/                       # SSDT .sqlproj (3NF tables, SPs, TVPs, seed scripts)
 └── tests/
@@ -142,13 +142,12 @@ Centralized, API-first web platform for admissions, student records, academics, 
 
 | Task | Planned Command (Run from `<repo-root>/`) |
 |---|---|
-| **Build API, Libs & `.NET 10` Tests** | `dotnet build src/CMS.Api/CMS.Api.csproj` (or `.NET 10` solution filter) |
-| **Build Web UI (`.NET Fx 4.8.1`)** | `msbuild src/CMS.Web/CMS.Web.csproj /t:Restore;Build` (or Visual Studio) |
-| **Build DB DACPAC (SSDT)** | `msbuild src/CMS.Database/CMS.Database.sqlproj /p:Configuration=Release` |
-| **Publish DB Local** | `sqlpackage /Action:Publish /SourceFile:src/CMS.Database/bin/Release/CMS.Database.dacpac /TargetServerName:. /TargetDatabaseName:CMS` |
+| **Build Solution (`.NET 10 LTS`)** | `dotnet build CMS.slnx` |
+| **Build Web UI / API** | `dotnet build src/CMS.Web/CMS.Web.csproj` · `dotnet build src/CMS.Api/CMS.Api.csproj` |
+| **Run SQL Scripts (`DB/`)** | `sqlcmd -S . -E -C -d CMS -i DB\CMS_tables.sql` (plus `CMS_Procedures_*.sql` & `CMS_sample_data.sql`) |
 | **Run API** | `dotnet run --project src/CMS.Api` |
-| **Run Web UI** | IIS Express from Visual Studio (`CMS.Web`) or `iisexpress` |
-| **Run Unit Tests** | `dotnet test tests/CMS.Tests.Unit` (plus VS Test / `vstest.console.exe` for `CMS.Web` Fx tests) |
+| **Run Web UI** | `dotnet run --project src/CMS.Web` |
+| **Run Unit Tests** | `dotnet test tests/CMS.Tests.Unit` |
 | **Run E2E & API SIT** | `dotnet test tests/CMS.Tests.E2E` (`Playwright 1.65.1`) & `postman collection run` (`postman-cli 1.94.0` / `newman 6.2.3`) |
 
 ---

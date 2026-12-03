@@ -1,12 +1,5 @@
-@model (string Title, string Description, string? CtaText, string? CtaUrl)
-<div class="cms-card p-10 text-center flex flex-col items-center justify-center gap-3">
-    <div class="w-12 h-12 rounded-full flex items-center justify-center text-xl" style="background: var(--cms-primary-soft); color: var(--cms-primary);">
-        📭
-    </div>
-    <h3 class="text-base font-semibold">@Model.Title</h3>
-    <p class="text-sm max-w-md" style="color: var(--cms-text-muted);">@Model.Description</p>
-    @if (!string.IsNullOrWhiteSpace(Model.CtaText) && !string.IsNullOrWhiteSpace(Model.CtaUrl))
-    {
-        <a href="@Model.CtaUrl" class="cms-btn-primary mt-2">@Model.CtaText</a>
-    }
+@model (string Title, string Description)
+<div class="cms-card p-8 text-center">
+    <h3 class="text-base font-semibold text-[var(--cms-text)]">@Model.Title</h3>
+    <p class="mt-1 text-sm text-[var(--cms-text-muted)]">@Model.Description</p>
 </div>

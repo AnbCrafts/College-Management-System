@@ -1,0 +1,88 @@
+@model PagedResult<UserListItemDto>
+@{
+    var filter = ViewBag.Filter as UserSearchFilter ?? new UserSearchFilter();
+}
+<div class="max-w-6xl mx-auto space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <h1 class="text-xl font-semibold">Users &amp; Accounts</h1>
+            <p class="text-sm text-[var(--cms-text-muted)]">Manage portal credentials, lockouts, and role assignments.</p>
+        </div>
+        <a asp-action="Create" class="cms-btn-primary text-sm">+ New User</a>
+    </div>
+
+    <form method="get" class="cms-card p-4 flex flex-col sm:flex-row gap-3">
+        <input type="text" name="Search" value="@filter.Search" placeholder="Search username or email..." class="cms-input flex-1" />
+        <button type="submit" class="cms-btn-secondary text-sm">Filter</button>
+    </form>
+
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="~/Views/Shared/_EmptyState.cshtml" model='("No users found", "Adjust your search filter or create a new user.")' />
+    }
+    else
+    {
+        <div class="cms-card overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead class="border-b border-[var(--cms-border)] text-xs uppercase text-[var(--cms-text-muted)]">
+                    <tr>
+                        <th class="px-4 py-3">Username</th>
+                        <th class="px-4 py-3">Email</th>
+                        <th class="px-4 py-3">Roles</th>
+                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--cms-border)]">
+                    @foreach (var u in Model.Items)
+                    {
+                        var isLocked = u.LockoutUntil.HasValue && u.LockoutUntil.Value > DateTime.UtcNow;
+                        <tr class="hover:bg-[var(--cms-bg)]/50">
+                            <td class="px-4 py-3 font-medium">@u.UserName</td>
+                            <td class="px-4 py-3 text-[var(--cms-text-muted)]">@(u.Email ?? "—")</td>
+                            <td class="px-4 py-3">@u.RolesSummary</td>
+                            <td class="px-4 py-3">
+                                @if (isLocked)
+                                {
+                                    <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--cms-warning)]/15 text-[var(--cms-warning)]">Locked</span>
+                                }
+                                else if (u.IsActive)
+                                {
+                                    <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--cms-success)]/15 text-[var(--cms-success)]">Active</span>
+                                }
+                                else
+                                {
+                                    <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--cms-error)]/15 text-[var(--cms-error)]">Inactive</span>
+                                }
+                            </td>
+                            <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                                @if (isLocked)
+                                {
+                                    <form asp-action="Action" method="post" class="inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@u.UserId" />
+                                        <input type="hidden" name="op" value="Unlock" />
+                                        <button type="submit" class="text-xs font-medium text-[var(--cms-primary)] hover:underline">Unlock</button>
+                                    </form>
+                                }
+                                <form asp-action="Action" method="post" class="inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@u.UserId" />
+                                    <input type="hidden" name="op" value="@(u.IsActive ? "Deactivate" : "Activate")" />
+                                    <button type="submit" class="text-xs font-medium text-[var(--cms-text-muted)] hover:underline">@(u.IsActive ? "Deactivate" : "Activate")</button>
+                                </form>
+                                <form asp-action="Action" method="post" class="inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@u.UserId" />
+                                    <input type="hidden" name="op" value="ForceReset" />
+                                    <button type="submit" class="text-xs font-medium text-[var(--cms-warning)] hover:underline">Reset Pwd</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <partial name="~/Views/Shared/_Pagination.cshtml" model='(Model.Page, Model.PageSize, Model.TotalCount, "/Admin/Users")' />
+    }
+</div>

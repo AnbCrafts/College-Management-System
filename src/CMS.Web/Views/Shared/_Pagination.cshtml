@@ -1,31 +1,20 @@
-@model (int PageNo, int PageSize, int TotalCount, string BaseUrl)
+@model (int Page, int PageSize, int TotalCount, string BaseUrl)
 @{
-    var totalPages = Math.Max(1, (int)Math.Ceiling((double)Model.TotalCount / Math.Max(1, Model.PageSize)));
-    var start = Model.TotalCount == 0 ? 0 : ((Model.PageNo - 1) * Model.PageSize) + 1;
-    var end = Math.Min(Model.TotalCount, Model.PageNo * Model.PageSize);
-    var sep = Model.BaseUrl.Contains('?') ? "&" : "?";
+    var totalPages = Model.PageSize > 0 ? (int)Math.Ceiling((double)Model.TotalCount / Model.PageSize) : 1;
 }
-<div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t text-sm" style="border-color: var(--cms-border);">
-    <div class="tabular-nums" style="color: var(--cms-text-muted);">
-        Showing <strong style="color: var(--cms-text);">@start–@end</strong> of <strong style="color: var(--cms-text);">@Model.TotalCount</strong> records
+@if (totalPages > 1)
+{
+    <div class="mt-4 flex items-center justify-between text-sm text-[var(--cms-text-muted)]">
+        <span class="tabular-nums">Page @Model.Page of @totalPages (@Model.TotalCount total)</span>
+        <div class="flex items-center gap-2">
+            @if (Model.Page > 1)
+            {
+                <a href="@($"{Model.BaseUrl}?page={Model.Page - 1}&pageSize={Model.PageSize}")" class="cms-btn-secondary text-xs">Previous</a>
+            }
+            @if (Model.Page < totalPages)
+            {
+                <a href="@($"{Model.BaseUrl}?page={Model.Page + 1}&pageSize={Model.PageSize}")" class="cms-btn-secondary text-xs">Next</a>
+            }
+        </div>
     </div>
-    <nav aria-label="Pagination" class="flex items-center gap-1.5">
-        @if (Model.PageNo > 1)
-        {
-            <a href="@($"{Model.BaseUrl}{sep}pageNo={Model.PageNo - 1}")" class="cms-btn-secondary !h-8 !px-3 !text-xs">Previous</a>
-        }
-        else
-        {
-            <span class="cms-btn-secondary !h-8 !px-3 !text-xs opacity-50 cursor-not-allowed" aria-disabled="true">Previous</span>
-        }
-        <span class="px-2.5 text-xs font-medium tabular-nums">Page @Model.PageNo / @totalPages</span>
-        @if (Model.PageNo < totalPages)
-        {
-            <a href="@($"{Model.BaseUrl}{sep}pageNo={Model.PageNo + 1}")" class="cms-btn-secondary !h-8 !px-3 !text-xs">Next</a>
-        }
-        else
-        {
-            <span class="cms-btn-secondary !h-8 !px-3 !text-xs opacity-50 cursor-not-allowed" aria-disabled="true">Next</span>
-        }
-    </nav>
-</div>
+}

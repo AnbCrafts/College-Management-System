@@ -1,35 +1,36 @@
-using CMS.Web.Services;
+using System.Diagnostics;
+using CMS.Web.Models;
+using CMS.Web.Services.ApiClient;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CMS.Web.Controllers;
 
 public class HomeController : Controller
 {
-    private readonly Day2DemoStore _store;
+    private readonly ICmsApiClient _api;
 
-    public HomeController(Day2DemoStore store)
-    {
-        _store = store;
-    }
+    public HomeController(ICmsApiClient api) => _api = api;
 
-    public IActionResult Index()
+    [AllowAnonymous]
+    public async Task<IActionResult> Index(CancellationToken ct)
     {
-        lock (_store.Sync)
+        ViewData["Title"] = "Dashboard";
+        try
         {
-            ViewBag.TotalApplications = _store.Applications.Count;
-            ViewBag.AdmittedCount = _store.Applications.Count(a => a.Status == "Admitted");
-            ViewBag.TotalStudents = _store.Students.Count;
-            ViewBag.ShortageStudents = _store.Students.Count(s => s.AttendancePercent < 75m);
-            ViewBag.PendingLeaves = _store.Leaves.Count(l => l.Status == "Pending");
-            ViewBag.TimetableEntries = _store.Timetable.Count;
-            ViewBag.SessionsSaved = _store.AttendanceSessions.Count;
-            ViewBag.PendingEdits = _store.EditRequests.Count(e => e.Status == "Pending");
+            var ready = await _api.GetAsync<object>("health/ready", ct);
+            ViewBag.ApiStatus = ready is not null ? "Connected" : "Degraded";
+        }
+        catch
+        {
+            ViewBag.ApiStatus = "Offline";
         }
         return View();
     }
 
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()
     {
-        return View();
+        return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
     }
 }

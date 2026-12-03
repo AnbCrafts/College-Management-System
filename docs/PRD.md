@@ -19,7 +19,7 @@
 | `0.5` | `20-Nov-2026` | PM / Business Analyst | Module requirements, NFRs, architecture added |
 | `1.0` | `01-Dec-2026` | Project Manager | Baseline version issued for stakeholder sign-off |
 | `1.1 (Doc-Suite Sync)` | `02-Dec-2026` | PMO / Architecture Team | `[Production-Grade Upgrade]` Full alignment of all 79 FRs, BR-01..11, NFR-01..12, §18.1 acceptance scenarios, canonical `ApplicationNo` flow, and R2 Dec 2026 LTS stack standardization |
-| `1.2 (Tech Stack Modernization)` | `02-Dec-2026` | Architecture Team | `[Tech Stack Upgrade]` Upgraded `CMS.Web` to **ASP.NET Core MVC / Razor Pages (`.NET 10 LTS`)**, `CMS.Models` to **`.NET 10 LTS`**, `CMS.DataAccess` to **EF Core 10 + Dapper**, UI to **Tailwind CSS v4** (or Bootstrap 5.3), PDF/Excel to **QuestPDF + ClosedXML**, Background Jobs to **`IHostedService` / Hangfire**, and Testing to **xUnit + Testcontainers + Playwright** |
+| `1.2 (Tech Stack Modernization)` | `02-Dec-2026` | Architecture Team | `[Tech Stack Upgrade]` Upgraded `CMS.Web` to **ASP.NET Core MVC / Razor Pages (`.NET 10 LTS`)**, `CMS.Models` to **`.NET 10 LTS`**, UI to **Tailwind CSS v4**, Data Access strictly retained as **pure ADO.NET (`Microsoft.Data.SqlClient 8.0.0`) + Stored Procedures only** (zero ORM), PDF/Excel to **QuestPDF + ClosedXML**, Background Jobs to **`IHostedService` / Hangfire**, and Testing to **xUnit + Playwright** |
 
 ### Approval & Sign-Off Summary `[Baseline: CMS-PRD-BRD-001 v1.0]` (§2, §22)
 
@@ -355,7 +355,7 @@ All solution projects standardize on **`.NET 10 LTS`** (supported through `14-No
 | **UI Styling** | **Tailwind CSS v4** *(or **Bootstrap 5.3**)* | Utility-first responsive UI (`360 px`–`1920 px`, WCAG 2.1 AA); never mix Bootstrap and Tailwind on the same page (`D-01`) |
 | **Shared Models (`CMS.Models`)** | **`.NET 10 LTS`** (C# 14) | Full C# 14 features (`required`, records, primary constructors); no `.NET Standard 2.0` bridge needed |
 | **Core API (`CMS.Api`)** | **`.NET 10 LTS`** (ASP.NET Core Web API + OpenAPI/Scalar + SignalR) | Built-in `.NET 10` OpenAPI + Scalar UI, `HybridCache` / `OutputCache`, rate limiting, and real-time SignalR hubs |
-| **Data Access (`CMS.DataAccess`)** | **EF Core 10 + Dapper** (`Microsoft.Data.SqlClient 8.0.0`) | `EF Core 10` for domain CRUD/migrations + `Dapper` for high-throughput stored procedures, TVPs, and complex MIS reports |
+| **Data Access (`CMS.DataAccess`)** | **ADO.NET (`Microsoft.Data.SqlClient 8.0.0`) — Stored Procedures & TVPs only** | Zero ORM (`EF Core`/`Dapper` prohibited per `CMS-PRD-BRD-001 §9.5`); `CommandType.StoredProcedure` only against `CMS.usp_*` |
 | **Database** | **`SQL Server 2025 (17.x) CU11`** (`SQL Server 2022 CU28` compatible) + **SSDT (`DacFx 170.6.60`) / DbUp** | `SEQUENCE`, `TVP`, `TDE`, `ROWVERSION`, `UPDLOCK/HOLDLOCK` for receipt/enrolment concurrency |
 | **PDF / Reports / Excel** | **QuestPDF** + **ClosedXML** | Pure `.NET 10` cross-platform PDF generation (receipts, hall tickets, grade cards, certificates) and Excel bulk import/export; replaces legacy `wkhtmltopdf`/`Rotativa` |
 | **Background Jobs & Outbox** | **`IHostedService` / Hangfire** (or **Quartz.NET**) | Reliable Outbox worker for async email/SMS, `< 75%` attendance alerts, and payment webhook retries |
@@ -425,7 +425,7 @@ All solution projects standardize on **`.NET 10 LTS`** (supported through `14-No
 ## 8. Risks, Assumptions, Constraints, Dependencies & Open Questions `[Baseline: CMS-PRD-BRD-001 v1.0 §§15, 17]`
 
 - **Risks (`R-01`–`R-09`):** Scope creep (`R-01`, High/High), poor legacy data (`R-02`, High/Med), user resistance (`R-03`, Med/High), exam rule ambiguity (`R-04`, Med/High), payment gateway delays (`R-05`, Med/Med), peak-load performance (`R-06`, Med/High), security breach/leak (`R-07`, Low/High), attrition (`R-08`, Med/Med). *(`R-09` MVC 5 LTS risk is retired by upgrading `CMS.Web` to ASP.NET Core MVC / Razor Pages on `.NET 10 LTS`.)* Full triggers, mitigations, and contingency plans are governed in `GOVERNANCE_RISK_CHANGE.md` §6.
-- **Constraints (`C-01..05`):** Parameterized queries/SPs only (`EF Core 10` + `Dapper` with `Microsoft.Data.SqlClient 8.0.0`), all projects standardized on **`.NET 10 LTS`** (`CMS.Web`, `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, `CMS.Tests`), go-live before next admission cycle (`W27`), Decision `D-01` prohibiting Bootstrap + Tailwind mixing on the same page, and least-privilege `cms_app` DB login.
+- **Constraints (`C-01..05`):** Stored procedures only via **`Microsoft.Data.SqlClient 8.0.0`** (zero ORM / zero inline SQL), all projects standardized on **`.NET 10 LTS`** (`CMS.Web`, `CMS.Api`, `CMS.Business`, `CMS.DataAccess`, `CMS.Models`, `CMS.Tests`), go-live before next admission cycle (`W27`), Decision `D-01` prohibiting Bootstrap + Tailwind mixing on the same page, and least-privilege `cms_app` DB login (`EXECUTE`-only on `SCHEMA::CMS`).
 
 ### 8.1 Open Questions & Bound Closure Dates
 
@@ -444,7 +444,7 @@ All solution projects standardize on **`.NET 10 LTS`** (supported through `14-No
 
 | Term | Definition |
 |---|---|
-| **ADO.NET / Dapper / EF Core** | Data-access stack (`EF Core 10` + `Dapper` over `Microsoft.Data.SqlClient`) for parameterized queries and stored procedures |
+| **ADO.NET (`SqlClient`)** | Data-access stack (`Microsoft.Data.SqlClient 8.0.0`) executing `CommandType.StoredProcedure` and TVPs only (zero ORM) |
 | **API** | Application Programming Interface — here, the ASP.NET Core `.NET 10` REST service (`/api/v1`) |
 | **BRD / PRD** | Business Requirements Document / Product Requirements Document |
 | **CGPA / SGPA** | Cumulative / Semester Grade Point Average |

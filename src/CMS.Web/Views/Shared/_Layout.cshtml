@@ -1,192 +1,173 @@
 ﻿@{
-    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "Home";
-    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
-    string NavClass(string ctrl, string? act = null)
-    {
-        var active = string.Equals(currentController, ctrl, StringComparison.OrdinalIgnoreCase) &&
-                     (act == null || string.Equals(currentAction, act, StringComparison.OrdinalIgnoreCase));
-        return active
-            ? "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold border-l-4"
-            : "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:opacity-90 transition";
-    }
-    string NavStyle(string ctrl, string? act = null)
-    {
-        var active = string.Equals(currentController, ctrl, StringComparison.OrdinalIgnoreCase) &&
-                     (act == null || string.Equals(currentAction, act, StringComparison.OrdinalIgnoreCase));
-        return active
-            ? "background: var(--cms-primary-soft); color: var(--cms-primary); border-color: var(--cms-primary);"
-            : "color: var(--cms-text);";
-    }
+    var title = ViewData["Title"]?.ToString() ?? "CMS";
+    var isAuth = User.Identity?.IsAuthenticated == true;
+    var displayName = User.FindFirst("display_name")?.Value ?? User.Identity?.Name ?? "Guest";
+    var isSa = User.IsInRole("SA");
+    var isRg = User.IsInRole("RG");
+    var area = ViewContext.RouteData.Values["area"]?.ToString();
+    var ctrl = ViewContext.RouteData.Values["controller"]?.ToString();
 }
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - CMS Day 2</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <script src="https://cdn.jsdelivr.net/npm/@@tailwindcss/browser@4"></script>
+    <title>@title — College Management System</title>
     <link rel="stylesheet" href="~/css/theme.css" asp-append-version="true" />
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.26/dist/sweetalert2.all.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
 </head>
-<body class="min-h-screen flex flex-col">
-    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 cms-btn-primary">
-        Skip to main content
-    </a>
-
-    <!-- Toast Container -->
-    <div id="cms-toast-container" class="cms-toast-container" aria-live="polite"></div>
-
+<body class="min-h-screen flex flex-col antialiased">
     <!-- Top Sticky Navbar -->
-    <header class="sticky top-0 z-40 h-16 border-b px-4 lg:px-6 flex items-center justify-between gap-4"
-            style="background: var(--cms-surface); border-color: var(--cms-border);">
+    <header class="sticky top-0 z-40 h-14 border-b border-[var(--cms-border)] bg-[var(--cms-surface)] px-4 flex items-center justify-between gap-4">
         <div class="flex items-center gap-3">
-            <button type="button" onclick="cmsUI.toggleSidebar()" aria-label="Toggle navigation menu"
-                    class="lg:hidden p-2 rounded-lg border" style="border-color: var(--cms-border);">
-                ☰
-            </button>
-            <a asp-controller="Home" asp-action="Index" class="flex items-center gap-2.5">
-                <span class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-white text-sm"
-                      style="background: var(--cms-primary);">CMS</span>
-                <div>
-                    <div class="font-semibold text-sm leading-tight">College Management System</div>
-                    <div class="text-xs" style="color: var(--cms-text-muted);">Day 2 UI · Admissions, SIS, Faculty, Timetable &amp; Attendance</div>
-                </div>
+            @if (isAuth)
+            {
+                <button type="button" id="cms-sidebar-toggle" aria-label="Toggle navigation menu"
+                        class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-md border border-[var(--cms-border)] text-[var(--cms-text)] hover:bg-[var(--cms-bg)]">
+                    <span class="text-lg leading-none">&#9776;</span>
+                </button>
+            }
+            <a asp-area="" asp-controller="Home" asp-action="Index" class="flex items-center gap-2 font-semibold text-base text-[var(--cms-primary)]">
+                <span class="inline-flex w-8 h-8 rounded-md bg-[var(--cms-primary)] text-white items-center justify-center text-sm font-bold">CMS</span>
+                <span class="hidden sm:inline">College Management System</span>
             </a>
         </div>
 
-        <div class="flex items-center gap-2.5">
-            <span class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium"
-                  style="background: var(--cms-success-soft); color: var(--cms-success);">
-                ● Day 2 Preview (In-Memory)
-            </span>
-            <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle dark mode"
-                    class="w-9 h-9 rounded-lg border flex items-center justify-center text-sm"
-                    style="border-color: var(--cms-border);">
-                <span id="theme-toggle-icon">🌙</span>
+        <div class="flex items-center gap-3">
+            <button type="button" id="cms-theme-toggle" title="Toggle theme"
+                    class="px-2.5 py-1.5 text-xs font-medium rounded-md border border-[var(--cms-border)] text-[var(--cms-text-muted)] hover:text-[var(--cms-text)]">
+                Theme
             </button>
-            <div class="hidden sm:flex items-center gap-2 pl-2 border-l" style="border-color: var(--cms-border);">
-                <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold text-white"
-                     style="background: var(--cms-accent);">RG</div>
-                <div class="text-xs">
-                    <div class="font-semibold">Registrar / HOD</div>
-                    <div style="color: var(--cms-text-muted);">Academic Year 2026–27</div>
+            @if (isAuth)
+            {
+                <div class="hidden sm:flex flex-col text-right leading-tight">
+                    <span class="text-sm font-medium text-[var(--cms-text)]">@displayName</span>
+                    <span class="text-xs text-[var(--cms-text-muted)]">@string.Join(", ", User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))</span>
                 </div>
-            </div>
+                <a asp-area="" asp-controller="Account" asp-action="ChangePassword" class="text-xs font-medium text-[var(--cms-primary)] hover:underline">Password</a>
+                <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-md border border-[var(--cms-border)] text-[var(--cms-text)] hover:bg-[var(--cms-bg)]">
+                        Sign out
+                    </button>
+                </form>
+            }
+            else
+            {
+                <a asp-area="" asp-controller="Account" asp-action="Login" class="cms-btn-primary text-sm">Sign in</a>
+            }
         </div>
     </header>
 
-    <div class="flex-1 flex relative">
-        <!-- Mobile Sidebar Backdrop -->
-        <div id="cms-sidebar-backdrop" onclick="cmsUI.toggleSidebar()"
-             class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden"></div>
+    <!-- Toast Container -->
+    <div id="cms-toast-container" class="cms-toast-container" aria-live="polite">
+        @if (TempData["ToastSuccess"] is string okMsg)
+        {
+            <div role="status" data-auto-dismiss="4000" class="cms-toast flex items-start gap-2 px-4 py-3 rounded-lg border border-[var(--cms-success)] bg-[var(--cms-surface)] text-sm shadow-md">
+                <span class="font-semibold text-[var(--cms-success)]">Success:</span>
+                <span class="flex-1">@okMsg</span>
+                <button type="button" onclick="this.parentElement.remove()" class="text-xs text-[var(--cms-text-muted)]">&times;</button>
+            </div>
+        }
+        @if (TempData["ToastError"] is string errMsg)
+        {
+            <div role="alert" class="cms-toast flex items-start gap-2 px-4 py-3 rounded-lg border border-[var(--cms-error)] bg-[var(--cms-surface)] text-sm shadow-md">
+                <span class="font-semibold text-[var(--cms-error)]">Error:</span>
+                <span class="flex-1">@errMsg</span>
+                <button type="button" onclick="this.parentElement.remove()" class="text-xs text-[var(--cms-text-muted)]">&times;</button>
+            </div>
+        }
+    </div>
 
-        <!-- Left Collapsible Sidebar -->
-        <aside id="cms-sidebar"
-               class="fixed lg:static inset-y-0 left-0 z-30 w-64 shrink-0 border-r p-4 overflow-y-auto transform -translate-x-full lg:translate-x-0 transition-transform duration-200"
-               style="background: var(--cms-surface); border-color: var(--cms-border);">
-            <nav aria-label="Day 2 Modules" class="space-y-6">
-                <div>
-                    <a asp-controller="Home" asp-action="Index" class="@NavClass("Home", "Index")" style="@NavStyle("Home", "Index")">
-                        <span>🏠</span><span>Day 2 Hub</span>
+    <div class="flex-1 flex">
+        @if (isAuth)
+        {
+            <!-- Left Collapsible Sidebar -->
+            <aside id="cms-sidebar" class="hidden lg:block w-60 shrink-0 border-r border-[var(--cms-border)] bg-[var(--cms-surface)] p-4">
+                <nav aria-label="Primary Navigation" class="space-y-1 text-sm">
+                    <a asp-area="" asp-controller="Home" asp-action="Index"
+                       class="block px-3 py-2 rounded-md font-medium @(string.IsNullOrEmpty(area) && ctrl == "Home" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                        Dashboard
                     </a>
-                </div>
 
-                <div>
-                    <div class="px-3 mb-2 text-xs font-semibold uppercase tracking-wider" style="color: var(--cms-text-muted);">
-                        F3 · Admissions
-                    </div>
-                    <div class="space-y-1">
-                        <a asp-controller="Admissions" asp-action="Index" class="@NavClass("Admissions", "Index")" style="@NavStyle("Admissions", "Index")">
-                            <span>📋</span><span>Scrutiny &amp; Merit List</span>
+                    @if (isSa || isRg || User.IsInRole("MG"))
+                    {
+                        <div class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-[var(--cms-text-muted)]">Admissions</div>
+                        <a asp-area="Admission" asp-controller="Applications" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Admission" && ctrl == "Applications" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Applications
                         </a>
-                        <a asp-controller="Admissions" asp-action="Apply" class="@NavClass("Admissions", "Apply")" style="@NavStyle("Admissions", "Apply")">
-                            <span>📝</span><span>Public Application</span>
+                        <a asp-area="Admission" asp-controller="MeritList" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Admission" && ctrl == "MeritList" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Merit Lists
                         </a>
-                        <a asp-controller="Admissions" asp-action="Track" class="@NavClass("Admissions", "Track")" style="@NavStyle("Admissions", "Track")">
-                            <span>🔍</span><span>Status Tracker</span>
-                        </a>
-                    </div>
-                </div>
+                    }
 
-                <div>
-                    <div class="px-3 mb-2 text-xs font-semibold uppercase tracking-wider" style="color: var(--cms-text-muted);">
-                        F4 · Student Info System
-                    </div>
-                    <div class="space-y-1">
-                        <a asp-controller="Students" asp-action="Index" class="@NavClass("Students", "Index")" style="@NavStyle("Students", "Index")">
-                            <span>🎓</span><span>Student Directory</span>
+                    <div class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-[var(--cms-text-muted)]">Academics</div>
+                    <a asp-area="Academic" asp-controller="Students" asp-action="Index"
+                       class="block px-3 py-2 rounded-md font-medium @(area == "Academic" && ctrl == "Students" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                        Students (SIS)
+                    </a>
+                    @if (isSa || isRg)
+                    {
+                        <a asp-area="Academic" asp-controller="Promotions" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Academic" && ctrl == "Promotions" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Promotions
                         </a>
-                        <a asp-controller="Students" asp-action="Details" asp-route-id="1" class="@NavClass("Students", "Details")" style="@NavStyle("Students", "Details")">
-                            <span>🪪</span><span>Student 360° Profile</span>
+                    }
+                    @if (isSa || isRg || User.IsInRole("MG") || User.IsInRole("HOD") || User.IsInRole("FAC"))
+                    {
+                        <a asp-area="Academic" asp-controller="Staff" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Academic" && ctrl == "Staff" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Faculty &amp; Allocations
                         </a>
-                        <a asp-controller="Students" asp-action="Promote" class="@NavClass("Students", "Promote")" style="@NavStyle("Students", "Promote")">
-                            <span>⬆️</span><span>Bulk Promotion</span>
+                        <a asp-area="Academic" asp-controller="Leaves" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Academic" && ctrl == "Leaves" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Leave Approvals
                         </a>
-                    </div>
-                </div>
+                        <a asp-area="Academic" asp-controller="Attendance" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Academic" && ctrl == "Attendance" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Attendance
+                        </a>
+                    }
+                    <a asp-area="Academic" asp-controller="Timetable" asp-action="Index"
+                       class="block px-3 py-2 rounded-md font-medium @(area == "Academic" && ctrl == "Timetable" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                        Timetable
+                    </a>
 
-                <div>
-                    <div class="px-3 mb-2 text-xs font-semibold uppercase tracking-wider" style="color: var(--cms-text-muted);">
-                        F5–F6 · Faculty &amp; Timetable
-                    </div>
-                    <div class="space-y-1">
-                        <a asp-controller="Faculty" asp-action="Index" class="@NavClass("Faculty", "Index")" style="@NavStyle("Faculty", "Index")">
-                            <span>👩‍🏫</span><span>Faculty, Allocation &amp; Leaves</span>
+                    @if (isSa || isRg)
+                    {
+                        <div class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-[var(--cms-text-muted)]">Administration</div>
+                        @if (isSa)
+                        {
+                            <a asp-area="Admin" asp-controller="Users" asp-action="Index"
+                               class="block px-3 py-2 rounded-md font-medium @(area == "Admin" && ctrl == "Users" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                                Users &amp; Accounts
+                            </a>
+                            <a asp-area="Admin" asp-controller="Roles" asp-action="Index"
+                               class="block px-3 py-2 rounded-md font-medium @(area == "Admin" && ctrl == "Roles" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                                Role Permissions
+                            </a>
+                            <a asp-area="Admin" asp-controller="Institution" asp-action="Index"
+                               class="block px-3 py-2 rounded-md font-medium @(area == "Admin" && ctrl == "Institution" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                                Institution Profile
+                            </a>
+                        }
+                        <a asp-area="Admin" asp-controller="MasterData" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Admin" && ctrl == "MasterData" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Master Data
                         </a>
-                        <a asp-controller="Timetable" asp-action="Index" class="@NavClass("Timetable", "Index")" style="@NavStyle("Timetable", "Index")">
-                            <span>🗓️</span><span>3-Way Timetable Builder</span>
-                        </a>
-                    </div>
-                </div>
+                    }
+                </nav>
+            </aside>
+        }
 
-                <div>
-                    <div class="px-3 mb-2 text-xs font-semibold uppercase tracking-wider" style="color: var(--cms-text-muted);">
-                        F7 · Attendance
-                    </div>
-                    <div class="space-y-1">
-                        <a asp-controller="Attendance" asp-action="Mark" class="@NavClass("Attendance", "Mark")" style="@NavStyle("Attendance", "Mark")">
-                            <span>✅</span><span>Mark Period Attendance</span>
-                        </a>
-                        <a asp-controller="Attendance" asp-action="Reports" class="@NavClass("Attendance", "Reports")" style="@NavStyle("Attendance", "Reports")">
-                            <span>📊</span><span>Shortage &amp; Edit Requests</span>
-                        </a>
-                    </div>
-                </div>
-            </nav>
-        </aside>
-
-        <!-- Main Content -->
-        <main id="main-content" class="flex-1 min-w-0 p-4 sm:p-6">
-            @if (ViewData["Breadcrumb"] is string crumb && !string.IsNullOrWhiteSpace(crumb))
-            {
-                <div class="text-xs mb-3 flex items-center gap-1.5" style="color: var(--cms-text-muted);">
-                    <a asp-controller="Home" asp-action="Index" class="hover:underline">Day 2</a>
-                    <span>/</span>
-                    <span class="font-medium" style="color: var(--cms-text);">@crumb</span>
-                </div>
-            }
-
+        <main role="main" class="flex-1 min-w-0 p-4 sm:p-6">
             @RenderBody()
         </main>
     </div>
 
-    <script src="~/js/cms-ui.js" asp-append-version="true"></script>
-    @if (TempData["ToastSuccess"] is string okMsg)
-    {
-        <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(okMsg)), 'success'));</script>
-    }
-    @if (TempData["ToastError"] is string errMsg)
-    {
-        <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(errMsg)), 'error'));</script>
-    }
-    @if (TempData["ToastWarning"] is string warnMsg)
-    {
-        <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(warnMsg)), 'warning'));</script>
-    }
+    <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
