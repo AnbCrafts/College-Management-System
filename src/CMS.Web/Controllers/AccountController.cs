@@ -7,13 +7,21 @@ namespace CMS.Web.Controllers;
 
 public sealed class AccountController : Controller
 {
+    private static readonly HashSet<string> DevSeedUserNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "admin", "principal", "registrar", "hod.cse", "fac.arjun",
+        "exam.ctrl", "acc.neha", "lib.karan", "warden.ravi", "stu.ananya", "par.rajesh"
+    };
+
     private readonly ICmsApiClient _api;
     private readonly IAuthSessionStore _session;
+    private readonly IWebHostEnvironment _env;
 
-    public AccountController(ICmsApiClient api, IAuthSessionStore session)
+    public AccountController(ICmsApiClient api, IAuthSessionStore session, IWebHostEnvironment env)
     {
         _api = api;
         _session = session;
+        _env = env;
     }
 
     [HttpGet]
@@ -61,6 +69,57 @@ public sealed class AccountController : Controller
         {
             ModelState.AddModelError(string.Empty, ex.Message);
             return View(model);
+        }
+    }
+
+    // TODO(pre-prod-cleanup): Remove DevQuickLogin action and Login.cshtml test-role panel before final release.
+    [HttpPost]
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DevQuickLogin(string userName, string? returnUrl = null, CancellationToken ct = default)
+    {
+        if (!_env.IsDevelopment())
+            return NotFound();
+
+        if (string.IsNullOrWhiteSpace(userName) || !DevSeedUserNames.Contains(userName.Trim()))
+            return BadRequest("Unsupported test user.");
+
+        try
+        {
+            var result = await _api.PostAsync<LoginRequest, AuthLoginResult>(
+                "auth/login",
+                new LoginRequest { UserName = userName.Trim(), Password = "Cms@12345" },
+                null,
+                ct);
+
+            if (result.RequiresTwoFactor)
+            {
+                if (string.IsNullOrWhiteSpace(result.ChallengeToken) || string.IsNullOrWhiteSpace(result.DevOtpPreview))
+                {
+                    TempData["OtpChallenge"] = result.ChallengeToken;
+                    TempData["OtpDest"] = result.MaskedDestination;
+                    return RedirectToAction(nameof(VerifyOtp), new { returnUrl });
+                }
+
+                result = await _api.PostAsync<OtpVerifyRequest, AuthLoginResult>(
+                    "auth/verify-otp",
+                    new OtpVerifyRequest { ChallengeToken = result.ChallengeToken, Otp = result.DevOtpPreview },
+                    null,
+                    ct);
+            }
+
+            await _session.SignInAsync(result, ct);
+            TempData["ToastSuccess"] = $"Signed in as test user '{result.User?.UserName ?? userName}'.";
+
+            if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+                return LocalRedirect(returnUrl);
+
+            return RedirectToAction("Index", "Home");
+        }
+        catch (ApiClientException ex)
+        {
+            TempData["ToastError"] = ex.Message;
+            return RedirectToAction(nameof(Login), new { returnUrl });
         }
     }
 

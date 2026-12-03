@@ -1,0 +1,140 @@
+@{
+    var types = ViewBag.Types as List<ExamTypeDto> ?? [];
+    var exams = ViewBag.Exams as List<ExamDto> ?? [];
+    var years = ViewBag.AcademicYears as IReadOnlyList<AcademicYearDto> ?? [];
+    var programs = ViewBag.Programs as IReadOnlyList<ProgramDto> ?? [];
+    var courses = ViewBag.Courses as IReadOnlyList<CourseDto> ?? [];
+    var rooms = ViewBag.Rooms as List<Rooms> ?? [];
+    var staff = ViewBag.Staff as IReadOnlyList<EmployeeListItemDto> ?? [];
+    var selectedExamId = (int?)ViewBag.SelectedExamId;
+    var schedules = ViewBag.Schedules as List<ExamScheduleDto> ?? [];
+    var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId ?? 1;
+}
+<div class="max-w-6xl mx-auto space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-semibold">Exam Setup &amp; Date Sheet Scheduler</h1>
+            <p class="text-sm text-[var(--cms-text-muted)]">Define exam weightage components, create semester examinations, and schedule course exam slots.</p>
+        </div>
+        <div class="flex gap-2">
+            <a asp-action="Index" asp-controller="HallTickets" asp-route-examId="@selectedExamId" class="cms-btn-secondary text-sm">Hall Tickets</a>
+            <a asp-action="Index" asp-controller="Marks" asp-route-examId="@selectedExamId" class="cms-btn-secondary text-sm">Marks Entry</a>
+            <a asp-action="Index" asp-controller="Results" asp-route-examId="@selectedExamId" class="cms-btn-secondary text-sm">Results &amp; Analytics</a>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="cms-card p-5 space-y-4">
+            <h2 class="font-semibold text-base">Exam Components (ExamTypes)</h2>
+            <form asp-action="SaveExamType" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                @Html.AntiForgeryToken()
+                <input name="Name" placeholder="Name (e.g. EndSem)" class="cms-input text-sm sm:col-span-2" required />
+                <select name="Category" class="cms-input text-sm">
+                    <option value="Internal">Internal</option><option value="MidTerm">MidTerm</option><option value="Practical">Practical</option><option value="SemesterEnd">SemesterEnd</option>
+                </select>
+                <input name="WeightagePercent" type="number" step="0.01" min="1" max="100" value="70" class="cms-input text-sm" required />
+                <button type="submit" class="cms-btn-primary text-sm sm:col-span-4">Add Exam Type</button>
+            </form>
+            <table class="w-full text-sm text-left">
+                <thead class="border-b border-[var(--cms-border)] text-xs uppercase text-[var(--cms-text-muted)]">
+                    <tr><th class="py-1.5">Name</th><th class="py-1.5">Category</th><th class="py-1.5 text-right">Weightage</th></tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--cms-border)]">
+                    @foreach (var t in types)
+                    {
+                        <tr><td class="py-1.5 font-medium">@t.Name</td><td class="py-1.5 text-xs">@t.Category</td><td class="py-1.5 text-right font-mono">@t.WeightagePercent%</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="cms-card p-5 space-y-4">
+            <h2 class="font-semibold text-base">Examinations</h2>
+            <form asp-action="SaveExam" method="post" class="grid grid-cols-2 gap-2 text-sm">
+                @Html.AntiForgeryToken()
+                <select name="AcademicYearId" class="cms-input text-sm">
+                    @foreach (var y in years) { <option value="@y.AcademicYearId" selected="@(y.AcademicYearId == activeYearId)">@y.Name</option> }
+                </select>
+                <select name="ProgramId" class="cms-input text-sm">
+                    @foreach (var p in programs) { <option value="@p.ProgramId">@p.Code — @p.Name</option> }
+                </select>
+                <input name="SemesterNo" type="number" min="1" max="12" value="1" class="cms-input text-sm" placeholder="Semester" required />
+                <select name="Status" class="cms-input text-sm"><option>Draft</option><option>Scheduled</option></select>
+                <input name="Name" placeholder="e.g. BCA Sem 1 End-Term Dec 2026" class="cms-input text-sm col-span-2" required />
+                <button type="submit" class="cms-btn-primary text-sm col-span-2">Create Exam</button>
+            </form>
+            <div class="divide-y divide-[var(--cms-border)] text-sm max-h-48 overflow-y-auto">
+                @foreach (var ex in exams)
+                {
+                    <a asp-action="Index" asp-route-examId="@ex.ExamId"
+                       class="block py-2 px-2 rounded hover:bg-[var(--cms-bg)] @(ex.ExamId == selectedExamId ? "bg-[var(--cms-primary-soft)] font-semibold" : "")">
+                        <div class="flex justify-between">
+                            <span>@ex.Name</span>
+                            <span class="cms-badge text-xs">@ex.Status</span>
+                        </div>
+                        <div class="text-xs text-[var(--cms-text-muted)]">@ex.ProgramCode &bull; Sem @ex.SemesterNo &bull; @ex.AcademicYearName</div>
+                    </a>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (selectedExamId.HasValue)
+    {
+        <div class="cms-card p-5 space-y-4">
+            <h2 class="font-semibold text-base">Exam Date Sheet (Exam #@selectedExamId)</h2>
+            <form asp-action="SaveSchedule" method="post" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="ExamId" value="@selectedExamId" />
+                <select name="CourseId" class="cms-input text-sm sm:col-span-2">
+                    @foreach (var c in courses) { <option value="@c.CourseId">@c.Code — @c.Name</option> }
+                </select>
+                <select name="ExamTypeId" class="cms-input text-sm">
+                    @foreach (var t in types) { <option value="@t.ExamTypeId">@t.Name (@t.Category)</option> }
+                </select>
+                <input name="MaxMarks" type="number" step="0.5" min="1" value="100" placeholder="Max Marks" class="cms-input text-sm" required />
+                <input name="ExamDate" type="date" value="@DateTime.Today.AddDays(10).ToString("yyyy-MM-dd")" class="cms-input text-sm" required />
+                <input name="StartTime" type="time" value="10:00" class="cms-input text-sm" required />
+                <input name="EndTime" type="time" value="13:00" class="cms-input text-sm" required />
+                <select name="RoomId" class="cms-input text-sm">
+                    <option value="">-- Room --</option>
+                    @foreach (var r in rooms) { <option value="@r.RoomId">@r.Code (@r.Capacity)</option> }
+                </select>
+                <select name="InvigilatorEmployeeId" class="cms-input text-sm sm:col-span-2">
+                    <option value="">-- Invigilator --</option>
+                    @foreach (var e in staff) { <option value="@e.EmployeeId">@e.EmployeeCode — @e.FirstName @e.LastName</option> }
+                </select>
+                <button type="submit" class="cms-btn-primary text-sm sm:col-span-2">Add Exam Schedule</button>
+            </form>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <thead class="border-b border-[var(--cms-border)] text-xs uppercase text-[var(--cms-text-muted)]">
+                        <tr><th class="py-2">Date</th><th class="py-2">Time</th><th class="py-2">Course</th><th class="py-2">Component</th><th class="py-2 text-right">Max</th><th class="py-2">Room</th><th class="py-2"></th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-[var(--cms-border)]">
+                        @foreach (var s in schedules)
+                        {
+                            <tr>
+                                <td class="py-2">@s.ExamDate.ToString("yyyy-MM-dd")</td>
+                                <td class="py-2 font-mono text-xs">@s.StartTime.ToString(@"hh\:mm")-@s.EndTime.ToString(@"hh\:mm")</td>
+                                <td class="py-2"><span class="font-mono text-xs">@s.CourseCode</span> @s.CourseName</td>
+                                <td class="py-2">@s.ExamTypeName</td>
+                                <td class="py-2 text-right font-mono">@s.MaxMarks</td>
+                                <td class="py-2">@(s.RoomCode ?? "-")</td>
+                                <td class="py-2 text-right">
+                                    <form asp-action="DeleteSchedule" method="post" class="inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="scheduleId" value="@s.ScheduleId" />
+                                        <input type="hidden" name="examId" value="@selectedExamId" />
+                                        <button type="submit" class="text-xs text-[var(--cms-error)] hover:underline">Remove</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>

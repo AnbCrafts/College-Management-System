@@ -1,0 +1,70 @@
+@model GrievanceDetailDto
+@{
+    var isStaff = User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG") || User.IsInRole("HOD") || User.IsInRole("ACC") || User.IsInRole("EXC") || User.IsInRole("LIB") || User.IsInRole("WRD");
+}
+<div class="max-w-4xl mx-auto space-y-6">
+    <div class="flex items-center justify-between">
+        <div>
+            <div class="text-xs font-mono text-[var(--cms-text-muted)]">@Model.Ticket.TicketNo &bull; @Model.Ticket.Category &bull; @Model.Ticket.Priority</div>
+            <h1 class="text-xl font-semibold">@Model.Ticket.Subject</h1>
+        </div>
+        <a asp-action="Index" class="cms-btn-secondary text-sm">All Tickets</a>
+    </div>
+
+    <div class="cms-card p-5 space-y-2 text-sm">
+        <div class="flex justify-between items-center">
+            <span>Raised by <strong>@Model.Ticket.RaisedByUserName</strong> on @Model.Ticket.CreatedAt.ToString("dd MMM yyyy HH:mm")</span>
+            <span class="cms-badge text-xs">@Model.Ticket.Status</span>
+        </div>
+        <p class="pt-2">@Model.Ticket.Description</p>
+        @if (!string.IsNullOrWhiteSpace(Model.Ticket.ResolutionRemarks))
+        {
+            <div class="mt-2 p-3 rounded bg-[var(--cms-bg)] text-xs">Resolution: @Model.Ticket.ResolutionRemarks</div>
+        }
+    </div>
+
+    @if (isStaff)
+    {
+        <form asp-action="UpdateStatus" method="post" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-2 text-sm">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Ticket.TicketId" />
+            <select name="Status" class="cms-input text-sm">
+                <option value="Open" selected="@(Model.Ticket.Status == "Open")">Open</option>
+                <option value="InProgress" selected="@(Model.Ticket.Status == "InProgress")">InProgress</option>
+                <option value="Resolved" selected="@(Model.Ticket.Status == "Resolved")">Resolved</option>
+                <option value="Closed" selected="@(Model.Ticket.Status == "Closed")">Closed</option>
+            </select>
+            <input name="ResolutionRemarks" placeholder="Resolution remarks" class="cms-input text-sm sm:col-span-2" />
+            <button type="submit" class="cms-btn-secondary text-sm">Update Status</button>
+        </form>
+    }
+
+    <div class="cms-card p-5 space-y-4">
+        <h2 class="font-semibold text-base">Discussion Thread (@Model.Comments.Count)</h2>
+        <div class="space-y-3 text-sm">
+            @foreach (var c in Model.Comments)
+            {
+                <div class="p-3 rounded border border-[var(--cms-border)]">
+                    <div class="flex justify-between text-xs text-[var(--cms-text-muted)]">
+                        <span><strong>@c.AuthorUserName</strong> @(c.IsInternalNote ? "[Internal Staff Note]" : "")</span>
+                        <span>@c.CreatedAt.ToString("dd MMM HH:mm")</span>
+                    </div>
+                    <p class="mt-1">@c.CommentText</p>
+                </div>
+            }
+        </div>
+        <form asp-action="AddComment" method="post" class="space-y-2 pt-2 border-t border-[var(--cms-border)]">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Ticket.TicketId" />
+            <textarea name="CommentText" rows="2" placeholder="Write a reply..." class="cms-input text-sm" required></textarea>
+            <div class="flex justify-between items-center">
+                @if (isStaff)
+                {
+                    <label class="text-xs flex items-center gap-1.5"><input type="checkbox" name="IsInternalNote" value="true" /> Internal staff note (hidden from student/parent)</label>
+                }
+                else { <span></span> }
+                <button type="submit" class="cms-btn-primary text-sm">Post Reply</button>
+            </div>
+        </form>
+    </div>
+</div>

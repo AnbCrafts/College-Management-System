@@ -30,6 +30,12 @@ builder.Services.AddHttpClient<ICmsApiClient, CmsApiClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
 }).AddStandardResilienceHandler();
 
+builder.Services.AddHttpClient("CmsApiPublic", client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
+});
+
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>

@@ -1,0 +1,162 @@
+@model PortalDashboardDto
+@{
+    var wards = ViewBag.Wards as List<PortalWardDto> ?? [];
+    var selectedStudentId = (int?)ViewBag.SelectedStudentId ?? Model.Student?.StudentId;
+}
+<div class="max-w-6xl mx-auto space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-semibold">@(User.IsInRole("PAR") ? "Parent & Guardian Portal" : "Student Self-Service Portal")</h1>
+            @if (Model.Student is not null)
+            {
+                <p class="text-sm text-[var(--cms-text-muted)]">
+                    @Model.Student.StudentName &bull; <span class="font-mono">@Model.Student.EnrolmentNo</span> &bull; @Model.Student.ProgramCode Sem @Model.Student.CurrentSemesterNo (@(Model.Student.SectionName ?? "-"))
+                </p>
+            }
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+            @if (wards.Count > 1)
+            {
+                <form method="get" class="flex items-center gap-2">
+                    <select name="studentId" onchange="this.form.submit()" class="cms-input text-sm">
+                        @foreach (var w in wards)
+                        {
+                            <option value="@w.StudentId" selected="@(w.StudentId == selectedStudentId)">@w.StudentName (@w.ProgramCode)</option>
+                        }
+                    </select>
+                </form>
+            }
+            <a asp-action="Index" asp-controller="Downloads" asp-route-studentId="@selectedStudentId" class="cms-btn-secondary text-sm">Downloads Hub</a>
+            <a asp-action="Index" asp-controller="MyProfile" asp-route-studentId="@selectedStudentId" class="cms-btn-secondary text-sm">Profile Updates</a>
+            <a asp-area="Fees" asp-controller="OnlinePayment" asp-action="Index" asp-route-studentId="@selectedStudentId" class="cms-btn-primary text-sm">Pay Fees Online</a>
+        </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div class="cms-card p-4">
+            <div class="text-xs text-[var(--cms-text-muted)]">Overall Attendance</div>
+            <div class="text-2xl font-bold mt-1 @(Model.OverallAttendancePercent < 75m && Model.CourseAttendance.Sum(c => c.TotalClasses) > 0 ? "text-[var(--cms-error)]" : "text-emerald-600")">
+                @Model.OverallAttendancePercent%
+            </div>
+            <div class="text-xs text-[var(--cms-text-muted)]">Across @Model.CourseAttendance.Count course(s)</div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="text-xs text-[var(--cms-text-muted)]">Pending Fee Balance</div>
+            <div class="text-2xl font-bold mt-1 @(Model.FeeSummary.TotalBalanceDue > 0 ? "text-[var(--cms-error)]" : "")">
+                INR @Model.FeeSummary.TotalBalanceDue.ToString("N2")
+            </div>
+            <div class="text-xs text-[var(--cms-text-muted)]">Next due: @(Model.FeeSummary.NextDueDate?.ToString("dd MMM yyyy") ?? "Cleared")</div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="text-xs text-[var(--cms-text-muted)]">Latest CGPA</div>
+            <div class="text-2xl font-bold mt-1 text-[var(--cms-primary)]">
+                @(Model.LatestResults.FirstOrDefault()?.Cgpa.ToString("N2") ?? "-")
+            </div>
+            <div class="text-xs text-[var(--cms-text-muted)]">@(Model.LatestResults.FirstOrDefault()?.ExamName ?? "No published result yet")</div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="text-xs text-[var(--cms-text-muted)]">Classes Today</div>
+            <div class="text-2xl font-bold mt-1">@Model.TodayTimetable.Count</div>
+            <div class="text-xs text-[var(--cms-text-muted)]">@DateTime.Today.DayOfWeek</div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Today's Timetable -->
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="font-semibold text-base">Today's Timetable</h2>
+            @if (Model.TodayTimetable.Count == 0)
+            {
+                <p class="text-sm text-[var(--cms-text-muted)]">No scheduled lectures today.</p>
+            }
+            else
+            {
+                <div class="divide-y divide-[var(--cms-border)] text-sm">
+                    @foreach (var slot in Model.TodayTimetable)
+                    {
+                        <div class="py-2 flex justify-between items-center">
+                            <div>
+                                <div class="font-medium"><span class="font-mono text-xs">@slot.CourseCode</span> @slot.CourseName</div>
+                                <div class="text-xs text-[var(--cms-text-muted)]">@slot.FacultyName &bull; Room @slot.RoomCode</div>
+                            </div>
+                            <div class="text-xs font-mono">P@slot.PeriodNo (@slot.StartTime.ToString(@"hh\:mm"))</div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Course Attendance -->
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="font-semibold text-base">Subject Attendance Breakdown</h2>
+            @if (Model.CourseAttendance.Count == 0)
+            {
+                <p class="text-sm text-[var(--cms-text-muted)]">No attendance sessions recorded yet for the active academic year.</p>
+            }
+            else
+            {
+                <table class="w-full text-sm text-left">
+                    <thead class="border-b border-[var(--cms-border)] text-xs uppercase text-[var(--cms-text-muted)]">
+                        <tr><th class="py-1.5">Course</th><th class="py-1.5 text-right">Attended</th><th class="py-1.5 text-right">%</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-[var(--cms-border)]">
+                        @foreach (var c in Model.CourseAttendance)
+                        {
+                            <tr>
+                                <td class="py-1.5"><span class="font-mono text-xs">@c.CourseCode</span> @c.CourseName</td>
+                                <td class="py-1.5 text-right font-mono">@c.AttendedClasses / @c.TotalClasses</td>
+                                <td class="py-1.5 text-right font-mono font-semibold @(c.AttendancePercent < 75m ? "text-[var(--cms-error)]" : "text-emerald-600")">@c.AttendancePercent%</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        <!-- Published Results -->
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="font-semibold text-base">Recent Published Results</h2>
+            @if (Model.LatestResults.Count == 0)
+            {
+                <p class="text-sm text-[var(--cms-text-muted)]">No published examination results available.</p>
+            }
+            else
+            {
+                <div class="divide-y divide-[var(--cms-border)] text-sm">
+                    @foreach (var r in Model.LatestResults)
+                    {
+                        <div class="py-2 flex justify-between items-center">
+                            <div>
+                                <div class="font-medium">@r.ExamName (Sem @r.SemesterNo)</div>
+                                <div class="text-xs text-[var(--cms-text-muted)]">Status: @r.ResultStatus &bull; Backlogs: @r.BacklogCount</div>
+                            </div>
+                            <div class="text-right font-mono text-sm">SGPA <strong>@r.Sgpa.ToString("N2")</strong> / CGPA @r.Cgpa.ToString("N2")</div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Notices -->
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="font-semibold text-base">Recent Campus Notices</h2>
+            @if (Model.RecentNotices.Count == 0)
+            {
+                <p class="text-sm text-[var(--cms-text-muted)]">No active notices right now.</p>
+            }
+            else
+            {
+                <div class="divide-y divide-[var(--cms-border)] text-sm">
+                    @foreach (var n in Model.RecentNotices)
+                    {
+                        <div class="py-2 flex justify-between">
+                            <span class="font-medium">@n.Title</span>
+                            <span class="text-xs text-[var(--cms-text-muted)]">@n.PublishOn.ToString("dd MMM")</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>

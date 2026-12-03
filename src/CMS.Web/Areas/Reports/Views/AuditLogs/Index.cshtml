@@ -1,0 +1,44 @@
+@model PagedResult<AuditLogItemDto>
+@{
+    var entity = ViewBag.Entity as string;
+    var actionFilter = ViewBag.ActionFilter as string;
+}
+<div class="max-w-6xl mx-auto space-y-6">
+    <div>
+        <h1 class="text-xl font-semibold">Immutable Audit Log Explorer</h1>
+        <p class="text-sm text-[var(--cms-text-muted)]">Review security, academic, financial, and operational mutations with correlation trace IDs.</p>
+    </div>
+
+    <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end">
+        <div>
+            <label class="block text-xs font-medium mb-1">Entity</label>
+            <input name="entity" value="@entity" placeholder="e.g. Payments, Users, Marks" class="cms-input text-sm" />
+        </div>
+        <div>
+            <label class="block text-xs font-medium mb-1">Action</label>
+            <input name="actionFilter" value="@actionFilter" placeholder="Create / Update / Approve" class="cms-input text-sm" />
+        </div>
+        <button type="submit" class="cms-btn-primary text-sm">Filter Audit Log</button>
+    </form>
+
+    <div class="cms-card p-5 overflow-x-auto">
+        <table class="w-full text-xs text-left">
+            <thead class="border-b border-[var(--cms-border)] uppercase text-[var(--cms-text-muted)]">
+                <tr><th class="py-2">Timestamp (UTC)</th><th class="py-2">Entity</th><th class="py-2">Action</th><th class="py-2">Actor</th><th class="py-2">Logs</th><th class="py-2">Correlation ID</th></tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--cms-border)]">
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <td class="py-2 font-mono">@item.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                        <td class="py-2">@item.Entity (@item.EntityId)</td>
+                        <td class="py-2"><span class="cms-badge text-xs">@item.Action</span></td>
+                        <td class="py-2">@(item.ActorUserName ?? item.CreatedBy ?? "-")</td>
+                        <td class="py-2">@item.Logs</td>
+                        <td class="py-2 font-mono text-[10px]">@item.CorrelationId</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -48,25 +48,21 @@ public static class TvpBuilder
         return table;
     }
 
-    public static DataTable CreateMarkEntries(IEnumerable<(int StudentId, decimal? InternalMarks, decimal? ExternalMarks, bool IsAbsent, bool IsMalpractice, string? Remarks)> rows)
+    public static DataTable CreateMarkEntries(IEnumerable<(int StudentId, decimal? MarksObtained, bool IsAbsent, bool IsMalpractice)> rows)
     {
         var table = new DataTable();
         table.Columns.Add("StudentId", typeof(int));
-        table.Columns.Add("InternalMarks", typeof(decimal));
-        table.Columns.Add("ExternalMarks", typeof(decimal));
+        table.Columns.Add("MarksObtained", typeof(decimal));
         table.Columns.Add("IsAbsent", typeof(bool));
         table.Columns.Add("IsMalpractice", typeof(bool));
-        table.Columns.Add("Remarks", typeof(string));
 
         foreach (var r in rows)
         {
             table.Rows.Add(
                 r.StudentId,
-                (object?)r.InternalMarks ?? DBNull.Value,
-                (object?)r.ExternalMarks ?? DBNull.Value,
+                (object?)r.MarksObtained ?? DBNull.Value,
                 r.IsAbsent,
-                r.IsMalpractice,
-                (object?)r.Remarks ?? DBNull.Value);
+                r.IsMalpractice);
         }
 
         return table;

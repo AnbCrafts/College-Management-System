@@ -1,0 +1,59 @@
+@model PaymentReceiptDto
+<div class="max-w-3xl mx-auto space-y-4">
+    <div class="flex items-center justify-between print:hidden">
+        <a asp-area="Portal" asp-controller="Downloads" asp-action="Index" class="cms-btn-secondary text-sm">Back to Downloads</a>
+        <button type="button" onclick="window.print()" class="cms-btn-primary text-sm">Print Official Receipt</button>
+    </div>
+
+    <div class="cms-card p-8 space-y-6 bg-white dark:bg-slate-900">
+        <div class="flex justify-between items-start border-b border-[var(--cms-border)] pb-4">
+            <div>
+                <h1 class="text-xl font-bold tracking-tight">OFFICIAL FEE RECEIPT</h1>
+                <p class="text-xs text-[var(--cms-text-muted)]">College Management System &bull; Academic Fee Ledger</p>
+            </div>
+            <div class="text-right">
+                <div class="font-mono font-bold text-base">@Model.ReceiptNo</div>
+                <div class="text-xs text-[var(--cms-text-muted)]">@Model.PaymentDate.ToString("dd MMM yyyy, HH:mm") UTC</div>
+                <span class="cms-badge text-xs mt-1 inline-block">@Model.Status (@Model.Mode)</span>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 text-sm">
+            <div>
+                <div class="text-xs text-[var(--cms-text-muted)]">Student / Payer</div>
+                <div class="font-semibold">@(Model.StudentName ?? "Applicant")</div>
+                @if (!string.IsNullOrEmpty(Model.EnrolmentNo)) { <div class="font-mono text-xs">@Model.EnrolmentNo</div> }
+                @if (!string.IsNullOrEmpty(Model.ApplicationNo)) { <div class="font-mono text-xs">App: @Model.ApplicationNo</div> }
+            </div>
+            <div class="text-right">
+                <div class="text-xs text-[var(--cms-text-muted)]">Program</div>
+                <div class="font-semibold">@(Model.ProgramCode ?? "-") @(Model.ProgramName ?? "")</div>
+                @if (!string.IsNullOrEmpty(Model.GatewayTxnId)) { <div class="text-xs font-mono">Txn: @Model.GatewayTxnId</div> }
+            </div>
+        </div>
+
+        <table class="w-full text-sm text-left border-t border-b border-[var(--cms-border)]">
+            <thead class="text-xs uppercase text-[var(--cms-text-muted)] bg-[var(--cms-bg)]">
+                <tr><th class="py-2 px-2">Fee Head</th><th class="py-2 px-2">Term</th><th class="py-2 px-2 text-right">Amount Paid (INR)</th></tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--cms-border)]">
+                @foreach (var line in Model.Lines)
+                {
+                    <tr>
+                        <td class="py-2 px-2"><span class="font-mono text-xs">@line.FeeHeadCode</span> — @line.FeeHeadName</td>
+                        <td class="py-2 px-2">Term @line.Term</td>
+                        <td class="py-2 px-2 text-right font-mono">@line.Amount.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr class="font-bold border-t border-[var(--cms-border)]">
+                    <td colspan="2" class="py-3 px-2 text-right">TOTAL PAID</td>
+                    <td class="py-3 px-2 text-right font-mono">INR @Model.TotalAmount.ToString("N2")</td>
+                </tr>
+            </tfoot>
+        </table>
+
+        <p class="text-xs text-[var(--cms-text-muted)] text-center">Computer-generated official receipt. Valid without physical signature.</p>
+    </div>
+</div>

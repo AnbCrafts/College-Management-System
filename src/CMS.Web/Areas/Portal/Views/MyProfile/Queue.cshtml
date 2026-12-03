@@ -1,0 +1,57 @@
+@model PagedResult<ProfileUpdateRequestDto>
+@{
+    var statusFilter = ViewBag.StatusFilter as string ?? "Pending";
+}
+<div class="max-w-5xl mx-auto space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-semibold">Profile Update Approval Queue</h1>
+            <p class="text-sm text-[var(--cms-text-muted)]">Approve or reject self-service student &amp; guardian contact update requests.</p>
+        </div>
+        <div class="flex gap-2">
+            <a asp-action="Queue" asp-route-status="Pending" class="cms-btn-secondary text-xs">Pending</a>
+            <a asp-action="Queue" asp-route-status="Approved" class="cms-btn-secondary text-xs">Approved</a>
+            <a asp-action="Queue" asp-route-status="Rejected" class="cms-btn-secondary text-xs">Rejected</a>
+        </div>
+    </div>
+
+    <div class="cms-card p-5">
+        @if (Model.Items.Count == 0)
+        {
+            <p class="text-sm text-[var(--cms-text-muted)]">No @statusFilter.ToLowerInvariant() profile update requests.</p>
+        }
+        else
+        {
+            <table class="w-full text-sm text-left">
+                <thead class="border-b border-[var(--cms-border)] text-xs uppercase text-[var(--cms-text-muted)]">
+                    <tr><th class="py-2">Student</th><th class="py-2">Field</th><th class="py-2">Old &rarr; New</th><th class="py-2">Status</th><th class="py-2 text-right">Action</th></tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--cms-border)]">
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td class="py-2">@item.StudentName <span class="font-mono text-xs text-[var(--cms-text-muted)]">(@item.EnrolmentNo)</span></td>
+                            <td class="py-2 font-medium">@item.FieldName</td>
+                            <td class="py-2 text-xs">@(item.OldValue ?? "-") &rarr; <strong>@item.NewValue</strong></td>
+                            <td class="py-2"><span class="cms-badge text-xs">@item.Status</span></td>
+                            <td class="py-2 text-right">
+                                @if (item.Status == "Pending")
+                                {
+                                    <form asp-action="Decide" method="post" class="inline-flex gap-1 items-center">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@item.RequestId" />
+                                        <input type="hidden" name="RowVersion" value="@(item.RowVersion is not null ? Convert.ToBase64String(item.RowVersion) : "")" />
+                                        <input name="ReviewRemarks" placeholder="Remark" class="cms-input text-xs w-28" />
+                                        <button name="Decision" value="Approved" class="cms-btn-primary text-xs">Approve</button>
+                                        <button name="Decision" value="Rejected" class="cms-btn-secondary text-xs">Reject</button>
+                                    </form>
+                                }
+                                else { <span class="text-xs text-[var(--cms-text-muted)]">@item.ReviewRemarks</span> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>

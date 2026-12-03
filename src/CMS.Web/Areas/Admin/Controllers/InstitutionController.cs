@@ -26,7 +26,7 @@ public sealed class InstitutionController : Controller
             Email = profile.Email,
             Phone = profile.Phone,
             Website = profile.Website,
-            PrimaryColorHex = string.IsNullOrWhiteSpace(profile.PrimaryColorHex) ? "#1F4E8C" : profile.PrimaryColorHex,
+            PrimaryColorHex = string.IsNullOrWhiteSpace(profile.PrimaryColorHex) ? "#3730A3" : profile.PrimaryColorHex,
             Settings = string.IsNullOrWhiteSpace(profile.Settings) ? "{}" : profile.Settings,
             RowVersion = profile.RowVersion
         });

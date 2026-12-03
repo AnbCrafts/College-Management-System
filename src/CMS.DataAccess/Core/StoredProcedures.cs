@@ -84,9 +84,57 @@ public static class StoredProcedures
     // Communication / Outbox
     public const string ComNotificationsDequeueBatch = "CMS.usp_COM_Notifications_DequeueBatch";
     public const string ComNotificationQueryAndRead = "CMS.usp_COM_Notification_QueryAndRead";
+    public const string ComNoticeManage = "CMS.usp_COM_Notice_Manage";
+    public const string ComTemplateAndEventManage = "CMS.usp_COM_TemplateAndEvent_Manage";
+    public const string ComGrievanceManage = "CMS.usp_COM_Grievance_Manage";
+
+    // Hostel & Transport
+    public const string HstRoomAllocate = "CMS.usp_HST_Room_Allocate";
+    public const string HstHostelAndRoomManage = "CMS.usp_HST_HostelAndRoom_Manage";
+    public const string HstAllocationQueryVacateMess = "CMS.usp_HST_Allocation_QueryVacateMess";
+    public const string TrnRouteAllocate = "CMS.usp_TRN_Route_Allocate";
+    public const string TrnNetworkManage = "CMS.usp_TRN_Network_Manage";
+    public const string TrnAllocationQueryAndVacate = "CMS.usp_TRN_Allocation_QueryAndVacate";
+
+    // Library
+    public const string LibBookIssue = "CMS.usp_LIB_Book_Issue";
+    public const string LibBookReturn = "CMS.usp_LIB_Book_Return";
+    public const string LibCatalogManage = "CMS.usp_LIB_Catalog_Manage";
+    public const string LibIssueRenewAndQuery = "CMS.usp_LIB_Issue_RenewAndQuery";
+    public const string LibReservationManage = "CMS.usp_LIB_Reservation_Manage";
+
+    // Portal & Student Self-Service
+    public const string PorDashboardGet = "CMS.usp_POR_Dashboard_Get";
+
+    // Fees & Finance & Idempotency
+    public const string FeeStructureManage = "CMS.usp_FEE_Structure_Manage";
+    public const string FeeDemandGenerate = "CMS.usp_FEE_Demand_Generate";
+    public const string FeeDemandAndDuesQuery = "CMS.usp_FEE_DemandAndDues_Query";
+    public const string FeeConcessionManage = "CMS.usp_FEE_Concession_Manage";
+    public const string FeePaymentInsert = "CMS.usp_FEE_Payment_Insert";
+    public const string FeeWebhookProcess = "CMS.usp_FEE_Webhook_Process";
+    public const string FeePaymentQueryAndReceipt = "CMS.usp_FEE_Payment_QueryAndReceipt";
+    public const string FeeLateFeeManageAndApply = "CMS.usp_FEE_LateFee_ManageAndApply";
+    public const string FeeReminderQueueBatch = "CMS.usp_FEE_Reminder_QueueBatch";
+    public const string FeeRefundManage = "CMS.usp_FEE_Refund_Manage";
+    public const string FeeReportsAndTallyExport = "CMS.usp_FEE_ReportsAndTallyExport";
+    public const string SysIdempotencyKeyCheckAndSave = "CMS.usp_SYS_IdempotencyKey_CheckAndSave";
+
+    // Examinations & Results
+    public const string ExmExamAndScheduleManage = "CMS.usp_EXM_ExamAndSchedule_Manage";
+    public const string ExmHallTicketGenerate = "CMS.usp_EXM_HallTicket_Generate";
+    public const string ExmHallTicketQuery = "CMS.usp_EXM_HallTicket_Query";
+    public const string ExmMarksQueryAndLock = "CMS.usp_EXM_Marks_QueryAndLock";
+    public const string ExmMarksSaveBulk = "CMS.usp_EXM_Marks_SaveBulk";
+    public const string ExmRevaluationManage = "CMS.usp_EXM_Revaluation_Manage";
+    public const string ExmResultProcess = "CMS.usp_EXM_Result_Process";
+    public const string ExmResultPublish = "CMS.usp_EXM_Result_Publish";
+    public const string ExmResultGetStudent = "CMS.usp_EXM_Result_GetStudent";
+    public const string ExmAnalyticsGet = "CMS.usp_EXM_Analytics_Get";
 
     // Reports & Audit
     public const string RptDashboardAdmin = "CMS.usp_RPT_Dashboard_Admin";
+    public const string RptStandardAndRegulatoryGet = "CMS.usp_RPT_StandardAndRegulatory_Get";
     public const string AudAuditLogSearch = "CMS.usp_AUD_AuditLog_Search";
     public const string AudAuditLogInsert = "CMS.usp_AUD_AuditLog_Insert";
 }

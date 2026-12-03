@@ -1,0 +1,41 @@
+@model List<GrievanceDto>
+<div class="max-w-5xl mx-auto space-y-6">
+    <div>
+        <h1 class="text-xl font-semibold">Helpdesk &amp; Grievance Tickets</h1>
+        <p class="text-sm text-[var(--cms-text-muted)]">Raise support tickets, collaborate with staff resolvers, and track resolution status.</p>
+    </div>
+
+    <form asp-action="Raise" method="post" class="cms-card p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+        @Html.AntiForgeryToken()
+        <select name="Category" class="cms-input text-sm">
+            <option>Academic</option><option>Examination</option><option>Fees</option><option>Hostel</option><option>Transport</option><option>Library</option><option>Infrastructure</option><option>Other</option>
+        </select>
+        <select name="Priority" class="cms-input text-sm">
+            <option>Low</option><option selected>Medium</option><option>High</option><option>Urgent</option>
+        </select>
+        <input name="Subject" placeholder="Subject" class="cms-input text-sm" required />
+        <textarea name="Description" rows="2" placeholder="Describe the issue clearly..." class="cms-input text-sm sm:col-span-3" required></textarea>
+        <button type="submit" class="cms-btn-primary text-sm sm:col-span-3">Raise Ticket</button>
+    </form>
+
+    <div class="cms-card p-5">
+        <table class="w-full text-sm text-left">
+            <thead class="border-b border-[var(--cms-border)] text-xs uppercase text-[var(--cms-text-muted)]">
+                <tr><th class="py-2">Ticket #</th><th class="py-2">Category</th><th class="py-2">Subject</th><th class="py-2">Priority</th><th class="py-2">Status</th><th class="py-2"></th></tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--cms-border)]">
+                @foreach (var t in Model)
+                {
+                    <tr>
+                        <td class="py-2 font-mono text-xs">@t.TicketNo</td>
+                        <td class="py-2">@t.Category</td>
+                        <td class="py-2 font-medium">@t.Subject</td>
+                        <td class="py-2 text-xs">@t.Priority</td>
+                        <td class="py-2"><span class="cms-badge text-xs">@t.Status</span></td>
+                        <td class="py-2 text-right"><a asp-action="Detail" asp-route-id="@t.TicketId" class="text-xs text-[var(--cms-primary)] hover:underline">Open Thread</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

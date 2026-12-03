@@ -41,6 +41,14 @@ public sealed class SqlHelper
         return p;
     }
 
+    public static SqlParameter InOutParam(string name, SqlDbType dbType, object? value, int size = 0)
+    {
+        var p = size > 0 ? new SqlParameter(name, dbType, size) : new SqlParameter(name, dbType);
+        p.Direction = ParameterDirection.InputOutput;
+        p.Value = value ?? DBNull.Value;
+        return p;
+    }
+
     public static SqlParameter TvpParam(string name, string sqlTypeName, DataTable table) => new(name, SqlDbType.Structured)
     {
         TypeName = sqlTypeName,
@@ -169,15 +177,29 @@ public static class SqlDataReaderExtensions
 {
     public static int GetInt32(this SqlDataReader r, string col) => r.GetInt32(r.GetOrdinal(col));
     public static int? GetNullableInt32(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetInt32(i); }
+    public static int? GetInt32OrNull(this SqlDataReader r, string col) => r.GetNullableInt32(col);
     public static long GetInt64(this SqlDataReader r, string col) => r.GetInt64(r.GetOrdinal(col));
+    public static long? GetInt64OrNull(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetInt64(i); }
+    public static short? GetInt16OrNull(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetInt16(i); }
+    public static decimal? GetDecimalOrNull(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetDecimal(i); }
     public static byte GetByte(this SqlDataReader r, string col) => r.GetByte(r.GetOrdinal(col));
     public static short GetInt16(this SqlDataReader r, string col) => r.GetInt16(r.GetOrdinal(col));
     public static decimal GetDecimal(this SqlDataReader r, string col) => r.GetDecimal(r.GetOrdinal(col));
     public static bool GetBoolean(this SqlDataReader r, string col) => r.GetBoolean(r.GetOrdinal(col));
     public static string GetString(this SqlDataReader r, string col) => r.GetString(r.GetOrdinal(col));
     public static string? GetNullableString(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetString(i); }
+    public static string? GetStringOrNull(this SqlDataReader r, string col) => r.GetNullableString(col);
     public static Guid GetGuid(this SqlDataReader r, string col) => r.GetGuid(r.GetOrdinal(col));
     public static DateTime GetDateTime(this SqlDataReader r, string col) => r.GetDateTime(r.GetOrdinal(col));
     public static DateTime? GetNullableDateTime(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetDateTime(i); }
+    public static DateTime? GetDateTimeOrNull(this SqlDataReader r, string col) => r.GetNullableDateTime(col);
     public static byte[]? GetNullableBytes(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : (byte[])r.GetValue(i); }
+    public static byte[]? GetBytesOrNull(this SqlDataReader r, string col) => r.GetNullableBytes(col);
+    public static bool HasColumn(this SqlDataReader r, string col)
+    {
+        for (var i = 0; i < r.FieldCount; i++)
+            if (string.Equals(r.GetName(i), col, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
 }

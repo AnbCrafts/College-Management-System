@@ -2,8 +2,15 @@ using CMS.Business.Abstractions;
 using CMS.Business.Modules.Admissions;
 using CMS.Business.Modules.Attendance;
 using CMS.Business.Modules.Auth;
+using CMS.Business.Modules.Communication;
+using CMS.Business.Modules.Exams;
 using CMS.Business.Modules.Faculty;
+using CMS.Business.Modules.Fees;
+using CMS.Business.Modules.HostelTransport;
+using CMS.Business.Modules.Library;
 using CMS.Business.Modules.Masters;
+using CMS.Business.Modules.Portal;
+using CMS.Business.Modules.ReportsAudit;
 using CMS.Business.Modules.Students;
 using CMS.Business.Modules.Timetable;
 using CMS.Business.Security;
@@ -27,6 +34,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IFacultyRepository, FacultyRepository>();
         services.AddScoped<ITimetableRepository, TimetableRepository>();
         services.AddScoped<IAttendanceRepository, AttendanceRepository>();
+        services.AddScoped<IFeesRepository, FeesRepository>();
+        services.AddScoped<IExamsRepository, ExamsRepository>();
+        services.AddScoped<IPortalRepository, PortalRepository>();
+        services.AddScoped<IHostelTransportRepository, HostelTransportRepository>();
+        services.AddScoped<ILibraryRepository, LibraryRepository>();
+        services.AddScoped<ICommunicationRepository, CommunicationRepository>();
+        services.AddScoped<IReportsAuditRepository, ReportsAuditRepository>();
 
         // Security & Foundation Abstractions
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
@@ -42,6 +56,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IFacultyService, FacultyService>();
         services.AddScoped<ITimetableService, TimetableService>();
         services.AddScoped<IAttendanceService, AttendanceService>();
+        services.AddScoped<IFeesService, FeesService>();
+        services.AddScoped<IExamsService, ExamsService>();
+        services.AddScoped<IPortalService, PortalService>();
+        services.AddScoped<IHostelTransportService, HostelTransportService>();
+        services.AddScoped<ILibraryService, LibraryService>();
+        services.AddScoped<ICommunicationService, CommunicationService>();
+        services.AddScoped<IReportsAuditService, ReportsAuditService>();
 
         return services;
     }

@@ -6,6 +6,7 @@
     var isRg = User.IsInRole("RG");
     var area = ViewContext.RouteData.Values["area"]?.ToString();
     var ctrl = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -18,7 +19,7 @@
 </head>
 <body class="min-h-screen flex flex-col antialiased">
     <!-- Top Sticky Navbar -->
-    <header class="sticky top-0 z-40 h-14 border-b border-[var(--cms-border)] bg-[var(--cms-surface)] px-4 flex items-center justify-between gap-4">
+    <header class="sticky top-0 z-40 h-14 border-b border-[var(--cms-border)] bg-[var(--cms-surface)]/85 backdrop-blur-md px-4 flex items-center justify-between gap-4">
         <div class="flex items-center gap-3">
             @if (isAuth)
             {
@@ -83,7 +84,7 @@
         @if (isAuth)
         {
             <!-- Left Collapsible Sidebar -->
-            <aside id="cms-sidebar" class="hidden lg:block w-60 shrink-0 border-r border-[var(--cms-border)] bg-[var(--cms-surface)] p-4">
+            <aside id="cms-sidebar" class="hidden lg:block w-60 shrink-0 border-r border-[var(--cms-border)] bg-[var(--cms-sidebar-bg)] p-4">
                 <nav aria-label="Primary Navigation" class="space-y-1 text-sm">
                     <a asp-area="" asp-controller="Home" asp-action="Index"
                        class="block px-3 py-2 rounded-md font-medium @(string.IsNullOrEmpty(area) && ctrl == "Home" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
@@ -157,6 +158,124 @@
                            class="block px-3 py-2 rounded-md font-medium @(area == "Admin" && ctrl == "MasterData" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
                             Master Data
                         </a>
+                        <a asp-area="Portal" asp-controller="MyProfile" asp-action="Queue"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Portal" && ctrl == "MyProfile" && action == "Queue" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Profile Approvals
+                        </a>
+                    }
+
+                    @if (isSa || isRg || User.IsInRole("MG") || User.IsInRole("ACC"))
+                    {
+                        <div class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-[var(--cms-text-muted)]">Fees &amp; Finance</div>
+                        <a asp-area="Fees" asp-controller="FeeStructures" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Fees" && ctrl == "FeeStructures" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Fee Structures
+                        </a>
+                        <a asp-area="Fees" asp-controller="CounterCollection" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Fees" && ctrl == "CounterCollection" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Counter Collection
+                        </a>
+                        <a asp-area="Fees" asp-controller="Concessions" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Fees" && ctrl == "Concessions" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Concessions &amp; Tally
+                        </a>
+                    }
+
+                    @if (isSa || isRg || User.IsInRole("MG") || User.IsInRole("EXC") || User.IsInRole("HOD") || User.IsInRole("FAC"))
+                    {
+                        <div class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-[var(--cms-text-muted)]">Examinations</div>
+                        <a asp-area="Exam" asp-controller="ExamSetup" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Exam" && ctrl == "ExamSetup" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Exams &amp; Date Sheet
+                        </a>
+                        @if (isSa || isRg || User.IsInRole("MG") || User.IsInRole("EXC") || User.IsInRole("HOD"))
+                        {
+                            <a asp-area="Exam" asp-controller="HallTickets" asp-action="Index"
+                               class="block px-3 py-2 rounded-md font-medium @(area == "Exam" && ctrl == "HallTickets" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                                Hall Tickets
+                            </a>
+                        }
+                        @if (isSa || User.IsInRole("EXC") || User.IsInRole("HOD") || User.IsInRole("FAC"))
+                        {
+                            <a asp-area="Exam" asp-controller="Marks" asp-action="Index"
+                               class="block px-3 py-2 rounded-md font-medium @(area == "Exam" && ctrl == "Marks" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                                Marks Entry &amp; Lock
+                            </a>
+                        }
+                        @if (isSa || isRg || User.IsInRole("MG") || User.IsInRole("EXC") || User.IsInRole("HOD"))
+                        {
+                            <a asp-area="Exam" asp-controller="Results" asp-action="Index"
+                               class="block px-3 py-2 rounded-md font-medium @(area == "Exam" && ctrl == "Results" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                                Results &amp; Analytics
+                            </a>
+                        }
+                    }
+
+                    @if (User.IsInRole("STU") || User.IsInRole("PAR") || isSa)
+                    {
+                        <div class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-[var(--cms-text-muted)]">Self-Service Portal</div>
+                        <a asp-area="Portal" asp-controller="Dashboard" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Portal" && ctrl == "Dashboard" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            My Portal Dashboard
+                        </a>
+                        <a asp-area="Fees" asp-controller="OnlinePayment" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Fees" && ctrl == "OnlinePayment" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Pay Fees Online
+                        </a>
+                        <a asp-area="Portal" asp-controller="Downloads" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Portal" && ctrl == "Downloads" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Downloads Hub
+                        </a>
+                        <a asp-area="Portal" asp-controller="MyProfile" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Portal" && ctrl == "MyProfile" && action == "Index" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Profile Updates
+                        </a>
+                    }
+
+                    @if (isSa || isRg || User.IsInRole("MG") || User.IsInRole("WRD") || User.IsInRole("LIB") || User.IsInRole("STU") || User.IsInRole("FAC"))
+                    {
+                        <div class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-[var(--cms-text-muted)]">Campus Services</div>
+                        @if (isSa || isRg || User.IsInRole("MG") || User.IsInRole("WRD") || User.IsInRole("ACC"))
+                        {
+                            <a asp-area="Campus" asp-controller="Hostel" asp-action="Index"
+                               class="block px-3 py-2 rounded-md font-medium @(area == "Campus" && ctrl == "Hostel" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                                Hostel &amp; Mess
+                            </a>
+                            <a asp-area="Campus" asp-controller="Transport" asp-action="Index"
+                               class="block px-3 py-2 rounded-md font-medium @(area == "Campus" && ctrl == "Transport" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                                Transport Fleet
+                            </a>
+                        }
+                        <a asp-area="Campus" asp-controller="Library" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Campus" && ctrl == "Library" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Library OPAC
+                        </a>
+                    }
+
+                    <div class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-[var(--cms-text-muted)]">Communication</div>
+                    <a asp-area="Communication" asp-controller="Notices" asp-action="Index"
+                       class="block px-3 py-2 rounded-md font-medium @(area == "Communication" && ctrl == "Notices" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                        Notices &amp; Alerts
+                    </a>
+                    <a asp-area="Communication" asp-controller="Grievances" asp-action="Index"
+                       class="block px-3 py-2 rounded-md font-medium @(area == "Communication" && ctrl == "Grievances" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                        Helpdesk Tickets
+                    </a>
+
+                    @if (isSa || isRg || User.IsInRole("MG") || User.IsInRole("HOD") || User.IsInRole("ACC") || User.IsInRole("EXC"))
+                    {
+                        <div class="pt-4 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-[var(--cms-text-muted)]">MIS &amp; Audit</div>
+                        <a asp-area="Reports" asp-controller="Executive" asp-action="Index"
+                           class="block px-3 py-2 rounded-md font-medium @(area == "Reports" && ctrl == "Executive" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                            Executive Reports
+                        </a>
+                        @if (isSa || User.IsInRole("MG"))
+                        {
+                            <a asp-area="Reports" asp-controller="AuditLogs" asp-action="Index"
+                               class="block px-3 py-2 rounded-md font-medium @(area == "Reports" && ctrl == "AuditLogs" ? "bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]" : "text-[var(--cms-text)] hover:bg-[var(--cms-bg)]")">
+                                Audit Trail
+                            </a>
+                        }
                     }
                 </nav>
             </aside>

@@ -1,0 +1,95 @@
+@model PortalDownloadsDto
+@{
+    var wards = ViewBag.Wards as List<PortalWardDto> ?? [];
+    var selectedStudentId = (int?)ViewBag.SelectedStudentId;
+}
+<div class="max-w-5xl mx-auto space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-semibold">Downloads Hub</h1>
+            <p class="text-sm text-[var(--cms-text-muted)]">Print official Fee Receipts, Eligible Exam Hall Tickets, and Published Grade Cards.</p>
+        </div>
+        <div class="flex gap-2">
+            @if (wards.Count > 1)
+            {
+                <form method="get">
+                    <select name="studentId" onchange="this.form.submit()" class="cms-input text-sm">
+                        @foreach (var w in wards) { <option value="@w.StudentId" selected="@(w.StudentId == selectedStudentId)">@w.StudentName</option> }
+                    </select>
+                </form>
+            }
+            <a asp-action="Index" asp-controller="Dashboard" asp-route-studentId="@selectedStudentId" class="cms-btn-secondary text-sm">Back to Portal</a>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="font-semibold text-base">Fee Receipts (@Model.Receipts.Count)</h2>
+            @if (Model.Receipts.Count == 0)
+            {
+                <p class="text-xs text-[var(--cms-text-muted)]">No paid receipts yet.</p>
+            }
+            else
+            {
+                <div class="divide-y divide-[var(--cms-border)] text-sm">
+                    @foreach (var r in Model.Receipts)
+                    {
+                        <div class="py-2 flex justify-between items-center">
+                            <div>
+                                <div class="font-mono text-xs font-semibold">@r.ReceiptNo</div>
+                                <div class="text-xs text-[var(--cms-text-muted)]">INR @r.TotalAmount.ToString("N2") &bull; @r.Mode</div>
+                            </div>
+                            <a asp-area="Fees" asp-controller="CounterCollection" asp-action="Receipt" asp-route-id="@r.PaymentId" class="text-xs text-[var(--cms-primary)] hover:underline">Print</a>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="font-semibold text-base">Hall Tickets (@Model.HallTickets.Count)</h2>
+            @if (Model.HallTickets.Count == 0)
+            {
+                <p class="text-xs text-[var(--cms-text-muted)]">No eligible hall tickets released.</p>
+            }
+            else
+            {
+                <div class="divide-y divide-[var(--cms-border)] text-sm">
+                    @foreach (var ht in Model.HallTickets)
+                    {
+                        <div class="py-2 flex justify-between items-center">
+                            <div>
+                                <div class="font-medium">@ht.ExamName</div>
+                                <div class="font-mono text-xs text-[var(--cms-text-muted)]">@ht.HallTicketNo</div>
+                            </div>
+                            <a asp-area="Exam" asp-controller="HallTickets" asp-action="Print" asp-route-examId="@ht.ExamId" asp-route-studentId="@selectedStudentId" class="text-xs text-[var(--cms-primary)] hover:underline">Print</a>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="font-semibold text-base">Published Grade Cards (@Model.GradeCards.Count)</h2>
+            @if (Model.GradeCards.Count == 0)
+            {
+                <p class="text-xs text-[var(--cms-text-muted)]">No published grade cards yet.</p>
+            }
+            else
+            {
+                <div class="divide-y divide-[var(--cms-border)] text-sm">
+                    @foreach (var gc in Model.GradeCards)
+                    {
+                        <div class="py-2 flex justify-between items-center">
+                            <div>
+                                <div class="font-medium">@gc.ExamName (Sem @gc.SemesterNo)</div>
+                                <div class="text-xs text-[var(--cms-text-muted)]">SGPA @gc.Sgpa.ToString("N2") &bull; @gc.ResultStatus</div>
+                            </div>
+                            <a asp-area="Exam" asp-controller="Results" asp-action="GradeCard" asp-route-examId="@gc.ExamId" asp-route-studentId="@selectedStudentId" class="text-xs text-[var(--cms-primary)] hover:underline">View</a>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
