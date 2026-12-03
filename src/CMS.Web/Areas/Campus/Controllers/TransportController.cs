@@ -22,7 +22,8 @@ public sealed class TransportController : Controller
         var routes = await _api.GetAsync<List<TransportRouteDto>>("transport/routes", ct);
         var selectedRouteId = routeId ?? routes.FirstOrDefault()?.RouteId;
         var stops = await _api.GetAsync<List<TransportStopDto>>($"transport/stops?routeId={selectedRouteId}", ct);
-        var vehicles = await _api.GetAsync<List<TransportVehicleDto>>("transport/vehicles", ct);
+        var canVehicles = User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG") || User.IsInRole("WRD");
+        var vehicles = canVehicles ? await _api.GetAsync<List<TransportVehicleDto>>("transport/vehicles", ct) : [];
         var allocations = await _api.GetAsync<List<TransportAllocationDto>>($"transport/allocations?routeId={selectedRouteId}&activeOnly=true", ct);
         var students = await _api.GetAsync<PagedResult<StudentListItemDto>>("students?pageSize=50", ct);
 

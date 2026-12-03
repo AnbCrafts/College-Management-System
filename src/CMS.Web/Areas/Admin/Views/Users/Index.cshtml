@@ -11,7 +11,7 @@
         <a asp-action="Create" class="cms-btn-primary text-sm">+ New User</a>
     </div>
 
-    <form method="get" class="cms-card p-4 flex flex-col sm:flex-row gap-3">
+    <form method="get" data-ajax-filter class="cms-card p-4 flex flex-col sm:flex-row gap-3">
         <input type="text" name="Search" value="@filter.Search" placeholder="Search username or email..." class="cms-input flex-1" />
         <button type="submit" class="cms-btn-secondary text-sm">Filter</button>
     </form>

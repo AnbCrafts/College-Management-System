@@ -17,7 +17,7 @@ public sealed class FacultyController : ControllerBase
     public FacultyController(IFacultyService faculty) => _faculty = faculty;
 
     [HttpGet("employees")]
-    [Authorize(Roles = "SA,RG,MG,HOD,FAC")]
+    [Authorize(Roles = "SA,RG,MG,HOD,FAC,WRD,EXC")]
     public async Task<ActionResult<ApiResponse<PagedResult<EmployeeListItemDto>>>> ListEmployees(
         [FromQuery] int? departmentId, [FromQuery] PagedRequest paging, CancellationToken ct) =>
         Ok(ApiResponse<PagedResult<EmployeeListItemDto>>.Ok(

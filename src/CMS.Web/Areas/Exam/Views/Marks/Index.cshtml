@@ -20,7 +20,7 @@
         <a asp-action="Index" asp-controller="Results" asp-route-examId="@selectedExamId" class="cms-btn-secondary text-sm">Process Results</a>
     </div>
 
-    <form method="get" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+    <form method="get" data-ajax-filter class="cms-card p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
         <div>
             <label class="block text-xs font-medium mb-1">Exam</label>
             <select name="examId" class="cms-input text-sm">
@@ -154,3 +154,29 @@
         </table>
     </div>
 </div>
+
+@section Scripts {
+<script>
+(() => {
+  const bind = () => {
+    document.querySelectorAll('input[type="checkbox"][name$=".IsAbsent"]').forEach((cb) => {
+      if (cb.dataset.absentBound === "true") return;
+      cb.dataset.absentBound = "true";
+      const row = cb.closest("tr");
+      const marksInput = row ? row.querySelector('input[name$=".MarksObtained"]') : null;
+      if (!marksInput) return;
+      cb.addEventListener("change", () => {
+        if (cb.checked) {
+          marksInput.value = "0";
+          marksInput.readOnly = true;
+        } else {
+          marksInput.readOnly = false;
+        }
+      });
+    });
+  };
+  bind();
+  window.addEventListener("cms:ajax-updated", bind);
+})();
+</script>
+}

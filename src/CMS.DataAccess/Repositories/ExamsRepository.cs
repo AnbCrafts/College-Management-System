@@ -408,9 +408,9 @@ public sealed class ExamsRepository : IExamsRepository
                         MaxMarks = r.GetDecimalOrNull("MaxMarks"),
                         MarkId = r.GetInt64OrNull("MarkId"),
                         MarksObtained = r.GetDecimalOrNull("MarksObtained"),
-                        IsAbsent = r.GetBoolean("IsAbsent"),
-                        IsMalpractice = r.GetBoolean("IsMalpractice"),
-                        IsLocked = r.GetBoolean("IsLocked"),
+                        IsAbsent = Convert.ToBoolean(r.GetValue(r.GetOrdinal("IsAbsent"))),
+                        IsMalpractice = Convert.ToBoolean(r.GetValue(r.GetOrdinal("IsMalpractice"))),
+                        IsLocked = Convert.ToBoolean(r.GetValue(r.GetOrdinal("IsLocked"))),
                         ApprovedBy = r.GetInt32OrNull("ApprovedBy"),
                         ApprovedOn = r.GetDateTimeOrNull("ApprovedOn"),
                         RowVersion = r.GetBytesOrNull("rowVersion")

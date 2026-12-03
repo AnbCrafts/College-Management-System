@@ -41,6 +41,23 @@
             </button>
             @if (isAuth)
             {
+                <div id="cms-notif-wrapper" class="relative">
+                    @Html.AntiForgeryToken()
+                    <button type="button" id="cms-notif-bell" aria-label="Notifications" title="Notifications"
+                            class="relative inline-flex items-center justify-center w-9 h-9 rounded-md border border-[var(--cms-border)] text-[var(--cms-text)] hover:bg-[var(--cms-bg)]">
+                        <span class="text-sm leading-none">&#128276;</span>
+                        <span id="cms-notif-badge" class="hidden absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[var(--cms-error)] text-white text-[10px] font-bold flex items-center justify-center">0</span>
+                    </button>
+                    <div id="cms-notif-panel" class="hidden absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto rounded-lg border border-[var(--cms-border)] bg-[var(--cms-surface)] shadow-xl z-50">
+                        <div class="px-3 py-2 border-b border-[var(--cms-border)] flex items-center justify-between">
+                            <span class="text-xs font-semibold">Notifications</span>
+                            <a asp-area="Communication" asp-controller="Notices" asp-action="Index" class="text-[11px] text-[var(--cms-primary)] hover:underline">View all</a>
+                        </div>
+                        <div id="cms-notif-list" class="divide-y divide-[var(--cms-border)]">
+                            <div class="p-3 text-xs text-[var(--cms-text-muted)]">Loading...</div>
+                        </div>
+                    </div>
+                </div>
                 <div class="hidden sm:flex flex-col text-right leading-tight">
                     <span class="text-sm font-medium text-[var(--cms-text)]">@displayName</span>
                     <span class="text-xs text-[var(--cms-text-muted)]">@string.Join(", ", User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))</span>

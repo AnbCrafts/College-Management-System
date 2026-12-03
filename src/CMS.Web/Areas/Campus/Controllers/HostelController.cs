@@ -25,7 +25,9 @@ public sealed class HostelController : Controller
         var occupancy = await _api.GetAsync<List<HostelOccupancySummaryDto>>($"hostels/occupancy?hostelId={hostelId}", ct);
         var allocations = await _api.GetAsync<List<HostelAllocationDto>>($"hostels/allocations?hostelId={hostelId}&activeOnly=true", ct);
         var students = await _api.GetAsync<PagedResult<StudentListItemDto>>("students?pageSize=50", ct);
-        var staff = await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty?pageSize=40", ct);
+        var staff = (User.IsInRole("SA") || User.IsInRole("WRD"))
+            ? await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=40", ct)
+            : new PagedResult<EmployeeListItemDto>();
 
         ViewBag.Hostels = hostels;
         ViewBag.Rooms = rooms;

@@ -121,7 +121,7 @@
                             <tr>
                                 <td class="py-1 font-mono">@r.EnrolmentNo</td>
                                 <td class="py-1">@r.StudentName</td>
-                                <td class="py-1">@r.ProgramCode S@r.CurrentSemesterNo</td>
+                                <td class="py-1">@r.ProgramCode S@(r.CurrentSemesterNo)</td>
                                 <td class="py-1 text-right font-mono text-[var(--cms-error)]">@r.TotalOutstanding.ToString("N2")</td>
                             </tr>
                         }

@@ -70,4 +70,13 @@ public sealed class CounterCollectionController : Controller
         var receipt = await _api.GetAsync<PaymentReceiptDto>($"fees/payments/{id}/receipt", ct);
         return View(receipt);
     }
+
+    [HttpGet]
+    [Authorize(Roles = "SA,MG,ACC")]
+    public async Task<IActionResult> SearchStudentsJson(string? search = null, CancellationToken ct = default)
+    {
+        var students = await _api.GetAsync<PagedResult<StudentListItemDto>>(
+            $"students?search={Uri.EscapeDataString(search ?? "")}&pageSize=30", ct);
+        return Json(students.Items);
+    }
 }

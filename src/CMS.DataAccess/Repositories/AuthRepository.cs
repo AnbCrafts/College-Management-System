@@ -461,7 +461,7 @@ public sealed class AuthRepository : IAuthRepository
                         LinkedEntityType = reader.GetNullableString("LinkedEntityType"),
                         LinkedEntityId = reader.GetNullableInt32("LinkedEntityId"),
                         LastLoginOn = reader.GetNullableDateTime("LastLoginOn"),
-                        RolesSummary = reader.GetNullableString("RolesSummary") ?? string.Empty,
+                        RolesSummary = reader.HasColumn("RolesSummary") ? reader.GetNullableString("RolesSummary") ?? string.Empty : string.Empty,
                         RowVersion = reader.GetNullableBytes("rowVersion")
                     });
                 }

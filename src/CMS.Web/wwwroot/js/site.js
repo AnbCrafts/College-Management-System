@@ -234,3 +234,240 @@ function initDayNightScroll(root, host) {
 
   render();
 }
+
+window.CmsAjax = (() => {
+  const getToken = (scope) => {
+    const el = (scope || document).querySelector('input[name="__RequestVerificationToken"]');
+    return el ? el.value : "";
+  };
+
+  const escapeHtml = (v) =>
+    String(v ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+
+  const debounce = (fn, ms = 300) => {
+    let t;
+    return (...args) => {
+      clearTimeout(t);
+      t = setTimeout(() => fn(...args), ms);
+    };
+  };
+
+  const toast = (message, isError = false) => {
+    const container = document.getElementById("cms-toast-container");
+    if (!container) return;
+    const div = document.createElement("div");
+    div.setAttribute("role", isError ? "alert" : "status");
+    div.className = `cms-toast flex items-start gap-2 px-4 py-3 rounded-lg border ${
+      isError ? "border-[var(--cms-error)]" : "border-[var(--cms-success)]"
+    } bg-[var(--cms-surface)] text-sm shadow-md`;
+    div.innerHTML = `<span class="font-semibold ${
+      isError ? "text-[var(--cms-error)]" : "text-[var(--cms-success)]"
+    }">${isError ? "Error:" : "Success:"}</span><span class="flex-1">${escapeHtml(message)}</span><button type="button" class="text-xs text-[var(--cms-text-muted)]">&times;</button>`;
+    div.querySelector("button").addEventListener("click", () => div.remove());
+    container.appendChild(div);
+    if (!isError) setTimeout(() => div.remove(), 4000);
+  };
+
+  const getJson = async (url) => {
+    const res = await fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" } });
+    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    return res.json();
+  };
+
+  const postJson = async (url, body, scope) => {
+    const token = getToken(scope);
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        ...(token ? { RequestVerificationToken: token } : {})
+      },
+      body: JSON.stringify(body ?? {})
+    });
+    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    return res.json();
+  };
+
+  return { getJson, postJson, toast, escapeHtml, debounce };
+})();
+
+document.addEventListener("DOMContentLoaded", () => {
+  const wrapper = document.getElementById("cms-notif-wrapper");
+  const bell = document.getElementById("cms-notif-bell");
+  const badge = document.getElementById("cms-notif-badge");
+  const panel = document.getElementById("cms-notif-panel");
+  const list = document.getElementById("cms-notif-list");
+  if (!wrapper || !bell || !badge || !panel || !list) return;
+
+  const renderNotifications = (items) => {
+    const unread = items.filter((n) => !n.readOn).length;
+    badge.textContent = unread > 9 ? "9+" : String(unread);
+    badge.classList.toggle("hidden", unread === 0);
+
+    if (items.length === 0) {
+      list.innerHTML = '<div class="p-3 text-xs text-[var(--cms-text-muted)]">No notifications yet.</div>';
+      return;
+    }
+
+    list.innerHTML = items.slice(0, 8).map((n) => `
+      <div class="p-3 flex items-start justify-between gap-2 ${n.readOn ? "opacity-65" : ""}" data-notif-id="${n.notificationId}">
+        <div class="min-w-0">
+          <div class="text-xs font-medium truncate">${window.CmsAjax.escapeHtml(n.subject || "Notification")}</div>
+          <div class="text-[11px] text-[var(--cms-text-muted)] line-clamp-2">${window.CmsAjax.escapeHtml(n.body || "")}</div>
+        </div>
+        ${n.readOn ? "" : `<button type="button" data-mark-read="${n.notificationId}" class="shrink-0 text-[11px] font-medium text-[var(--cms-primary)] hover:underline">Mark read</button>`}
+      </div>
+    `).join("");
+
+    list.querySelectorAll("[data-mark-read]").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const id = Number(btn.getAttribute("data-mark-read"));
+        try {
+          await window.CmsAjax.postJson(`/Communication/Notices/MarkReadJson?id=${id}`, {}, wrapper);
+          await refreshNotifications();
+        } catch (err) {
+          window.CmsAjax.toast(err.message, true);
+        }
+      });
+    });
+  };
+
+  const refreshNotifications = async () => {
+    try {
+      const items = await window.CmsAjax.getJson("/Communication/Notices/NotificationsJson");
+      if (Array.isArray(items)) renderNotifications(items);
+    } catch {
+      /* silent background poll failure */
+    }
+  };
+
+  bell.addEventListener("click", (e) => {
+    e.stopPropagation();
+    panel.classList.toggle("hidden");
+    if (!panel.classList.contains("hidden")) refreshNotifications();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!wrapper.contains(e.target)) panel.classList.add("hidden");
+  });
+
+  refreshNotifications();
+  setInterval(refreshNotifications, 60000);
+
+  document.querySelectorAll("form.cms-ajax-mark-read").forEach((form) => {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = form.getAttribute("data-notif-id");
+      try {
+        await window.CmsAjax.postJson(`/Communication/Notices/MarkReadJson?id=${id}`, {}, form);
+        const row = form.closest("div.flex") || form.parentElement;
+        form.remove();
+        if (row) row.classList.add("opacity-65");
+        await refreshNotifications();
+      } catch (err) {
+        window.CmsAjax.toast(err.message, true);
+      }
+    });
+  });
+
+  const initAjaxFilters = () => {
+    const main = document.querySelector("main[role='main']");
+    if (!main) return;
+
+    let activeController = null;
+
+    const loadUrl = async (url, focusName, selStart, selEnd) => {
+      if (activeController) activeController.abort();
+      activeController = new AbortController();
+      main.style.opacity = "0.65";
+      try {
+        const res = await fetch(url, {
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+          signal: activeController.signal
+        });
+        if (!res.ok) throw new Error(`Filter failed (${res.status})`);
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const nextMain = doc.querySelector("main[role='main']");
+        if (!nextMain) {
+          window.location.assign(url);
+          return;
+        }
+        main.innerHTML = nextMain.innerHTML;
+        if (doc.title) document.title = doc.title;
+        window.history.replaceState({}, "", url);
+
+        if (focusName) {
+          const restored = main.querySelector(`[name="${CSS.escape(focusName)}"]`);
+          if (restored) {
+            restored.focus({ preventScroll: true });
+            if (typeof selStart === "number" && typeof restored.setSelectionRange === "function") {
+              try { restored.setSelectionRange(selStart, selEnd ?? selStart); } catch { /* ignore */ }
+            }
+          }
+        }
+        bindMain();
+        window.dispatchEvent(new CustomEvent("cms:ajax-updated"));
+      } catch (err) {
+        if (err.name !== "AbortError") window.CmsAjax.toast(err.message, true);
+      } finally {
+        main.style.opacity = "";
+      }
+    };
+
+    const submitFormAjax = (form, activeEl) => {
+      const action = form.getAttribute("action") || window.location.pathname;
+      const params = new URLSearchParams(new FormData(form));
+      const url = `${action.split("?")[0]}?${params.toString()}`;
+      const focusName = activeEl?.getAttribute("name") || null;
+      const selStart = activeEl && "selectionStart" in activeEl ? activeEl.selectionStart : null;
+      const selEnd = activeEl && "selectionEnd" in activeEl ? activeEl.selectionEnd : null;
+      loadUrl(url, focusName, selStart, selEnd);
+    };
+
+    const bindMain = () => {
+      main.querySelectorAll("form[data-ajax-filter]").forEach((form) => {
+        if (form.dataset.ajaxBound === "true") return;
+        form.dataset.ajaxBound = "true";
+
+        const debouncedSubmit = window.CmsAjax.debounce((el) => submitFormAjax(form, el), 320);
+
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          submitFormAjax(form, document.activeElement);
+        });
+
+        form.querySelectorAll("input, select").forEach((el) => {
+          if (el.dataset.ajaxSkip === "true") return;
+          if (el.tagName === "SELECT" || el.type === "checkbox" || el.type === "radio" || el.type === "date") {
+            el.addEventListener("change", () => submitFormAjax(form, el));
+          } else if (el.type !== "hidden" && el.type !== "submit" && el.type !== "button") {
+            el.addEventListener("input", () => debouncedSubmit(el));
+          }
+        });
+      });
+
+      if (main.querySelector("form[data-ajax-filter]")) {
+        main.querySelectorAll("a[href*='page=']").forEach((a) => {
+          if (a.dataset.ajaxBound === "true") return;
+          a.dataset.ajaxBound = "true";
+          a.addEventListener("click", (e) => {
+            e.preventDefault();
+            loadUrl(a.href, null, null, null);
+          });
+        });
+      }
+    };
+
+    bindMain();
+  };
+
+  initAjaxFilters();
+});

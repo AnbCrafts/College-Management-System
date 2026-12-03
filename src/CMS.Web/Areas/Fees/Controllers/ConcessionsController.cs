@@ -22,12 +22,13 @@ public sealed class ConcessionsController : Controller
     {
         ViewData["Title"] = "Concessions, Refunds & Tally MIS";
         var concessions = await _api.GetAsync<List<ConcessionDto>>($"fees/concessions?status={Uri.EscapeDataString(status ?? "")}", ct);
-        var refunds = await _api.GetAsync<List<RefundDto>>("fees/refunds", ct);
+        var canFinance = User.IsInRole("SA") || User.IsInRole("MG") || User.IsInRole("ACC");
+        var refunds = canFinance ? await _api.GetAsync<List<RefundDto>>("fees/refunds", ct) : [];
         var years = await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=10", ct);
         var heads = await _api.GetAsync<PagedResult<FeeHeadDto>>("fees/heads?pageSize=30", ct);
         var students = await _api.GetAsync<PagedResult<StudentListItemDto>>("students?pageSize=40", ct);
-        var daily = await _api.GetAsync<List<DailyCollectionReportRow>>($"fees/reports/daily-collection?fromDate={DateTime.Today.AddDays(-30):yyyy-MM-dd}&toDate={DateTime.Today:yyyy-MM-dd}", ct);
-        var defaulters = await _api.GetAsync<List<DefaulterReportRow>>("fees/reports/defaulters?overdueOnly=false", ct);
+        var daily = canFinance ? await _api.GetAsync<List<DailyCollectionReportRow>>($"fees/reports/daily-collection?fromDate={DateTime.Today.AddDays(-30):yyyy-MM-dd}&toDate={DateTime.Today:yyyy-MM-dd}", ct) : [];
+        var defaulters = canFinance ? await _api.GetAsync<List<DefaulterReportRow>>("fees/reports/defaulters?overdueOnly=false", ct) : [];
 
         ViewBag.Concessions = concessions;
         ViewBag.Refunds = refunds;

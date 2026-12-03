@@ -15,6 +15,7 @@ public sealed class HealthController : ControllerBase
     public HealthController(ISystemRepository sysRepo) => _sysRepo = sysRepo;
 
     [HttpGet("/health/live")]
+    [HttpGet("/api/v1/health/live")]
     public IActionResult Live() =>
         Ok(ApiResponse<object>.Ok(new { status = "Live", utcNow = DateTime.UtcNow }, "API process is live", HttpContext.GetTraceId()));
 

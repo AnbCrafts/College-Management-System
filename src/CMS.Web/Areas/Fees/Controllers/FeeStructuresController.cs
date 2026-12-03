@@ -23,7 +23,8 @@ public sealed class FeeStructuresController : Controller
         var programs = await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=50", ct);
         var heads = await _api.GetAsync<PagedResult<FeeHeadDto>>("fees/heads?pageSize=50", ct);
         var structures = await _api.GetAsync<List<FeeStructureDto>>($"fees/structures?programId={programId}&academicYearId={academicYearId}", ct);
-        var lateRules = await _api.GetAsync<List<LateFeeRuleDto>>($"fees/late-fee-rules?academicYearId={academicYearId}", ct);
+        var canLateRules = User.IsInRole("SA") || User.IsInRole("MG") || User.IsInRole("ACC");
+        var lateRules = canLateRules ? await _api.GetAsync<List<LateFeeRuleDto>>($"fees/late-fee-rules?academicYearId={academicYearId}", ct) : [];
 
         var selectedStructureId = structureId ?? structures.FirstOrDefault()?.FeeStructureId;
         var selectedDetail = selectedStructureId.HasValue

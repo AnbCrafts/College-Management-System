@@ -13,7 +13,7 @@
         <a asp-action="Index" asp-controller="ExamSetup" asp-route-examId="@selectedExamId" class="cms-btn-secondary text-sm">Exam Setup</a>
     </div>
 
-    <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end">
+    <form method="get" data-ajax-filter class="cms-card p-4 flex flex-wrap gap-3 items-end">
         <div>
             <label class="block text-xs font-medium mb-1">Select Exam</label>
             <select name="examId" class="cms-input text-sm min-w-64">

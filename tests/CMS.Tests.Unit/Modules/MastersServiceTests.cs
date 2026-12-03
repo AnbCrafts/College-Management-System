@@ -21,7 +21,7 @@ public sealed class MastersServiceTests
                 Name = "2027-28",
                 StartDate = new DateTime(2027, 6, 1),
                 EndDate = new DateTime(2027, 5, 1)
-            }, 1, "admin", null));
+            }, 1, "admin", null, TestContext.Current.CancellationToken));
 
         Assert.Equal(400, ex.StatusCode);
     }
@@ -38,7 +38,7 @@ public sealed class MastersServiceTests
                 Email = "info@college.edu",
                 Phone = "9999999999",
                 PrimaryColorHex = "#FFFF00"
-            }, 1, "admin", null));
+            }, 1, "admin", null, TestContext.Current.CancellationToken));
 
         Assert.Equal(422, ex.StatusCode);
     }

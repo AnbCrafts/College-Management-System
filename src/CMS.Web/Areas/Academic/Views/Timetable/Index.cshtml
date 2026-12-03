@@ -29,7 +29,7 @@
                 @for (byte d = 1; d <= 6; d++) { <option value="@d">@dayNames[d]</option> }
             </select>
             <select name="PeriodId" class="cms-input">
-                @foreach (var p in periods.Where(p => !p.IsBreak)) { <option value="@p.PeriodId">P@p.PeriodNo (@p.StartTime.ToString(@"hh\:mm"))</option> }
+                @foreach (var p in periods.Where(p => !p.IsBreak)) { <option value="@p.PeriodId">P@(p.PeriodNo) (@p.StartTime.ToString(@"hh\:mm"))</option> }
             </select>
             <select name="CourseId" class="cms-input">
                 @foreach (var c in courses) { <option value="@c.CourseId">@c.Code</option> }
@@ -54,7 +54,7 @@
                 {
                     <tr>
                         <td class="px-4 py-3 font-medium">@(slot.DayOfWeek < dayNames.Length ? dayNames[slot.DayOfWeek] : $"Day {slot.DayOfWeek}")</td>
-                        <td class="px-4 py-3 tabular-nums">P@slot.PeriodNo (@slot.StartTime.ToString(@"hh\:mm")–@slot.EndTime.ToString(@"hh\:mm"))</td>
+                        <td class="px-4 py-3 tabular-nums">P@(slot.PeriodNo) (@slot.StartTime.ToString(@"hh\:mm")–@slot.EndTime.ToString(@"hh\:mm"))</td>
                         <td class="px-4 py-3">@slot.ProgramCode @slot.SectionName</td>
                         <td class="px-4 py-3"><strong class="cms-mono">@slot.CourseCode</strong> — @slot.CourseName</td>
                         <td class="px-4 py-3">@slot.FacultyName</td>

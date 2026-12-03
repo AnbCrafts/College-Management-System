@@ -23,9 +23,11 @@ public sealed class LibraryController : Controller
         var bookDetail = selectedBookId.HasValue
             ? await _api.GetAsync<LibraryBookDetailDto>($"library/books/{selectedBookId.Value}", ct)
             : null;
-        var issues = await _api.GetAsync<List<LibraryIssueDto>>("library/issues", ct);
-        var fines = await _api.GetAsync<List<LibraryFineDto>>("library/fines", ct);
-        var reservations = await _api.GetAsync<List<LibraryReservationDto>>("library/reservations", ct);
+        var canIssues = User.IsInRole("SA") || User.IsInRole("MG") || User.IsInRole("LIB") || User.IsInRole("STU") || User.IsInRole("FAC");
+        var canFines = User.IsInRole("SA") || User.IsInRole("MG") || User.IsInRole("ACC") || User.IsInRole("LIB") || User.IsInRole("STU") || User.IsInRole("PAR");
+        var issues = canIssues ? await _api.GetAsync<List<LibraryIssueDto>>("library/issues", ct) : [];
+        var fines = canFines ? await _api.GetAsync<List<LibraryFineDto>>("library/fines", ct) : [];
+        var reservations = canIssues ? await _api.GetAsync<List<LibraryReservationDto>>("library/reservations", ct) : [];
 
         ViewBag.Opac = opac.Items;
         ViewBag.Search = search;
@@ -136,5 +138,13 @@ public sealed class LibraryController : Controller
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> OpacJson(string? search = null, bool availableOnly = false, CancellationToken ct = default)
+    {
+        var opac = await _api.GetAsync<PagedResult<LibraryBookOpacDto>>(
+            $"library/opac?search={Uri.EscapeDataString(search ?? "")}&availableOnly={availableOnly}&pageSize=30", ct);
+        return Json(opac.Items);
     }
 }

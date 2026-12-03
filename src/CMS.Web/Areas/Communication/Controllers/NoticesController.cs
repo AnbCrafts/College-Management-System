@@ -61,6 +61,21 @@ public sealed class NoticesController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    [HttpGet]
+    public async Task<IActionResult> NotificationsJson(CancellationToken ct = default)
+    {
+        var notifications = await _api.GetAsync<List<InAppNotificationDto>>("communication/notifications", ct);
+        return Json(notifications);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkReadJson(long id, CancellationToken ct = default)
+    {
+        await _api.PatchAsync($"communication/notifications/{id}/read", new { }, ct);
+        return Json(new { success = true, id });
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> MarkAllRead(CancellationToken ct)

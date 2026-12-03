@@ -25,7 +25,10 @@ public sealed class AttendanceController : Controller
         var sections = await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=50", ct);
         var courses = await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=50", ct);
         var periods = await _api.GetAsync<List<Periods>>("timetable/periods", ct);
-        var editRequests = await _api.GetAsync<List<AttendanceEditRequestViewDto>>("attendance/edit-requests?status=Pending", ct);
+        var canEditReq = User.IsInRole("SA") || User.IsInRole("MG") || User.IsInRole("HOD") || User.IsInRole("FAC");
+        var editRequests = canEditReq
+            ? await _api.GetAsync<List<AttendanceEditRequestViewDto>>("attendance/edit-requests?status=Pending", ct)
+            : [];
 
         var targetSectionId = sectionId ?? sections.Items.FirstOrDefault()?.SectionId;
         var students = targetSectionId.HasValue

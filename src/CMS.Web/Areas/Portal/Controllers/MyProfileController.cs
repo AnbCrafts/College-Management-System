@@ -23,9 +23,11 @@ public sealed class MyProfileController : Controller
             ? await _api.GetAsync<List<PortalWardDto>>("portal/wards", ct)
             : [];
         var targetId = studentId ?? wards.FirstOrDefault()?.StudentId;
-        var requests = await _api.GetAsync<List<ProfileUpdateRequestDto>>(
-            targetId.HasValue ? $"portal/profile-updates?studentId={targetId.Value}" : "portal/profile-updates",
-            ct);
+        var requests = (targetId.HasValue || User.IsInRole("STU") || User.IsInRole("PAR"))
+            ? await _api.GetAsync<List<ProfileUpdateRequestDto>>(
+                targetId.HasValue ? $"portal/profile-updates?studentId={targetId.Value}" : "portal/profile-updates",
+                ct)
+            : [];
 
         ViewBag.Wards = wards;
         ViewBag.SelectedStudentId = targetId;

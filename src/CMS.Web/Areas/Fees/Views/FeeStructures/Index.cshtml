@@ -157,7 +157,7 @@
                         @foreach (var line in selected.Details)
                         {
                             <tr>
-                                <td class="py-2">T@line.Term</td>
+                                <td class="py-2">T@(line.Term)</td>
                                 <td class="py-2"><span class="font-mono text-xs">@line.FeeHeadCode</span> @line.FeeHeadName</td>
                                 <td class="py-2 text-right font-mono">@line.Amount.ToString("N2")</td>
                                 <td class="py-2">@line.DueDate.ToString("yyyy-MM-dd")</td>

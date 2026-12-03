@@ -86,3 +86,20 @@
         </div>
     }
 </div>
+
+@section Scripts {
+<script>
+(() => {
+  const form = document.querySelector('main form[method="post"]');
+  if (!form) return;
+  form.addEventListener("submit", (e) => {
+    const checked = form.querySelectorAll('input[name="StudentIds"]:checked').length;
+    if (checked === 0) {
+      e.preventDefault();
+      if (window.CmsAjax) window.CmsAjax.toast("Select at least one student first.", true);
+      else alert("Select at least one student first.");
+    }
+  });
+})();
+</script>
+}

@@ -65,7 +65,7 @@
                             </div>
                             @if (!nf.ReadOn.HasValue)
                             {
-                                <form asp-action="MarkRead" method="post">
+                                <form asp-action="MarkRead" method="post" class="cms-ajax-mark-read" data-notif-id="@nf.NotificationId">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="id" value="@nf.NotificationId" />
                                     <button type="submit" class="text-xs text-[var(--cms-primary)] hover:underline">Mark read</button>

@@ -31,7 +31,7 @@ public sealed class Day2ServiceTests
                 Email = "riya@example.com",
                 Mobile = "9876543210",
                 DpdpConsentGiven = false
-            }, null));
+            }, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(400, ex.StatusCode);
         Assert.Equal("DPDP_CONSENT_REQUIRED", ex.Code);
@@ -44,7 +44,7 @@ public sealed class Day2ServiceTests
         var sut = new StudentsService(repo.Object);
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            sut.ExecutePromotionAsync(new PromotionExecuteRequest { StudentIds = [] }, 1, "admin", null));
+            sut.ExecutePromotionAsync(new PromotionExecuteRequest { StudentIds = [] }, 1, "admin", null, TestContext.Current.CancellationToken));
 
         Assert.Equal(400, ex.StatusCode);
     }
@@ -63,7 +63,7 @@ public sealed class Day2ServiceTests
                 CourseId = 1,
                 PeriodId = 1,
                 Details = [new AttendanceMarkRow { StudentId = 1, Status = "INVALID" }]
-            }, 5, "FAC", "fac.arjun", null));
+            }, 5, "FAC", "fac.arjun", null, TestContext.Current.CancellationToken));
 
         Assert.Equal(400, ex.StatusCode);
         Assert.Equal("INVALID_ATTENDANCE_STATUS", ex.Code);
@@ -83,7 +83,7 @@ public sealed class Day2ServiceTests
                 CourseId = 1,
                 PeriodId = 1,
                 Details = []
-            }, 5, "FAC", "fac.arjun", null));
+            }, 5, "FAC", "fac.arjun", null, TestContext.Current.CancellationToken));
 
         Assert.Equal(400, ex.StatusCode);
     }

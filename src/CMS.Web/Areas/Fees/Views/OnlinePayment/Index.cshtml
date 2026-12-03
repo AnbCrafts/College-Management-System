@@ -16,7 +16,7 @@
 
     @if (wards.Count > 1)
     {
-        <form method="get" class="cms-card p-4 flex items-center gap-3">
+        <form method="get" data-ajax-filter class="cms-card p-4 flex items-center gap-3">
             <label class="text-xs font-medium">Select Ward:</label>
             <select name="studentId" class="cms-input text-sm">
                 @foreach (var w in wards) { <option value="@w.StudentId" selected="@(w.StudentId == selectedStudentId)">@w.StudentName (@w.EnrolmentNo)</option> }
@@ -50,7 +50,7 @@
                     {
                         var item = pending[i];
                         <tr>
-                            <td class="py-2">T@item.Term</td>
+                            <td class="py-2">T@(item.Term)</td>
                             <td class="py-2">@item.FeeHeadName</td>
                             <td class="py-2">@item.DueDate.ToString("yyyy-MM-dd")</td>
                             <td class="py-2 text-right font-mono">@item.BalanceDue.ToString("N2")</td>

@@ -12,8 +12,8 @@
         <div class="flex gap-2">
             @if (wards.Count > 1)
             {
-                <form method="get">
-                    <select name="studentId" onchange="this.form.submit()" class="cms-input text-sm">
+                <form method="get" data-ajax-filter>
+                    <select name="studentId" class="cms-input text-sm">
                         @foreach (var w in wards) { <option value="@w.StudentId" selected="@(w.StudentId == selectedStudentId)">@w.StudentName</option> }
                     </select>
                 </form>

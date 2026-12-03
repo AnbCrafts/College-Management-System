@@ -14,16 +14,16 @@
         <p class="text-sm text-[var(--cms-text-muted)]">Search library catalog &amp; availability, reserve titles, issue/renew/return copies, and track student library fines.</p>
     </div>
 
-    <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-center">
-        <input name="search" value="@search" placeholder="Search title, author, ISBN..." class="cms-input text-sm flex-1 min-w-64" />
-        <label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="availableOnly" value="true" checked="@availableOnly" /> Available Copies Only</label>
+    <form method="get" id="cms-opac-form" class="cms-card p-4 flex flex-wrap gap-3 items-center">
+        <input name="search" id="cms-opac-search" value="@search" placeholder="Search title, author, ISBN..." class="cms-input text-sm flex-1 min-w-64" />
+        <label class="flex items-center gap-1.5 text-sm"><input type="checkbox" id="cms-opac-avail" name="availableOnly" value="true" checked="@availableOnly" /> Available Copies Only</label>
         <button type="submit" class="cms-btn-primary text-sm">Search OPAC</button>
     </form>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="cms-card p-5 space-y-3 lg:col-span-2">
-            <h2 class="font-semibold text-base">OPAC Catalog (@opac.Count)</h2>
-            <div class="divide-y divide-[var(--cms-border)] text-sm">
+            <h2 class="font-semibold text-base">OPAC Catalog (<span id="cms-opac-count">@opac.Count</span>)</h2>
+            <div id="cms-opac-list" class="divide-y divide-[var(--cms-border)] text-sm">
                 @foreach (var b in opac)
                 {
                     <div class="py-2 flex items-center justify-between gap-2">
@@ -164,3 +164,37 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+<script>
+(() => {
+  const input = document.getElementById("cms-opac-search");
+  const avail = document.getElementById("cms-opac-avail");
+  const list = document.getElementById("cms-opac-list");
+  const count = document.getElementById("cms-opac-count");
+  if (!input || !avail || !list || !count || !window.CmsAjax) return;
+
+  const loadOpac = async () => {
+    try {
+      const q = encodeURIComponent(input.value || "");
+      const items = await window.CmsAjax.getJson(`/Campus/Library/OpacJson?search=${q}&availableOnly=${avail.checked}`);
+      count.textContent = String(items.length);
+      list.innerHTML = items.map((b) => `
+        <div class="py-2 flex items-center justify-between gap-2">
+          <div>
+            <a href="/Campus/Library?bookId=${b.bookId}&search=${q}" class="font-medium text-[var(--cms-primary)] hover:underline">${window.CmsAjax.escapeHtml(b.title)}</a>
+            <div class="text-xs text-[var(--cms-text-muted)]">${window.CmsAjax.escapeHtml(b.author)} &bull; ${window.CmsAjax.escapeHtml(b.category)} &bull; ISBN: ${window.CmsAjax.escapeHtml(b.isbn || "-")}</div>
+          </div>
+          <span class="cms-badge text-xs">${b.availableCopies} / ${b.totalCopies} avail</span>
+        </div>
+      `).join("");
+    } catch (err) {
+      window.CmsAjax.toast(err.message, true);
+    }
+  };
+
+  input.addEventListener("input", window.CmsAjax.debounce(loadOpac, 300));
+  avail.addEventListener("change", loadOpac);
+})();
+</script>
+}

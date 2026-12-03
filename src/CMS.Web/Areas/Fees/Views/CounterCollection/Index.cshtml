@@ -16,14 +16,14 @@
         <a asp-action="Index" asp-controller="FeeStructures" class="cms-btn-secondary text-sm">Fee Structures &amp; Demands</a>
     </div>
 
-    <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end">
+    <form method="get" data-ajax-filter id="cms-fee-search-form" class="cms-card p-4 flex flex-wrap gap-3 items-end">
         <div>
             <label class="block text-xs font-medium mb-1">Search Student</label>
-            <input name="search" value="@search" placeholder="Name or Enrolment No" class="cms-input text-sm" />
+            <input name="search" id="cms-fee-student-search" data-ajax-skip="true" value="@search" placeholder="Name or Enrolment No" class="cms-input text-sm" />
         </div>
         <div>
             <label class="block text-xs font-medium mb-1">Select Student</label>
-            <select name="studentId" class="cms-input text-sm min-w-64">
+            <select name="studentId" id="cms-fee-student-select" class="cms-input text-sm min-w-64">
                 @foreach (var s in students)
                 {
                     <option value="@s.StudentId" selected="@(s.StudentId == selectedStudentId)">@s.EnrolmentNo — @s.FirstName @s.LastName (@s.ProgramCode)</option>
@@ -76,7 +76,7 @@
                             {
                                 var item = pendingItems[i];
                                 <tr>
-                                    <td class="py-2">T@item.Term</td>
+                                    <td class="py-2">T@(item.Term)</td>
                                     <td class="py-2"><span class="font-mono text-xs">@item.FeeHeadCode</span> @item.FeeHeadName</td>
                                     <td class="py-2">@item.DueDate.ToString("yyyy-MM-dd")</td>
                                     <td class="py-2 text-right font-mono">@item.BalanceDue.ToString("N2")</td>
@@ -118,3 +118,34 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+<script>
+(() => {
+  const bind = () => {
+    const input = document.getElementById("cms-fee-student-search");
+    if (!input || input.dataset.searchBound === "true" || !window.CmsAjax) return;
+    input.dataset.searchBound = "true";
+
+    const refreshStudents = async () => {
+      const select = document.getElementById("cms-fee-student-select");
+      if (!select) return;
+      try {
+        const q = encodeURIComponent(input.value || "");
+        const items = await window.CmsAjax.getJson(`/Fees/CounterCollection/SearchStudentsJson?search=${q}`);
+        const current = select.value;
+        select.innerHTML = items.map((s) =>
+          `<option value="${s.studentId}" ${String(s.studentId) === current ? "selected" : ""}>${window.CmsAjax.escapeHtml(s.enrolmentNo)} — ${window.CmsAjax.escapeHtml(s.firstName)} ${window.CmsAjax.escapeHtml(s.lastName)} (${window.CmsAjax.escapeHtml(s.programCode)})</option>`
+        ).join("");
+      } catch (err) {
+        window.CmsAjax.toast(err.message, true);
+      }
+    };
+
+    input.addEventListener("input", window.CmsAjax.debounce(refreshStudents, 300));
+  };
+  bind();
+  window.addEventListener("cms:ajax-updated", bind);
+})();
+</script>
+}

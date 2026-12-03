@@ -17,8 +17,8 @@
         <div class="flex flex-wrap gap-2 items-center">
             @if (wards.Count > 1)
             {
-                <form method="get" class="flex items-center gap-2">
-                    <select name="studentId" onchange="this.form.submit()" class="cms-input text-sm">
+                <form method="get" data-ajax-filter class="flex items-center gap-2">
+                    <select name="studentId" class="cms-input text-sm">
                         @foreach (var w in wards)
                         {
                             <option value="@w.StudentId" selected="@(w.StudentId == selectedStudentId)">@w.StudentName (@w.ProgramCode)</option>
@@ -80,7 +80,7 @@
                                 <div class="font-medium"><span class="font-mono text-xs">@slot.CourseCode</span> @slot.CourseName</div>
                                 <div class="text-xs text-[var(--cms-text-muted)]">@slot.FacultyName &bull; Room @slot.RoomCode</div>
                             </div>
-                            <div class="text-xs font-mono">P@slot.PeriodNo (@slot.StartTime.ToString(@"hh\:mm"))</div>
+                            <div class="text-xs font-mono">P@(slot.PeriodNo) (@slot.StartTime.ToString(@"hh\:mm"))</div>
                         </div>
                     }
                 </div>

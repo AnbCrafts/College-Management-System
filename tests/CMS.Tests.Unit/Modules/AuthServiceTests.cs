@@ -30,7 +30,7 @@ public sealed class AuthServiceTests
 
         var sut = CreateSut();
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            sut.LoginAsync(new LoginRequest { UserName = "missing", Password = "x" }, null, null, null));
+            sut.LoginAsync(new LoginRequest { UserName = "missing", Password = "x" }, null, null, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(401, ex.StatusCode);
     }
@@ -53,7 +53,7 @@ public sealed class AuthServiceTests
 
         var sut = CreateSut();
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            sut.LoginAsync(new LoginRequest { UserName = "fac.arjun", Password = "Wrong" }, null, null, null));
+            sut.LoginAsync(new LoginRequest { UserName = "fac.arjun", Password = "Wrong" }, null, null, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(423, ex.StatusCode);
     }
@@ -78,7 +78,7 @@ public sealed class AuthServiceTests
             .ReturnsAsync(10L);
 
         var sut = CreateSut();
-        var result = await sut.LoginAsync(new LoginRequest { UserName = "admin", Password = "Cms@12345" }, null, null, null);
+        var result = await sut.LoginAsync(new LoginRequest { UserName = "admin", Password = "Cms@12345" }, null, null, null, TestContext.Current.CancellationToken);
 
         Assert.True(result.RequiresTwoFactor);
         Assert.False(string.IsNullOrWhiteSpace(result.ChallengeToken));
@@ -95,7 +95,7 @@ public sealed class AuthServiceTests
 
         var sut = CreateSut();
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            sut.RefreshAsync(new RefreshTokenRequest { RefreshToken = "reused-token" }, null, null));
+            sut.RefreshAsync(new RefreshTokenRequest { RefreshToken = "reused-token" }, null, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(401, ex.StatusCode);
     }

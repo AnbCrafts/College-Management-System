@@ -27,7 +27,7 @@ public sealed class ExamSetupController : Controller
         var programs = await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=50", ct);
         var courses = await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct);
         var rooms = await _api.GetAsync<List<Rooms>>("timetable/rooms", ct);
-        var staff = await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty?pageSize=50", ct);
+        var staff = await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=50", ct);
 
         var selectedExamId = examId ?? exams.FirstOrDefault()?.ExamId;
         var schedules = selectedExamId.HasValue

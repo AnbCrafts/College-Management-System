@@ -32,7 +32,8 @@ public sealed class MarksController : Controller
             ? await _api.GetAsync<List<MarksGridRowDto>>($"exams/{selExam.Value}/marks/grid?courseId={selCourse.Value}&examTypeId={selType.Value}&sectionId={sectionId}", ct)
             : [];
 
-        var statusMatrix = selExam.HasValue
+        var canStatus = User.IsInRole("SA") || User.IsInRole("EXC") || User.IsInRole("HOD") || User.IsInRole("MG");
+        var statusMatrix = selExam.HasValue && canStatus
             ? await _api.GetAsync<List<MarksCompletionStatusDto>>($"exams/{selExam.Value}/marks/status", ct)
             : [];
 
