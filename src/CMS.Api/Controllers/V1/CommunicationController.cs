@@ -1,4 +1,5 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Communication;
 using CMS.Models.Communication;
 using CMS.Models.Core;
@@ -10,6 +11,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/communication")]
 [Authorize]
+[RequiresModule("COM")]
 public sealed class CommunicationController : ControllerBase
 {
     private readonly ICommunicationService _com;

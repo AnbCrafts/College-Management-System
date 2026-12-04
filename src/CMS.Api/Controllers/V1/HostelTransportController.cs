@@ -1,4 +1,5 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.HostelTransport;
 using CMS.Models.Core;
 using CMS.Models.HostelTransport;
@@ -19,11 +20,13 @@ public sealed class HostelTransportController : ControllerBase
     // HOSTEL
     [HttpGet("hostels")]
     [Authorize(Roles = "SA,RG,MG,WRD,ACC")]
+    [RequiresModule("HST")]
     public async Task<ActionResult<ApiResponse<List<HostelDto>>>> ListHostels(CancellationToken ct) =>
         Ok(ApiResponse<List<HostelDto>>.Ok(await _svc.ListHostelsAsync(ct), "Hostels loaded.", HttpContext.GetTraceId()));
 
     [HttpPost("hostels")]
     [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("HST")]
     public async Task<ActionResult<ApiResponse<object>>> UpsertHostel([FromBody] HostelUpsertRequest request, CancellationToken ct)
     {
         var id = await _svc.UpsertHostelAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
@@ -32,11 +35,13 @@ public sealed class HostelTransportController : ControllerBase
 
     [HttpGet("hostels/rooms")]
     [Authorize(Roles = "SA,RG,MG,WRD,ACC")]
+    [RequiresModule("HST")]
     public async Task<ActionResult<ApiResponse<List<HostelRoomDto>>>> ListRooms([FromQuery] int? hostelId, CancellationToken ct) =>
         Ok(ApiResponse<List<HostelRoomDto>>.Ok(await _svc.ListRoomsAsync(hostelId, ct), "Hostel rooms loaded.", HttpContext.GetTraceId()));
 
     [HttpPost("hostels/rooms")]
     [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("HST")]
     public async Task<ActionResult<ApiResponse<object>>> UpsertRoom([FromBody] HostelRoomUpsertRequest request, CancellationToken ct)
     {
         var id = await _svc.UpsertRoomAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
@@ -45,11 +50,13 @@ public sealed class HostelTransportController : ControllerBase
 
     [HttpGet("hostels/occupancy")]
     [Authorize(Roles = "SA,RG,MG,WRD,ACC")]
+    [RequiresModule("HST")]
     public async Task<ActionResult<ApiResponse<List<HostelOccupancySummaryDto>>>> Occupancy([FromQuery] int? hostelId, CancellationToken ct) =>
         Ok(ApiResponse<List<HostelOccupancySummaryDto>>.Ok(await _svc.GetOccupancySummaryAsync(hostelId, ct), "Occupancy summary loaded.", HttpContext.GetTraceId()));
 
     [HttpGet("hostels/allocations")]
     [Authorize(Roles = "SA,RG,MG,WRD,ACC,STU,PAR")]
+    [RequiresModule("HST")]
     public async Task<ActionResult<ApiResponse<List<HostelAllocationDto>>>> ListHostelAllocations(
         [FromQuery] int? studentId, [FromQuery] int? hostelId, [FromQuery] bool activeOnly = true, CancellationToken ct = default) =>
         Ok(ApiResponse<List<HostelAllocationDto>>.Ok(
@@ -59,6 +66,7 @@ public sealed class HostelTransportController : ControllerBase
 
     [HttpPost("hostels/allocations")]
     [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("HST")]
     public async Task<ActionResult<ApiResponse<object>>> AllocateHostelRoom([FromBody] HostelAllocateRequest request, CancellationToken ct)
     {
         var id = await _svc.AllocateHostelRoomAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
@@ -67,6 +75,7 @@ public sealed class HostelTransportController : ControllerBase
 
     [HttpPost("hostels/allocations/{id:int}/vacate")]
     [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("HST")]
     public async Task<ActionResult<ApiResponse>> VacateHostel(int id, [FromQuery] DateTime? vacateDate, CancellationToken ct)
     {
         await _svc.VacateHostelAsync(id, vacateDate, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
@@ -75,6 +84,7 @@ public sealed class HostelTransportController : ControllerBase
 
     [HttpPost("hostels/mess-charges")]
     [Authorize(Roles = "SA,WRD,ACC")]
+    [RequiresModule("HST")]
     public async Task<ActionResult<ApiResponse<object>>> GenerateMessCharges([FromBody] GenerateMessChargesRequest request, CancellationToken ct)
     {
         var count = await _svc.GenerateMessChargesAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
@@ -84,11 +94,13 @@ public sealed class HostelTransportController : ControllerBase
     // TRANSPORT
     [HttpGet("transport/routes")]
     [Authorize(Roles = "SA,RG,MG,WRD,ACC,STU,PAR")]
+    [RequiresModule("TRN")]
     public async Task<ActionResult<ApiResponse<List<TransportRouteDto>>>> ListRoutes(CancellationToken ct) =>
         Ok(ApiResponse<List<TransportRouteDto>>.Ok(await _svc.ListRoutesAsync(ct), "Routes loaded.", HttpContext.GetTraceId()));
 
     [HttpPost("transport/routes")]
     [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("TRN")]
     public async Task<ActionResult<ApiResponse<object>>> UpsertRoute([FromBody] TransportRouteUpsertRequest request, CancellationToken ct)
     {
         var id = await _svc.UpsertRouteAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
@@ -97,11 +109,13 @@ public sealed class HostelTransportController : ControllerBase
 
     [HttpGet("transport/stops")]
     [Authorize(Roles = "SA,RG,MG,WRD,ACC,STU,PAR")]
+    [RequiresModule("TRN")]
     public async Task<ActionResult<ApiResponse<List<TransportStopDto>>>> ListStops([FromQuery] int? routeId, CancellationToken ct) =>
         Ok(ApiResponse<List<TransportStopDto>>.Ok(await _svc.ListStopsAsync(routeId, ct), "Stops loaded.", HttpContext.GetTraceId()));
 
     [HttpPost("transport/stops")]
     [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("TRN")]
     public async Task<ActionResult<ApiResponse<object>>> UpsertStop([FromBody] TransportStopUpsertRequest request, CancellationToken ct)
     {
         var id = await _svc.UpsertStopAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
@@ -110,11 +124,13 @@ public sealed class HostelTransportController : ControllerBase
 
     [HttpGet("transport/vehicles")]
     [Authorize(Roles = "SA,RG,MG,WRD")]
+    [RequiresModule("TRN")]
     public async Task<ActionResult<ApiResponse<List<TransportVehicleDto>>>> ListVehicles(CancellationToken ct) =>
         Ok(ApiResponse<List<TransportVehicleDto>>.Ok(await _svc.ListVehiclesAsync(ct), "Vehicles loaded.", HttpContext.GetTraceId()));
 
     [HttpPost("transport/vehicles")]
     [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("TRN")]
     public async Task<ActionResult<ApiResponse<object>>> UpsertVehicle([FromBody] TransportVehicleUpsertRequest request, CancellationToken ct)
     {
         var id = await _svc.UpsertVehicleAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
@@ -123,6 +139,7 @@ public sealed class HostelTransportController : ControllerBase
 
     [HttpGet("transport/allocations")]
     [Authorize(Roles = "SA,RG,MG,WRD,ACC,STU,PAR")]
+    [RequiresModule("TRN")]
     public async Task<ActionResult<ApiResponse<List<TransportAllocationDto>>>> ListTransportAllocations(
         [FromQuery] int? routeId, [FromQuery] int? studentId, [FromQuery] bool activeOnly = true, CancellationToken ct = default) =>
         Ok(ApiResponse<List<TransportAllocationDto>>.Ok(
@@ -132,6 +149,7 @@ public sealed class HostelTransportController : ControllerBase
 
     [HttpPost("transport/allocations")]
     [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("TRN")]
     public async Task<ActionResult<ApiResponse<object>>> AllocateTransport([FromBody] TransportAllocateRequest request, CancellationToken ct)
     {
         var id = await _svc.AllocateTransportRouteAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
@@ -140,6 +158,7 @@ public sealed class HostelTransportController : ControllerBase
 
     [HttpPost("transport/allocations/{id:int}/vacate")]
     [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("TRN")]
     public async Task<ActionResult<ApiResponse>> VacateTransport(int id, [FromQuery] DateTime? vacateDate, CancellationToken ct)
     {
         await _svc.VacateTransportAsync(id, vacateDate, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);

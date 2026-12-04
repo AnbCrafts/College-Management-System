@@ -1,4 +1,5 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Timetable;
 using CMS.Models.Core;
 using CMS.Models.Timetable;
@@ -10,6 +11,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/timetable")]
 [Authorize]
+[RequiresModule("TT")]
 public sealed class TimetableController : ControllerBase
 {
     private readonly ITimetableService _tt;

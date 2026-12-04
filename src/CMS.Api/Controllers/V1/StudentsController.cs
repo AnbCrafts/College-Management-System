@@ -1,4 +1,5 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Students;
 using CMS.Models.Core;
 using CMS.Models.Students;
@@ -10,6 +11,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/students")]
 [Authorize]
+[RequiresModule("STU")]
 public sealed class StudentsController : ControllerBase
 {
     private readonly IStudentsService _students;

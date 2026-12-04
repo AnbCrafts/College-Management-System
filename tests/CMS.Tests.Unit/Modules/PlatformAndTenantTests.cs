@@ -10,6 +10,7 @@ using CMS.Models.Auth;
 using CMS.Models.Core;
 using CMS.Models.Platform;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Moq;
 using Xunit;
@@ -293,5 +294,91 @@ public sealed class PlatformAndTenantTests
         Assert.Equal(5, tenantCtx.TenantId);
         Assert.Equal("MIT01", tenantCtx.CollegeCode);
         Assert.True(tenantCtx.HasModule("FEE"));
+    }
+
+    [Fact]
+    public async Task ResolveTenantAsync_CachesLookupsAndInvalidatesImmediatelyOnStatusUpdate()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var repo = new Mock<IPlatformRepository>();
+        var tenantCtx = new TenantContext();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var active = new TenantResolutionDto { TenantId = 7, Slug = "alpha", Status = "Active", SubscriptionEndsOn = DateTime.UtcNow.AddDays(30) };
+        var suspended = new TenantResolutionDto { TenantId = 7, Slug = "alpha", Status = "Suspended", SubscriptionEndsOn = DateTime.UtcNow.AddDays(30) };
+
+        repo.SetupSequence(r => r.ResolveTenantAsync(null, null, 7, ct))
+            .ReturnsAsync(active)
+            .ReturnsAsync(suspended);
+        repo.Setup(r => r.UpdateTenantStatusAsync(7, It.IsAny<TenantUpdateStatusRequest>(), 1, "platform.admin", null, ct))
+            .Returns(Task.CompletedTask);
+
+        var sut = new PlatformService(repo.Object, _hasher, new JwtTokenService(_config), tenantCtx, cache);
+
+        var first = await sut.ResolveTenantAsync(null, null, 7, ct);
+        var second = await sut.ResolveTenantAsync(null, null, 7, ct);
+        Assert.Equal("Active", first?.Status);
+        Assert.Equal("Active", second?.Status);
+        repo.Verify(r => r.ResolveTenantAsync(null, null, 7, ct), Times.Once);
+
+        await sut.UpdateTenantStatusAsync(7, new TenantUpdateStatusRequest { NewStatus = "Suspended" }, 1, "platform.admin", null, ct);
+
+        var afterSuspend = await sut.ResolveTenantAsync(null, null, 7, ct);
+        Assert.Equal("Suspended", afterSuspend?.Status);
+        repo.Verify(r => r.ResolveTenantAsync(null, null, 7, ct), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task ValidateSecurityStampAsync_CachesStampAndEvictsOnLogoutAll()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var authRepo = new Mock<IAuthRepository>();
+        var notify = new Mock<INotificationSender>();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var stamp1 = Guid.NewGuid();
+        var stamp2 = Guid.NewGuid();
+
+        authRepo.SetupSequence(r => r.GetProfileAsync(12, ct))
+            .ReturnsAsync(new AuthenticatedUserDto { UserId = 12, UserName = "fac.12", IsActive = true, SecurityStamp = stamp1 })
+            .ReturnsAsync(new AuthenticatedUserDto { UserId = 12, UserName = "fac.12", IsActive = true, SecurityStamp = stamp2 });
+        authRepo.Setup(r => r.RevokeSessionAsync(12, null, null, true, "LogoutAll", 12, "FAC", null, "fac.12", ct))
+            .Returns(Task.CompletedTask);
+
+        var sut = new AuthService(authRepo.Object, _hasher, new JwtTokenService(_config), notify.Object, _config, cache: cache);
+
+        Assert.True(await sut.ValidateSecurityStampAsync(12, stamp1, ct));
+        Assert.True(await sut.ValidateSecurityStampAsync(12, stamp1, ct));
+        authRepo.Verify(r => r.GetProfileAsync(12, ct), Times.Once);
+
+        await sut.LogoutAsync(12, "FAC", "fac.12", new LogoutRequest { AllDevices = true }, null, ct);
+
+        Assert.False(await sut.ValidateSecurityStampAsync(12, stamp1, ct));
+        Assert.True(await sut.ValidateSecurityStampAsync(12, stamp2, ct));
+        authRepo.Verify(r => r.GetProfileAsync(12, ct), Times.Exactly(2));
+    }
+
+    [Fact]
+    public void PiiMaskingPolicy_MasksSensitiveFieldsPreservingNonPii()
+    {
+        var policy = new CMS.Api.Logging.PiiMaskingDestructuringPolicy();
+        var payload = new LoginRequest
+        {
+            UserName = "stu.ananya",
+            Password = "SuperSecretPassword123",
+            CollegeCode = "ANBCRAFTS"
+        };
+
+        var matched = policy.TryDestructure(payload, new DummyLogPropFactory(), out var result);
+        Assert.True(matched);
+        var rendered = result.ToString();
+        Assert.DoesNotContain("SuperSecretPassword123", rendered);
+        Assert.Contains("[REDACTED]", rendered);
+        Assert.Contains("stu.ananya", rendered);
+        Assert.Contains("ANBCRAFTS", rendered);
+    }
+
+    private sealed class DummyLogPropFactory : Serilog.Core.ILogEventPropertyValueFactory
+    {
+        public Serilog.Events.LogEventPropertyValue CreatePropertyValue(object? value, bool destructureObjects = false) =>
+            new Serilog.Events.ScalarValue(value);
     }
 }

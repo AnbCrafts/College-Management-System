@@ -1104,3 +1104,196 @@ BEGIN
     END
 END
 GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Worker_RunScheduledJob
+      Purpose        : Executes scheduled multi-tenant background maintenance
+                       (subscription expiry, late-fee evaluation & fee reminders,
+                       stale online payment reconciliation) guarded by an exclusive
+                       SQL Transaction sp_getapplock lease across API instances.
+   2. Parameters     :
+      - @Action   | VARCHAR(40)  | INPUT | ExpireSubscriptions / EvaluateLateFeesAndReminders / ExpireAbandonedPayments
+      - @WorkerId | NVARCHAR(60) | INPUT | Unique API worker instance identifier
+   3. Created On     : 2026-12-04 19:30:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-04 19:30:00 IST (anb) - Initial distributed-lock scheduled maintenance SP (ISSUE-08)
+   4. Related Tables Used :
+      - CMS.Tenants, CMS.TenantSubscriptions, CMS.StudentFeeDemands, CMS.LateFeeRules,
+        CMS.Students, CMS.Users, CMS.Notifications, CMS.Payments, CMS.AuditLog
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Worker_RunScheduledJob
+    @Action   VARCHAR(40),
+    @WorkerId NVARCHAR(60) = N'OutboxWorker'
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = NULL;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @Today DATE = CAST(@Now AS DATE);
+    DECLARE @LockResource NVARCHAR(120) = CONCAT(N'CMS:Job:', @Action);
+    DECLARE @LockResult INT;
+    DECLARE @AffectedCount INT = 0;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        EXEC @LockResult = sys.sp_getapplock
+            @Resource    = @LockResource,
+            @LockMode    = 'Exclusive',
+            @LockOwner   = 'Transaction',
+            @LockTimeout = 0;
+
+        IF @LockResult < 0
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SELECT CAST(1 AS BIT) AS LockedByAnotherInstance, 0 AS AffectedCount;
+            RETURN;
+        END
+
+        IF @Action = 'ExpireSubscriptions'
+        BEGIN
+            DECLARE @ExpiredTenants TABLE (TenantId INT NOT NULL);
+
+            UPDATE CMS.Tenants
+            SET [Status]  = 'Expired',
+                updatedBy = @WorkerId,
+                updatedAt = @Now,
+                logs      = N'Automatically expired past SubscriptionEndsOn'
+            OUTPUT INSERTED.TenantId INTO @ExpiredTenants(TenantId)
+            WHERE [Status] = 'Active'
+              AND SubscriptionEndsOn < @Today
+              AND isDeleted = 0;
+
+            SET @AffectedCount = @@ROWCOUNT;
+
+            UPDATE ts
+            SET ts.[Status] = 'Expired',
+                ts.updatedBy = @WorkerId,
+                ts.updatedAt = @Now,
+                ts.logs = N'Automatically expired past EndsOn'
+            FROM CMS.TenantSubscriptions ts
+            WHERE ts.[Status] = 'Active'
+              AND ts.EndsOn < @Today
+              AND ts.isDeleted = 0;
+
+            INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, [Timestamp], createdBy, createdAt, logs)
+            SELECT et.TenantId, N'Tenants', CONVERT(NVARCHAR(50), et.TenantId), 'Update', N'Active', N'Expired',
+                   NULL, @Now, @WorkerId, @Now, N'Subscription expired by scheduled worker'
+            FROM @ExpiredTenants et;
+        END
+        ELSE IF @Action = 'EvaluateLateFeesAndReminders'
+        BEGIN
+            ;WITH Calc AS (
+                SELECT
+                    d.DemandId,
+                    d.TenantId,
+                    d.StudentId,
+                    CASE
+                        WHEN r.CalculationType = 'FixedFlat' THEN r.RateValue
+                        WHEN r.CalculationType = 'FixedPerDay' THEN CAST(DATEDIFF(DAY, DATEADD(DAY, r.GraceDays, d.DueDate), @Today) * r.RateValue AS DECIMAL(12,2))
+                        WHEN r.CalculationType = 'PercentPerMonth' THEN CAST(ROUND((d.Amount - d.ConcessionAmount) * (r.RateValue / 100.0) * CEILING(DATEDIFF(DAY, DATEADD(DAY, r.GraceDays, d.DueDate), @Today) / 30.0), 2) AS DECIMAL(12,2))
+                        ELSE 0.00
+                    END AS RawPenalty,
+                    r.MaxCapAmount
+                FROM CMS.StudentFeeDemands d
+                JOIN CMS.Tenants t ON t.TenantId = d.TenantId AND t.[Status] = 'Active' AND t.isDeleted = 0
+                JOIN CMS.Students s ON s.StudentId = d.StudentId AND s.isDeleted = 0
+                CROSS APPLY (
+                    SELECT TOP (1) lr.*
+                    FROM CMS.LateFeeRules lr
+                    WHERE lr.TenantId = d.TenantId
+                      AND lr.AcademicYearId = d.AcademicYearId
+                      AND lr.IsActive = 1 AND lr.isDeleted = 0
+                      AND (lr.ProgramId IS NULL OR lr.ProgramId = s.ProgramId)
+                      AND (lr.FeeHeadId IS NULL OR lr.FeeHeadId = d.FeeHeadId)
+                      AND DATEADD(DAY, lr.GraceDays, d.DueDate) < @Today
+                    ORDER BY CASE WHEN lr.ProgramId IS NOT NULL THEN 0 ELSE 1 END,
+                             CASE WHEN lr.FeeHeadId IS NOT NULL THEN 0 ELSE 1 END
+                ) r
+                WHERE d.[Status] IN ('Pending', 'Partial')
+                  AND d.isDeleted = 0
+            )
+            UPDATE d
+            SET d.LateFee = CASE
+                    WHEN c.MaxCapAmount IS NOT NULL AND c.RawPenalty > c.MaxCapAmount THEN c.MaxCapAmount
+                    ELSE c.RawPenalty
+                END,
+                d.updatedBy = @WorkerId,
+                d.updatedAt = @Now,
+                d.logs = CONCAT(N'Scheduled late fee update on ', CONVERT(VARCHAR(10), @Today, 23))
+            FROM CMS.StudentFeeDemands d
+            JOIN Calc c ON c.DemandId = d.DemandId
+            WHERE CASE WHEN c.MaxCapAmount IS NOT NULL AND c.RawPenalty > c.MaxCapAmount THEN c.MaxCapAmount ELSE c.RawPenalty END > d.LateFee;
+
+            SET @AffectedCount = @@ROWCOUNT;
+
+            ;WITH OverdueUsers AS (
+                SELECT DISTINCT
+                    d.TenantId,
+                    d.DemandId,
+                    u.UserId,
+                    (d.Amount - d.ConcessionAmount + d.LateFee - d.PaidAmount) AS BalanceDue,
+                    d.DueDate,
+                    CONCAT(N'FEEREM:', d.DemandId, N':', CONVERT(VARCHAR(10), @Today, 23)) AS BaseDedupe
+                FROM CMS.StudentFeeDemands d
+                JOIN CMS.Tenants t ON t.TenantId = d.TenantId AND t.[Status] = 'Active' AND t.isDeleted = 0
+                JOIN CMS.Users u ON u.TenantId = d.TenantId AND u.LinkedEntityId = d.StudentId
+                                 AND u.LinkedEntityType = 'Student' AND u.IsActive = 1 AND u.isDeleted = 0
+                WHERE d.[Status] IN ('Pending', 'Partial')
+                  AND d.isDeleted = 0
+                  AND d.DueDate < @Today
+                  AND (d.Amount - d.ConcessionAmount + d.LateFee - d.PaidAmount) > 0
+            )
+            INSERT INTO CMS.Notifications (TenantId, UserId, Channel, Title, [Message], DedupeKey, [Status], createdBy, createdAt, logs)
+            SELECT
+                ou.TenantId,
+                ou.UserId,
+                N'InApp',
+                N'Overdue Fee Reminder',
+                CONCAT(N'Fee Demand #', ou.DemandId, N' of INR ', CONVERT(VARCHAR(20), ou.BalanceDue), N' was due on ', CONVERT(VARCHAR(10), ou.DueDate, 23), N'. Please clear your dues promptly.'),
+                ou.BaseDedupe,
+                N'Queued',
+                @WorkerId,
+                @Now,
+                N'Queued by FeeReminderAndLateFeeWorker'
+            FROM OverdueUsers ou
+            WHERE NOT EXISTS (
+                SELECT 1 FROM CMS.Notifications n
+                WHERE n.TenantId = ou.TenantId AND n.DedupeKey = ou.BaseDedupe AND n.isDeleted = 0
+            );
+
+            SET @AffectedCount = @AffectedCount + @@ROWCOUNT;
+        END
+        ELSE IF @Action = 'ExpireAbandonedPayments'
+        BEGIN
+            DECLARE @Cutoff DATETIME2(0) = DATEADD(HOUR, -24, @Now);
+
+            UPDATE CMS.Payments
+            SET [Status]  = 'Failed',
+                updatedBy = @WorkerId,
+                updatedAt = @Now,
+                logs      = N'Expired abandoned pending online checkout (>24h)'
+            WHERE Mode = 'Online'
+              AND [Status] = 'Pending'
+              AND CreatedAt < @Cutoff
+              AND isDeleted = 0;
+
+            SET @AffectedCount = @@ROWCOUNT;
+        END
+        ELSE
+            THROW 50004, 'Unsupported scheduled worker action.', 1;
+
+        COMMIT TRANSACTION;
+
+        SELECT CAST(0 AS BIT) AS LockedByAnotherInstance, @AffectedCount AS AffectedCount;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+GO

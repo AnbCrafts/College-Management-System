@@ -147,7 +147,17 @@ public sealed class SqlHelper
     private async Task ApplyTenantSessionContextAsync(SqlConnection conn, CancellationToken ct)
     {
         if (_tenantContext is null)
+        {
+            await SetSessionContextKeyAsync(conn, "IsPlatformContext", SqlDbType.Bit, false, ct);
+            await SetSessionContextKeyAsync(conn, "TenantId", SqlDbType.Int, DBNull.Value, ct);
             return;
+        }
+
+        if (_tenantContext.IsPlatformContext && _tenantContext.TenantId > 0)
+            throw new InvalidOperationException("Inconsistent ITenantContext state: IsPlatformContext cannot be combined with a positive TenantId.");
+
+        if (!_tenantContext.IsPlatformContext && _tenantContext.TenantId < 0)
+            throw DomainException.Forbidden("Invalid tenant execution context.", "TENANT_REQUIRED");
 
         await SetSessionContextKeyAsync(conn, "IsPlatformContext", SqlDbType.Bit, _tenantContext.IsPlatformContext, ct);
         await SetSessionContextKeyAsync(
@@ -172,6 +182,7 @@ public sealed class SqlHelper
         };
         cmd.Parameters.Add(Param("@key", SqlDbType.NVarChar, key));
         cmd.Parameters.Add(Param("@value", valueType, value));
+        cmd.Parameters.Add(Param("@read_only", SqlDbType.Bit, false));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -196,7 +207,9 @@ public sealed class SqlHelper
     {
         50001 => DomainException.NotFound(ex.Message, "NOT_FOUND"),
         50002 => DomainException.Conflict(ex.Message, "CONFLICT"),
-        50003 => DomainException.Forbidden(ex.Message, "FORBIDDEN"),
+        50003 => ex.Message.StartsWith("PLAN_QUOTA_EXCEEDED:", StringComparison.Ordinal)
+            ? DomainException.Forbidden(ex.Message, "PLAN_QUOTA_EXCEEDED")
+            : DomainException.Forbidden(ex.Message, "FORBIDDEN"),
         50004 => DomainException.Validation(ex.Message, "VALIDATION_ERROR"),
         50005 => DomainException.Unauthorized(ex.Message, "UNAUTHORIZED"),
         50009 => DomainException.Conflict(ex.Message, "CONCURRENCY_CONFLICT"),

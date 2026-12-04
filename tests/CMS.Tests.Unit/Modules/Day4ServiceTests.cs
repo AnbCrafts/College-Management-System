@@ -125,4 +125,31 @@ public sealed class Day4ServiceTests
         Assert.Contains("\"EMP-001\",\"Dr. Arjun Kumar\",\"CSE\"", csv);
         repo.Verify(r => r.InsertAuditEventAsync("PayrollExport", "2026-12", "Export", It.IsAny<string>(), 1, null, "127.0.0.1", "acc.neha", It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task ExportPayrollCsv_NeutralizesFormulaInjection()
+    {
+        var repo = new Mock<IReportsAuditRepository>();
+        repo.Setup(r => r.GetPayrollExportAsync(1, null, It.IsAny<DateTime?>(), 1, "ACC", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new PayrollExportRow
+                {
+                    EmployeeCode = "=CMD|' /C calc'!A0",
+                    EmployeeName = "+SUM(1+1)",
+                    DepartmentCode = "-1+1",
+                    Designation = "@evil",
+                    EmployeeType = "Teaching",
+                    Month = "2026-12"
+                }
+            ]);
+
+        var sut = new ReportsAuditService(repo.Object);
+        var csv = await sut.ExportPayrollCsvAsync(1, null, new DateTime(2026, 12, 1), 1, "ACC", "acc.neha", null, null, TestContext.Current.CancellationToken);
+
+        Assert.Contains("\"'=CMD|' /C calc'!A0\"", csv);
+        Assert.Contains("\"'+SUM(1+1)\"", csv);
+        Assert.Contains("\"'-1+1\"", csv);
+        Assert.Contains("\"'@evil\"", csv);
+    }
 }

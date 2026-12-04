@@ -4,6 +4,7 @@ using CMS.Models.Core;
 using CMS.Models.Platform;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CMS.Api.Controllers.V1;
 
@@ -29,6 +30,7 @@ public sealed class PlatformController : ControllerBase
 
     [HttpPost("public/onboarding-requests")]
     [AllowAnonymous]
+    [EnableRateLimiting("public-submit")]
     public async Task<ActionResult<ApiResponse<OnboardingSubmitResult>>> SubmitOnboarding(
         [FromBody] OnboardingSubmitRequest request, CancellationToken ct)
     {
@@ -66,6 +68,7 @@ public sealed class PlatformController : ControllerBase
 
     [HttpPost("platform/auth/login")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<ApiResponse<PlatformAuthResult>>> PlatformLogin(
         [FromBody] PlatformLoginRequest request, CancellationToken ct) =>
         Ok(ApiResponse<PlatformAuthResult>.Ok(

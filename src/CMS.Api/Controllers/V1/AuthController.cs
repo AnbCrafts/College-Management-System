@@ -4,6 +4,7 @@ using CMS.Models.Auth;
 using CMS.Models.Core;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CMS.Api.Controllers.V1;
 
@@ -17,6 +18,7 @@ public sealed class AuthController : ControllerBase
 
     [HttpPost("auth/login")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<ApiResponse<AuthLoginResult>>> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -27,6 +29,7 @@ public sealed class AuthController : ControllerBase
 
     [HttpPost("auth/verify-otp")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<ApiResponse<AuthLoginResult>>> VerifyOtp([FromBody] OtpVerifyRequest request, CancellationToken ct)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -36,6 +39,7 @@ public sealed class AuthController : ControllerBase
 
     [HttpPost("auth/resend-otp")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<ApiResponse<AuthLoginResult>>> ResendOtp([FromBody] OtpResendRequest request, CancellationToken ct)
     {
         var result = await _auth.ResendOtpAsync(request, HttpContext.GetCorrelationId(), ct);
@@ -76,6 +80,7 @@ public sealed class AuthController : ControllerBase
 
     [HttpPost("auth/forgot-password")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<ApiResponse<object?>>> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken ct)
     {
         var devPreview = await _auth.ForgotPasswordAsync(request, HttpContext.GetCorrelationId(), ct);
@@ -84,6 +89,7 @@ public sealed class AuthController : ControllerBase
 
     [HttpPost("auth/reset-password")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<ApiResponse>> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken ct)
     {
         await _auth.ResetPasswordAsync(request, HttpContext.GetCorrelationId(), ct);

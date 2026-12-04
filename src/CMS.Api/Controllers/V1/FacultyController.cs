@@ -1,4 +1,5 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Faculty;
 using CMS.Models.Core;
 using CMS.Models.Faculty;
@@ -10,6 +11,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/faculty")]
 [Authorize]
+[RequiresModule("FAC")]
 public sealed class FacultyController : ControllerBase
 {
     private readonly IFacultyService _faculty;

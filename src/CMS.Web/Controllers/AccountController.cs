@@ -316,6 +316,7 @@ public sealed class AccountController : Controller
         try
         {
             await _api.PostAsync<object?>("auth/change-password", model, ct);
+            await _session.ClearMustChangePasswordClaimAsync();
             TempData["ToastSuccess"] = "Password updated successfully.";
             return RedirectToAction("Index", "Home", new { area = "Dashboard" });
         }

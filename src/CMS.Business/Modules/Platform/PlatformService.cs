@@ -3,6 +3,8 @@ using CMS.DataAccess.Repositories;
 using CMS.Models.Auth;
 using CMS.Models.Core;
 using CMS.Models.Platform;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Primitives;
 
 namespace CMS.Business.Modules.Platform;
 
@@ -31,17 +33,21 @@ public sealed class PlatformService : IPlatformService
     private readonly IPasswordHasher _hasher;
     private readonly IJwtTokenService _jwt;
     private readonly ITenantContext _tenantContext;
+    private readonly IMemoryCache? _cache;
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(20);
 
     public PlatformService(
         IPlatformRepository repo,
         IPasswordHasher hasher,
         IJwtTokenService jwt,
-        ITenantContext tenantContext)
+        ITenantContext tenantContext,
+        IMemoryCache? cache = null)
     {
         _repo = repo;
         _hasher = hasher;
         _jwt = jwt;
         _tenantContext = tenantContext;
+        _cache = cache;
     }
 
     public async Task<PlatformAuthResult> LoginPlatformAsync(PlatformLoginRequest request, CancellationToken ct = default)
@@ -105,9 +111,15 @@ public sealed class PlatformService : IPlatformService
         if (string.IsNullOrWhiteSpace(userName))
             return false;
 
+        var key = $"cms:pltstamp:{userName.Trim().ToLowerInvariant()}";
+        if (_cache is not null && _cache.TryGetValue(key, out (bool IsActive, Guid Stamp) cached))
+            return cached.IsActive && cached.Stamp == securityStamp;
+
         _tenantContext.SetPlatformMode();
         var user = await _repo.ValidatePlatformLoginAsync(userName, ct);
-        return user is not null && user.IsActive && user.Active && user.SecurityStamp == securityStamp;
+        var entryVal = (IsActive: user is not null && user.IsActive && user.Active, Stamp: user?.SecurityStamp ?? Guid.Empty);
+        _cache?.Set(key, entryVal, CacheTtl);
+        return entryVal.IsActive && entryVal.Stamp == securityStamp;
     }
 
     public Task<List<SubscriptionPlanDto>> ListPlansAsync(bool publicOnly, CancellationToken ct = default)
@@ -116,7 +128,7 @@ public sealed class PlatformService : IPlatformService
         return _repo.ListPlansAsync(publicOnly, ct);
     }
 
-    public Task<SubscriptionPlanDto> UpsertPlanAsync(
+    public async Task<SubscriptionPlanDto> UpsertPlanAsync(
         PlanUpsertRequest request, string actingUserName, Guid? correlationId, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Code) || string.IsNullOrWhiteSpace(request.Name))
@@ -127,7 +139,9 @@ public sealed class PlatformService : IPlatformService
             throw DomainException.Validation("Plan student and staff quotas must be greater than zero.", "INVALID_INPUT");
 
         _tenantContext.SetPlatformMode();
-        return _repo.UpsertPlanAsync(request, actingUserName, correlationId, ct);
+        var saved = await _repo.UpsertPlanAsync(request, actingUserName, correlationId, ct);
+        InvalidateAllTenantCaches();
+        return saved;
     }
 
     public Task DeletePlanAsync(int planId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
@@ -240,7 +254,7 @@ public sealed class PlatformService : IPlatformService
         return _repo.ListTenantsAsync(search, status, planId, pageNo, pageSize, ct);
     }
 
-    public Task UpdateTenantStatusAsync(
+    public async Task UpdateTenantStatusAsync(
         int tenantId,
         TenantUpdateStatusRequest request,
         int platformUserId,
@@ -249,12 +263,74 @@ public sealed class PlatformService : IPlatformService
         CancellationToken ct = default)
     {
         _tenantContext.SetPlatformMode();
-        return _repo.UpdateTenantStatusAsync(tenantId, request, platformUserId, actingUserName, correlationId, ct);
+        await _repo.UpdateTenantStatusAsync(tenantId, request, platformUserId, actingUserName, correlationId, ct);
+        InvalidateTenantCache(tenantId);
     }
 
-    public Task<TenantResolutionDto?> ResolveTenantAsync(
-        string? slug, string? collegeCode, int? tenantId, CancellationToken ct = default) =>
-        _repo.ResolveTenantAsync(slug, collegeCode, tenantId, ct);
+    public async Task<TenantResolutionDto?> ResolveTenantAsync(
+        string? slug, string? collegeCode, int? tenantId, CancellationToken ct = default)
+    {
+        var cacheKey = BuildTenantCacheKey(slug, collegeCode, tenantId);
+        if (_cache is not null && cacheKey is not null && _cache.TryGetValue(cacheKey, out TenantResolutionDto? cached))
+            return cached;
+
+        var resolved = await _repo.ResolveTenantAsync(slug, collegeCode, tenantId, ct);
+        if (_cache is not null && cacheKey is not null && resolved is not null)
+        {
+            var opts = new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = CacheTtl }
+                .AddExpirationToken(new CancellationChangeToken(GetOrCreateTenantToken(resolved.TenantId).Token))
+                .AddExpirationToken(new CancellationChangeToken(GetOrCreateGlobalPlanToken().Token));
+            _cache.Set(cacheKey, resolved, opts);
+        }
+        return resolved;
+    }
+
+    private static string? BuildTenantCacheKey(string? slug, string? collegeCode, int? tenantId)
+    {
+        if (tenantId.HasValue && string.IsNullOrWhiteSpace(slug) && string.IsNullOrWhiteSpace(collegeCode))
+            return $"cms:tenant:id:{tenantId.Value}";
+        if (!string.IsNullOrWhiteSpace(slug))
+            return $"cms:tenant:slug:{slug.Trim().ToLowerInvariant()}";
+        if (!string.IsNullOrWhiteSpace(collegeCode))
+            return $"cms:tenant:code:{collegeCode.Trim().ToLowerInvariant()}";
+        return null;
+    }
+
+    private CancellationTokenSource GetOrCreateTenantToken(int tenantId) =>
+        _cache!.GetOrCreate($"cms:tenant:tok:{tenantId}", entry =>
+        {
+            entry.Priority = CacheItemPriority.NeverRemove;
+            return new CancellationTokenSource();
+        })!;
+
+    private CancellationTokenSource GetOrCreateGlobalPlanToken() =>
+        _cache!.GetOrCreate("cms:plan:tok", entry =>
+        {
+            entry.Priority = CacheItemPriority.NeverRemove;
+            return new CancellationTokenSource();
+        })!;
+
+    private void InvalidateTenantCache(int tenantId)
+    {
+        if (_cache is null) return;
+        if (_cache.TryGetValue($"cms:tenant:tok:{tenantId}", out CancellationTokenSource? cts) && cts is not null)
+        {
+            _cache.Remove($"cms:tenant:tok:{tenantId}");
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void InvalidateAllTenantCaches()
+    {
+        if (_cache is null) return;
+        if (_cache.TryGetValue("cms:plan:tok", out CancellationTokenSource? cts) && cts is not null)
+        {
+            _cache.Remove("cms:plan:tok");
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
 
     public Task<PlatformDashboardDto> GetDashboardAsync(CancellationToken ct = default)
     {

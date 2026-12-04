@@ -1,4 +1,5 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Portal;
 using CMS.Models.Core;
 using CMS.Models.Portal;
@@ -10,6 +11,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/portal")]
 [Authorize]
+[RequiresModule("POR")]
 public sealed class PortalController : ControllerBase
 {
     private readonly IPortalService _portal;

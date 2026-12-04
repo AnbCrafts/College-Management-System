@@ -24,6 +24,7 @@ public interface IPlatformRepository
     Task UpdateTenantStatusAsync(int tenantId, TenantUpdateStatusRequest request, int platformUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<TenantResolutionDto?> ResolveTenantAsync(string? slug, string? collegeCode, int? tenantId, CancellationToken ct = default);
     Task<PlatformDashboardDto> GetDashboardAsync(CancellationToken ct = default);
+    Task<(bool LockedByAnotherInstance, int AffectedCount)> RunScheduledMaintenanceAsync(string action, string workerId, CancellationToken ct = default);
 }
 
 public sealed class PlatformRepository : IPlatformRepository
@@ -556,4 +557,29 @@ public sealed class PlatformRepository : IPlatformRepository
         CreatedAt = reader.GetDateTime("createdAt"),
         RowVersion = reader.GetNullableBytes("rowVersion")
     };
+
+    public async Task<(bool LockedByAnotherInstance, int AffectedCount)> RunScheduledMaintenanceAsync(
+        string action, string workerId, CancellationToken ct = default)
+    {
+        var locked = false;
+        var affected = 0;
+
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.PltWorkerRunScheduledJob,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, action),
+                SqlHelper.Param("@WorkerId", SqlDbType.NVarChar, workerId)
+            ],
+            async (r, token) =>
+            {
+                if (await r.ReadAsync(token))
+                {
+                    locked = r.GetBoolean("LockedByAnotherInstance");
+                    affected = r.GetInt32("AffectedCount");
+                }
+            },
+            ct);
+
+        return (locked, affected);
+    }
 }

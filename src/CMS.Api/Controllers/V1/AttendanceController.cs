@@ -1,4 +1,5 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Attendance;
 using CMS.Models.Attendance;
 using CMS.Models.Core;
@@ -10,6 +11,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/attendance")]
 [Authorize]
+[RequiresModule("ATT")]
 public sealed class AttendanceController : ControllerBase
 {
     private readonly IAttendanceService _attendance;

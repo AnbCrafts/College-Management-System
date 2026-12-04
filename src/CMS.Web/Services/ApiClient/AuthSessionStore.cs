@@ -15,6 +15,7 @@ public interface IAuthSessionStore
     int? GetSelectedWardId();
     void SetSelectedWardId(int studentId);
     Task SignInAsync(AuthLoginResult result, string? tenantSlug = null);
+    Task ClearMustChangePasswordClaimAsync();
     void UpdateTokens(TokenPairDto tokens);
     Task SignOutAsync();
 }
@@ -148,6 +149,28 @@ public sealed class AuthSessionStore : IAuthSessionStore
             var defaultWard = u.Wards.FirstOrDefault(w => w.IsPrimary) ?? u.Wards[0];
             SetSelectedWardId(defaultWard.StudentId);
         }
+    }
+
+    public async Task ClearMustChangePasswordClaimAsync()
+    {
+        var ctx = _http.HttpContext;
+        if (ctx?.User?.Identity is not ClaimsIdentity existing)
+            return;
+
+        var claims = existing.Claims
+            .Where(c => !string.Equals(c.Type, "must_change_password", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        claims.Add(new Claim("must_change_password", "false"));
+
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        await ctx.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity),
+            new AuthenticationProperties
+            {
+                IsPersistent = true,
+                ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(30)
+            });
     }
 
     public void UpdateTokens(TokenPairDto tokens)

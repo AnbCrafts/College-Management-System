@@ -58,5 +58,16 @@ public sealed class ReportsAuditService : IReportsAuditService
         string? entity, string? entityId, int? userId, string? action, DateTime? fromDate, DateTime? toDate, PagedRequest paging, CancellationToken ct = default) =>
         _repo.SearchAuditLogAsync(entity, entityId, userId, action, fromDate, toDate, paging, ct);
 
-    private static string Csv(string val) => val.Replace("\"", "\"\"");
+    private static string Csv(string? val)
+    {
+        if (string.IsNullOrEmpty(val))
+            return string.Empty;
+
+        var trimmed = val.TrimStart();
+        var neutralized = trimmed.Length > 0 && trimmed[0] is '=' or '+' or '-' or '@' or '\t' or '\r'
+            ? "'" + val
+            : val;
+
+        return neutralized.Replace("\"", "\"\"");
+    }
 }

@@ -1,4 +1,5 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Library;
 using CMS.Models.Core;
 using CMS.Models.Library;
@@ -10,6 +11,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/library")]
 [Authorize]
+[RequiresModule("LIB")]
 public sealed class LibraryController : ControllerBase
 {
     private readonly ILibraryService _lib;

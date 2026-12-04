@@ -1,5 +1,6 @@
 using System.Text;
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.ReportsAudit;
 using CMS.Models.Core;
 using CMS.Models.ReportsAudit;
@@ -11,6 +12,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1")]
 [Authorize]
+[RequiresModule("RPT")]
 public sealed class ReportsAuditController : ControllerBase
 {
     private readonly IReportsAuditService _svc;

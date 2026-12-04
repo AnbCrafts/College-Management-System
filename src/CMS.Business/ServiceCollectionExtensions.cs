@@ -6,6 +6,7 @@ using CMS.Business.Modules.Communication;
 using CMS.Business.Modules.Exams;
 using CMS.Business.Modules.Faculty;
 using CMS.Business.Modules.Fees;
+using CMS.Business.Modules.Files;
 using CMS.Business.Modules.HostelTransport;
 using CMS.Business.Modules.Library;
 using CMS.Business.Modules.Masters;
@@ -26,6 +27,8 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddCmsPlatformServices(this IServiceCollection services)
     {
+        services.AddMemoryCache();
+
         // Multi-tenant per-request execution context
         services.AddScoped<ITenantContext, TenantContext>();
 
@@ -51,9 +54,12 @@ public static class ServiceCollectionExtensions
         // Security & Foundation Abstractions
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<IFileStorage, LocalTenantFileStorage>();
+        services.AddSingleton<IMalwareScanner, BasicSignatureMalwareScanner>();
         services.AddScoped<IPaymentGateway, FakePaymentGateway>();
         services.AddScoped<INotificationSender, FakeNotificationSender>();
         services.AddScoped<IPlatformService, PlatformService>();
+        services.AddScoped<IFileStorageService, FileStorageService>();
 
         // Domain Services
         services.AddScoped<IAuthService, AuthService>();

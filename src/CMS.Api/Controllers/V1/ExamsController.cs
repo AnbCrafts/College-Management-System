@@ -1,4 +1,5 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Exams;
 using CMS.Models.Core;
 using CMS.Models.Exams;
@@ -10,6 +11,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/exams")]
 [Authorize]
+[RequiresModule("EXM")]
 public sealed class ExamsController : ControllerBase
 {
     private readonly IExamsService _exams;

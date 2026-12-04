@@ -22,6 +22,7 @@ public static class StoredProcedures
     public const string PltTenantUpdateStatus = "CMS.usp_PLT_Tenant_UpdateStatus";
     public const string PltTenantResolve = "CMS.usp_PLT_Tenant_Resolve";
     public const string PltDashboardOverview = "CMS.usp_PLT_Dashboard_Overview";
+    public const string PltWorkerRunScheduledJob = "CMS.usp_PLT_Worker_RunScheduledJob";
 
     // Auth & RBAC
     public const string AuthValidateLogin = "CMS.usp_AUTH_User_ValidateLogin";

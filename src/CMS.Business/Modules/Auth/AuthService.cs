@@ -3,6 +3,7 @@ using CMS.Business.Security;
 using CMS.DataAccess.Repositories;
 using CMS.Models.Auth;
 using CMS.Models.Core;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 
 namespace CMS.Business.Modules.Auth;
@@ -36,8 +37,10 @@ public sealed class AuthService : IAuthService
     private readonly INotificationSender _notifications;
     private readonly ITenantContext? _tenantContext;
     private readonly IPlatformRepository? _platformRepo;
+    private readonly IMemoryCache? _cache;
     private readonly int _refreshTokenDays;
     private readonly bool _isDevelopment;
+    private static readonly TimeSpan StampCacheTtl = TimeSpan.FromSeconds(20);
 
     public AuthService(
         IAuthRepository authRepo,
@@ -46,7 +49,8 @@ public sealed class AuthService : IAuthService
         INotificationSender notifications,
         IConfiguration configuration,
         ITenantContext? tenantContext = null,
-        IPlatformRepository? platformRepo = null)
+        IPlatformRepository? platformRepo = null,
+        IMemoryCache? cache = null)
     {
         _authRepo = authRepo;
         _hasher = hasher;
@@ -54,9 +58,14 @@ public sealed class AuthService : IAuthService
         _notifications = notifications;
         _tenantContext = tenantContext;
         _platformRepo = platformRepo;
+        _cache = cache;
         _refreshTokenDays = int.TryParse(configuration["Jwt:RefreshTokenDays"], out var days) && days is >= 1 and <= 30 ? days : 7;
         _isDevelopment = string.Equals(configuration["ASPNETCORE_ENVIRONMENT"], "Development", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static string StampCacheKey(int userId) => $"cms:secstamp:u:{userId}";
+
+    private void InvalidateUserStampCache(int userId) => _cache?.Remove(StampCacheKey(userId));
 
     public async Task<AuthLoginResult> LoginAsync(
         LoginRequest request, string? ipAddress, string? userAgent, Guid? correlationId, CancellationToken ct = default)
@@ -268,7 +277,7 @@ public sealed class AuthService : IAuthService
         };
     }
 
-    public Task LogoutAsync(
+    public async Task LogoutAsync(
         int userId, string roleCode, string actingUserName, LogoutRequest request,
         Guid? correlationId, CancellationToken ct = default)
     {
@@ -276,7 +285,7 @@ public sealed class AuthService : IAuthService
             ? null
             : _hasher.HashOpaqueToken(request.RefreshToken);
 
-        return _authRepo.RevokeSessionAsync(
+        await _authRepo.RevokeSessionAsync(
             userId,
             tokenHash,
             null,
@@ -287,6 +296,9 @@ public sealed class AuthService : IAuthService
             correlationId,
             actingUserName,
             ct);
+
+        if (request.AllDevices)
+            InvalidateUserStampCache(userId);
     }
 
     public async Task<AuthenticatedUserDto> GetMeAsync(int userId, CancellationToken ct = default)
@@ -299,8 +311,14 @@ public sealed class AuthService : IAuthService
 
     public async Task<bool> ValidateSecurityStampAsync(int userId, Guid securityStamp, CancellationToken ct = default)
     {
+        var key = StampCacheKey(userId);
+        if (_cache is not null && _cache.TryGetValue(key, out (bool IsActive, Guid Stamp) cached))
+            return cached.IsActive && cached.Stamp == securityStamp;
+
         var profile = await _authRepo.GetProfileAsync(userId, ct);
-        return profile is not null && profile.IsActive && profile.SecurityStamp == securityStamp;
+        var entryVal = (IsActive: profile is not null && profile.IsActive, Stamp: profile?.SecurityStamp ?? Guid.Empty);
+        _cache?.Set(key, entryVal, StampCacheTtl);
+        return entryVal.IsActive && entryVal.Stamp == securityStamp;
     }
 
     public Task<PagedResult<ActiveSessionDto>> ListSessionsAsync(
@@ -348,7 +366,7 @@ public sealed class AuthService : IAuthService
     public async Task ResetPasswordAsync(ResetPasswordRequest request, Guid? correlationId, CancellationToken ct = default)
     {
         ValidatePasswordComplexity(request.NewPassword);
-        var (_, isSuccess) = await _authRepo.PasswordResetOrChangeAsync(
+        var (resetUserId, isSuccess) = await _authRepo.PasswordResetOrChangeAsync(
             "ResetByToken",
             null,
             null,
@@ -361,6 +379,9 @@ public sealed class AuthService : IAuthService
 
         if (!isSuccess)
             throw DomainException.Validation("Password reset token is invalid or expired.", "RESET_TOKEN_INVALID");
+
+        if (resetUserId.HasValue)
+            InvalidateUserStampCache(resetUserId.Value);
     }
 
     public async Task ChangePasswordAsync(
@@ -387,12 +408,14 @@ public sealed class AuthService : IAuthService
 
         if (!isSuccess)
             throw DomainException.Validation("Unable to change password.", "PASSWORD_CHANGE_FAILED");
+
+        InvalidateUserStampCache(userId);
     }
 
     public Task<PagedResult<UserListItemDto>> SearchUsersAsync(UserSearchFilter filter, CancellationToken ct = default) =>
         _authRepo.SearchUsersAsync(filter, ct);
 
-    public Task<int> UpsertUserAsync(
+    public async Task<int> UpsertUserAsync(
         UserUpsertRequest request, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
     {
         string? passwordHash = null;
@@ -408,10 +431,13 @@ public sealed class AuthService : IAuthService
             passwordHash = _hasher.HashPassword(request.TemporaryPassword);
         }
 
-        return _authRepo.UpsertUserAsync(request, passwordHash, requestingUserId, actingUserName, correlationId, ct);
+        var id = await _authRepo.UpsertUserAsync(request, passwordHash, requestingUserId, actingUserName, correlationId, ct);
+        if (request.UserId.HasValue)
+            InvalidateUserStampCache(request.UserId.Value);
+        return id;
     }
 
-    public Task AdminActionAsync(
+    public async Task AdminActionAsync(
         int targetUserId, UserAdminActionRequest request, int requestingUserId,
         string actingUserName, Guid? correlationId, CancellationToken ct = default)
     {
@@ -423,7 +449,8 @@ public sealed class AuthService : IAuthService
             tempHash = _hasher.HashPassword(tempPwd);
         }
 
-        return _authRepo.AdminActionAsync(targetUserId, request.Action, tempHash, request.RowVersion, requestingUserId, actingUserName, correlationId, ct);
+        await _authRepo.AdminActionAsync(targetUserId, request.Action, tempHash, request.RowVersion, requestingUserId, actingUserName, correlationId, ct);
+        InvalidateUserStampCache(targetUserId);
     }
 
     public Task<RoleMatrixDto> GetRolePermissionMatrixAsync(CancellationToken ct = default) =>

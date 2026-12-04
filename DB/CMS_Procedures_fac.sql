@@ -455,6 +455,23 @@ BEGIN
             IF EXISTS (SELECT 1 FROM CMS.Employees WHERE EmployeeCode = @EmployeeCode AND isDeleted = 0)
                 THROW 50002, 'Duplicate EmployeeCode.', 1;
 
+            DECLARE @MaxStaff INT = (
+                SELECT p.MaxStaff
+                FROM CMS.Tenants t
+                JOIN CMS.Plans p ON p.PlanId = t.PlanId
+                WHERE t.TenantId = @TenantId AND t.isDeleted = 0 AND p.isDeleted = 0
+            );
+            IF @MaxStaff IS NOT NULL AND @MaxStaff > 0
+            BEGIN
+                DECLARE @ActiveStaffCount INT = (
+                    SELECT COUNT(1)
+                    FROM CMS.Employees WITH (UPDLOCK, HOLDLOCK)
+                    WHERE TenantId = @TenantId AND Status = 'Active' AND isDeleted = 0
+                );
+                IF @ActiveStaffCount >= @MaxStaff
+                    THROW 50003, 'PLAN_QUOTA_EXCEEDED: Active staff limit for this subscription plan has been reached.', 1;
+            END
+
             INSERT INTO CMS.Employees (
                 TenantId,
                 EmployeeCode, FirstName, LastName, Email, Mobile, DOB, Gender,

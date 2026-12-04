@@ -1,4 +1,5 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Masters;
 using CMS.Models.Core;
 using CMS.Models.Masters;
@@ -10,6 +11,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1")]
 [Authorize]
+[RequiresModule("MST")]
 public sealed class MastersController : ControllerBase
 {
     private readonly IMastersService _masters;

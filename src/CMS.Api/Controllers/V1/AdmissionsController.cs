@@ -1,14 +1,17 @@
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Admissions;
 using CMS.Models.Admissions;
 using CMS.Models.Core;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CMS.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/admissions")]
+[RequiresModule("ADM")]
 public sealed class AdmissionsController : ControllerBase
 {
     private readonly IAdmissionsService _admissions;
@@ -17,6 +20,7 @@ public sealed class AdmissionsController : ControllerBase
 
     [HttpPost("applications")]
     [AllowAnonymous]
+    [EnableRateLimiting("public-submit")]
     public async Task<ActionResult<ApiResponse<ApplicationCreatedResponse>>> SubmitPublic([FromBody] PublicApplicationRequest request, CancellationToken ct)
     {
         var created = await _admissions.SubmitPublicApplicationAsync(request, HttpContext.GetCorrelationId(), ct);

@@ -1,5 +1,6 @@
 using System.Text;
 using CMS.Api.Extensions;
+using CMS.Api.Filters;
 using CMS.Business.Modules.Fees;
 using CMS.Models.Core;
 using CMS.Models.Fees;
@@ -11,6 +12,7 @@ namespace CMS.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/fees")]
 [Authorize]
+[RequiresModule("FEE")]
 public sealed class FeesController : ControllerBase
 {
     private readonly IFeesService _fees;

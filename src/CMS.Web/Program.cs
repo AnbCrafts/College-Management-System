@@ -7,6 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add<ApiClientExceptionFilter>();
+    options.Filters.Add<ForcePasswordChangeFilter>();
 });
 
 builder.Services.AddHttpContextAccessor();
