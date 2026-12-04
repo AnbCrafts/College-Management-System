@@ -63,6 +63,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/@@tailwindcss/browser@4"></script>
     <link rel="stylesheet" href="~/css/theme.css" asp-append-version="true" />
+    @if (isRootSaas)
+    {
+        <link rel="stylesheet" href="~/css/card-nav.css" asp-append-version="true" />
+    }
+    @if (isLanding)
+    {
+        <link rel="stylesheet" href="~/css/home-cosmic.css" asp-append-version="true" />
+    }
     @if (!string.IsNullOrWhiteSpace(primaryOverride))
     {
         <style>:root { --cms-primary: @primaryOverride; }</style>
@@ -337,31 +345,145 @@
     }
     else if (isRootSaas)
     {
-        <!-- SHELL 1: Public SaaS Shell (yourcms.com) -->
-        <header class="sticky top-0 z-40 h-16 border-b px-4 lg:px-8 flex items-center justify-between gap-4"
-                style="background: var(--cms-surface); border-color: var(--cms-border);">
-            <a asp-area="" asp-controller="Home" asp-action="Index" class="flex items-center gap-2.5">
-                <span class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm"
-                      style="background: var(--cms-primary); color: var(--cms-on-primary);">CMS</span>
-                <span class="font-bold text-base tracking-tight">AnbCrafts CMS</span>
-            </a>
-            <nav aria-label="Public SaaS Navigation" class="hidden md:flex items-center gap-6 text-sm font-medium">
-                <a href="/#section-plans" class="hover:underline">Plans</a>
-                <a asp-area="" asp-controller="Onboarding" asp-action="Index" class="hover:underline">Onboard College</a>
-                <a asp-area="" asp-controller="Onboarding" asp-action="Track" class="hover:underline">Track Request</a>
-                <a href="/#section-finder" class="hover:underline">Find College</a>
-            </nav>
-            <div class="flex items-center gap-2.5">
-                <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle day/night theme"
-                        class="w-9 h-9 rounded-lg border flex items-center justify-center text-sm" style="border-color: var(--cms-border);">
-                    <span id="theme-toggle-icon"><i data-lucide="moon" class="w-4 h-4"></i></span>
-                </button>
-                <a asp-area="" asp-controller="Account" asp-action="Login" class="cms-btn-secondary !h-9 !px-3 !text-xs">Sign In</a>
-                <a asp-area="" asp-controller="Onboarding" asp-action="Index" class="cms-btn-primary !h-9 !px-3.5 !text-xs">Get Started</a>
-            </div>
-        </header>
+        <!-- SHELL 1: Public SaaS Shell (yourcms.com) — React Bits CardNav -->
+        <div class="card-nav-wrap">
+            <div id="anbCardNav" class="card-nav">
+                <nav id="anbCardNavPanel" class="card-nav__panel" aria-label="Primary navigation">
+                    <div class="card-nav__bar">
+                        <button id="anbCardNavMenuBtn" type="button" class="card-nav__menu" aria-expanded="false" aria-controls="anbCardNavContent">
+                            <span class="card-nav__burger" aria-hidden="true">
+                                <span class="card-nav__line card-nav__line--top"></span>
+                                <span class="card-nav__line card-nav__line--bottom"></span>
+                            </span>
+                            <span class="card-nav__menu-label">
+                                <span class="card-nav__word card-nav__word--open">Menu</span>
+                                <span class="card-nav__word card-nav__word--close">Close</span>
+                            </span>
+                        </button>
 
-        <main id="main-content" class="flex-1">
+                        <a asp-area="" asp-controller="Home" asp-action="Index" class="card-nav__logo">
+                            <span class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs"
+                                  style="background: var(--cms-primary); color: var(--cms-on-primary);">CMS</span>
+                            <span>AnbCrafts CMS</span>
+                        </a>
+
+                        <div class="card-nav__actions">
+                            <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle day/night theme" class="card-nav__icon-btn">
+                                <span id="theme-toggle-icon"><i data-lucide="moon" class="w-4 h-4"></i></span>
+                            </button>
+                            <a asp-area="" asp-controller="Account" asp-action="Login" class="card-nav__signin">Sign In</a>
+                            <a asp-area="" asp-controller="Onboarding" asp-action="Index" class="card-nav__cta">Get Started</a>
+                        </div>
+                    </div>
+
+                    <div id="anbCardNavContent" class="card-nav__content" aria-hidden="true">
+                        <div class="card-nav__cards">
+                            <div class="card-nav__card">
+                                <div class="card-nav__card-head">
+                                    <span class="card-nav__label">Platform</span>
+                                    <p class="card-nav__description">Unified multi-tenant campus OS from Admission to Alumni.</p>
+                                </div>
+                                <ul class="card-nav__links">
+                                    <li>
+                                        <a href="/#section-workspace" class="card-nav__link">
+                                            <span class="card-nav__arrow" aria-hidden="true">
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                            </span>
+                                            Workspace
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="/#section-architecture" class="card-nav__link">
+                                            <span class="card-nav__arrow" aria-hidden="true">
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                            </span>
+                                            Architecture
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="/#section-plans" class="card-nav__link">
+                                            <span class="card-nav__arrow" aria-hidden="true">
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                            </span>
+                                            Plans &amp; Pricing
+                                        </a>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div class="card-nav__card">
+                                <div class="card-nav__card-head">
+                                    <span class="card-nav__label">Onboarding</span>
+                                    <p class="card-nav__description">Launch or locate your isolated college portal.</p>
+                                </div>
+                                <ul class="card-nav__links">
+                                    <li>
+                                        <a asp-area="" asp-controller="Onboarding" asp-action="Index" class="card-nav__link">
+                                            <span class="card-nav__arrow" aria-hidden="true">
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                            </span>
+                                            Onboard College
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a asp-area="" asp-controller="Onboarding" asp-action="Track" class="card-nav__link">
+                                            <span class="card-nav__arrow" aria-hidden="true">
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                            </span>
+                                            Track Request
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="/#section-finder" class="card-nav__link">
+                                            <span class="card-nav__arrow" aria-hidden="true">
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                            </span>
+                                            Find College
+                                        </a>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div class="card-nav__card">
+                                <div class="card-nav__card-head">
+                                    <span class="card-nav__label">Portals</span>
+                                    <p class="card-nav__description">Sign in to student, faculty, parent, or admin portals.</p>
+                                </div>
+                                <ul class="card-nav__links">
+                                    <li>
+                                        <a asp-area="" asp-controller="Account" asp-action="Login" class="card-nav__link">
+                                            <span class="card-nav__arrow" aria-hidden="true">
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                            </span>
+                                            Sign In
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a asp-area="" asp-controller="Onboarding" asp-action="Index" class="card-nav__link">
+                                            <span class="card-nav__arrow" aria-hidden="true">
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                            </span>
+                                            Get Started
+                                        </a>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <span class="card-nav__rim"></span>
+                </nav>
+            </div>
+        </div>
+
+        <main id="main-content" class="flex-1 pt-16">
             @RenderBody()
         </main>
     }
@@ -397,6 +519,14 @@
 
     <script src="~/js/cms-ui.js" asp-append-version="true"></script>
     <script src="~/js/landing-anim.js" asp-append-version="true"></script>
+    @if (isRootSaas)
+    {
+        <script src="~/js/card-nav.js" asp-append-version="true"></script>
+    }
+    @if (isLanding)
+    {
+        <script src="~/js/home-cosmic.js" asp-append-version="true"></script>
+    }
     @if (isAuth && HasMod("COM"))
     {
         <script>
