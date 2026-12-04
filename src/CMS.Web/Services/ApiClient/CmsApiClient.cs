@@ -51,7 +51,7 @@ public sealed class CmsApiClient : ICmsApiClient
     }
 
     public Task<T?> GetAsync<T>(string relativeUrl, CancellationToken ct = default, bool allowAnonymous = false)
-        => SendAsync<T>(HttpMethod.Get, relativeUrl, null, ct);
+        => SendAsync<T>(HttpMethod.Get, relativeUrl, null, ct, allowAnonymous: allowAnonymous);
 
     public Task<T?> PostAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default, string? idempotencyKey = null)
         => SendAsync<T>(HttpMethod.Post, relativeUrl, body, ct, idempotencyKey);
@@ -67,8 +67,10 @@ public sealed class CmsApiClient : ICmsApiClient
 
     public async Task<byte[]> GetBytesAsync(string relativeUrl, CancellationToken ct = default)
     {
-        await EnsureFreshTokenAsync(ct);
-        using var req = BuildRequest(HttpMethod.Get, relativeUrl, null, null);
+        if (_session.IsAuthenticated && !IsPublicOrAnonymousAuthRoute(relativeUrl))
+            await EnsureFreshTokenAsync(ct);
+
+        using var req = BuildRequest(HttpMethod.Get, relativeUrl, null, null, includeBearer: _session.IsAuthenticated);
         using var res = await _http.SendAsync(req, ct);
         if (!res.IsSuccessStatusCode)
         {
@@ -78,19 +80,34 @@ public sealed class CmsApiClient : ICmsApiClient
         return await res.Content.ReadAsByteArrayAsync(ct);
     }
 
-    private async Task<T?> SendAsync<T>(HttpMethod method, string relativeUrl, object? body, CancellationToken ct, string? idempotencyKey = null)
+    private static bool IsPublicOrAnonymousAuthRoute(string relativeUrl)
     {
-        await EnsureFreshTokenAsync(ct);
+        var path = relativeUrl.TrimStart('/').Split('?')[0];
+        return path.StartsWith("public/", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("auth/login", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("auth/verify-otp", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("auth/resend-otp", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("auth/refresh-token", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("auth/forgot-password", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("auth/reset-password", StringComparison.OrdinalIgnoreCase);
+    }
 
-        using var req = BuildRequest(method, relativeUrl, body, idempotencyKey);
+    private async Task<T?> SendAsync<T>(HttpMethod method, string relativeUrl, object? body, CancellationToken ct, string? idempotencyKey = null, bool allowAnonymous = false)
+    {
+        var skipAuth = allowAnonymous || !_session.IsAuthenticated || IsPublicOrAnonymousAuthRoute(relativeUrl);
+        if (!skipAuth)
+            await EnsureFreshTokenAsync(ct);
+
+        var usedAccessToken = skipAuth ? null : _session.GetAccessToken();
+        using var req = BuildRequest(method, relativeUrl, body, idempotencyKey, includeBearer: !skipAuth);
         using var res = await _http.SendAsync(req, ct);
 
-        if (res.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
+        if (!skipAuth && res.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
         {
-            var refreshed = await TryRefreshAsync(ct);
+            var refreshed = await TryRefreshAsync(usedAccessToken, ct);
             if (refreshed)
             {
-                using var retryReq = BuildRequest(method, relativeUrl, body, idempotencyKey);
+                using var retryReq = BuildRequest(method, relativeUrl, body, idempotencyKey, includeBearer: true);
                 using var retryRes = await _http.SendAsync(retryReq, ct);
                 return await HandleResponseAsync<T>(retryRes, ct);
             }
@@ -99,13 +116,16 @@ public sealed class CmsApiClient : ICmsApiClient
         return await HandleResponseAsync<T>(res, ct);
     }
 
-    private HttpRequestMessage BuildRequest(HttpMethod method, string relativeUrl, object? body, string? idempotencyKey)
+    private HttpRequestMessage BuildRequest(HttpMethod method, string relativeUrl, object? body, string? idempotencyKey, bool includeBearer = true)
     {
         var req = new HttpRequestMessage(method, relativeUrl.TrimStart('/'));
 
-        var token = _session.GetAccessToken();
-        if (!string.IsNullOrWhiteSpace(token))
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (includeBearer)
+        {
+            var token = _session.GetAccessToken();
+            if (!string.IsNullOrWhiteSpace(token))
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
 
         var slug = _tenant.CurrentSlug;
         if (!string.IsNullOrWhiteSpace(slug))
@@ -130,15 +150,22 @@ public sealed class CmsApiClient : ICmsApiClient
         var exp = _session.GetExpiresAtUtc();
         if (exp.HasValue && exp.Value <= DateTime.UtcNow.AddSeconds(45) && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
         {
-            await TryRefreshAsync(ct);
+            await TryRefreshAsync(null, ct);
         }
     }
 
-    private async Task<bool> TryRefreshAsync(CancellationToken ct)
+    private async Task<bool> TryRefreshAsync(string? failedAccessToken, CancellationToken ct)
     {
         await RefreshLock.WaitAsync(ct);
         try
         {
+            var currentAccess = _session.GetAccessToken();
+            var exp = _session.GetExpiresAtUtc();
+            if (!string.IsNullOrWhiteSpace(failedAccessToken) && currentAccess != failedAccessToken && !string.IsNullOrWhiteSpace(currentAccess))
+                return true;
+            if (failedAccessToken == null && exp.HasValue && exp.Value > DateTime.UtcNow.AddSeconds(45))
+                return true;
+
             var rt = _session.GetRefreshToken();
             if (string.IsNullOrWhiteSpace(rt)) return false;
 
@@ -149,7 +176,12 @@ public sealed class CmsApiClient : ICmsApiClient
 
             req.Content = new StringContent(JsonSerializer.Serialize(new RefreshTokenRequest { RefreshToken = rt }, JsonOpts), Encoding.UTF8, "application/json");
             using var res = await _http.SendAsync(req, ct);
-            if (!res.IsSuccessStatusCode) return false;
+            if (!res.IsSuccessStatusCode)
+            {
+                if (res.StatusCode == HttpStatusCode.Unauthorized)
+                    await _session.SignOutAsync();
+                return false;
+            }
 
             var raw = await res.Content.ReadAsStringAsync(ct);
             var env = JsonSerializer.Deserialize<ApiResponse<AuthLoginResult>>(raw, JsonOpts);

@@ -456,6 +456,31 @@ BEGIN
         RETURN;
     END;
 
+    IF @Action = 'ListAvailableCopies'
+    BEGIN
+        SELECT
+            bc.CopyId, bc.BookId, b.Title, b.Author, b.Isbn,
+            bc.Barcode, bc.RackLocation, bc.Status,
+            (SELECT TOP (1) r.MemberId
+             FROM CMS.Reservations r
+             WHERE r.BookId = bc.BookId AND r.Status = 'Active' AND r.isDeleted = 0
+             ORDER BY r.ReservedOn ASC) AS ReservedForMemberId
+        FROM CMS.BookCopies bc
+        JOIN CMS.Books b ON b.BookId = bc.BookId
+        WHERE bc.isDeleted = 0 AND bc.active = 1 AND b.isDeleted = 0
+          AND bc.Status IN ('Available', 'Reserved')
+          AND (@BookId IS NULL OR bc.BookId = @BookId)
+          AND (
+              @Search IS NULL
+              OR b.Title LIKE N'%' + @Search + N'%'
+              OR b.Author LIKE N'%' + @Search + N'%'
+              OR bc.Barcode LIKE N'%' + @Search + N'%'
+              OR b.Isbn LIKE N'%' + @Search + N'%'
+          )
+        ORDER BY b.Title ASC, bc.Barcode ASC;
+        RETURN;
+    END;
+
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
 
     BEGIN TRY
@@ -572,7 +597,9 @@ CREATE OR ALTER PROCEDURE CMS.usp_LIB_Issue_RenewAndQuery
     @RequestingRole   VARCHAR(10) = 'LIB',
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @TenantId INT = NULL
+    @TenantId INT = NULL,
+    @FineId           INT = NULL,
+    @NewFineStatus    VARCHAR(15) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -589,15 +616,24 @@ BEGIN
     BEGIN
         SELECT
             i.IssueId, i.CopyId, bc.Barcode, b.BookId, b.Title, b.Author,
-            i.MemberId, i.IssueDate, i.DueDate, i.ReturnDate, i.RenewCount
+            i.MemberId, m.MemberType,
+            COALESCE(
+                NULLIF(LTRIM(RTRIM(CONCAT(s.FirstName, N' ', s.LastName))), N''),
+                NULLIF(LTRIM(RTRIM(CONCAT(e.FirstName, N' ', e.LastName))), N''),
+                CONCAT(N'Member #', m.MemberId)
+            ) AS MemberName,
+            COALESCE(s.EnrolmentNo, e.EmployeeCode, N'') AS MemberCode,
+            i.IssueDate, i.DueDate, i.ReturnDate, i.RenewCount
         FROM CMS.Issues i
         JOIN CMS.BookCopies bc ON bc.CopyId = i.CopyId
         JOIN CMS.Books b ON b.BookId = bc.BookId
         JOIN CMS.Members m ON m.MemberId = i.MemberId
+        LEFT JOIN CMS.Students s ON s.StudentId = m.StudentId
+        LEFT JOIN CMS.Employees e ON e.EmployeeId = m.EmployeeId
         WHERE i.isDeleted = 0
           AND (@MemberId IS NULL OR i.MemberId = @MemberId)
           AND (
-              @RequestingRole IN ('LIB','SA','MG')
+              @RequestingRole IN ('LIB','SA','MG','ACC')
               OR (@RequestingRole = 'STU' AND m.StudentId = @LinkedEntityId)
               OR (@RequestingRole = 'FAC' AND m.EmployeeId = @LinkedEntityId)
           )
@@ -609,12 +645,20 @@ BEGIN
     BEGIN
         SELECT
             f.FineId, f.IssueId, b.Title AS BookTitle, m.MemberId, m.MemberType, m.StudentId,
+            COALESCE(
+                NULLIF(LTRIM(RTRIM(CONCAT(s.FirstName, N' ', s.LastName))), N''),
+                NULLIF(LTRIM(RTRIM(CONCAT(e.FirstName, N' ', e.LastName))), N''),
+                CONCAT(N'Member #', m.MemberId)
+            ) AS MemberName,
+            COALESCE(s.EnrolmentNo, e.EmployeeCode, N'') AS MemberCode,
             f.Reason, f.Amount, f.DemandId, f.Status, f.createdAt
         FROM CMS.Fines f
         JOIN CMS.Issues i ON i.IssueId = f.IssueId
         JOIN CMS.BookCopies bc ON bc.CopyId = i.CopyId
         JOIN CMS.Books b ON b.BookId = bc.BookId
         JOIN CMS.Members m ON m.MemberId = i.MemberId
+        LEFT JOIN CMS.Students s ON s.StudentId = m.StudentId
+        LEFT JOIN CMS.Employees e ON e.EmployeeId = m.EmployeeId
         WHERE f.isDeleted = 0
           AND (@MemberId IS NULL OR m.MemberId = @MemberId)
           AND (@StatusFilter IS NULL OR f.Status = @StatusFilter)
@@ -629,6 +673,56 @@ BEGIN
           )
         ORDER BY f.createdAt DESC;
         RETURN;
+    END;
+
+    IF @Action = 'UpdateFineStatus'
+    BEGIN
+        IF @FineId IS NULL OR @NewFineStatus NOT IN ('Paid', 'Waived')
+            THROW 50004, 'FineId and valid Status (Paid/Waived) are required.', 1;
+
+        BEGIN TRY
+            BEGIN TRANSACTION;
+
+            DECLARE @LinkedDemandId BIGINT;
+            DECLARE @CurrentFineStatus VARCHAR(15);
+
+            SELECT @LinkedDemandId = DemandId, @CurrentFineStatus = Status
+            FROM CMS.Fines WITH (UPDLOCK, HOLDLOCK)
+            WHERE FineId = @FineId AND isDeleted = 0;
+
+            IF @CurrentFineStatus IS NULL
+                THROW 50001, 'Library fine not found.', 1;
+
+            UPDATE CMS.Fines
+            SET Status = @NewFineStatus,
+                updatedBy = @ActingUserName,
+                updatedAt = @Now,
+                correlationId = @CorrelationId,
+                logs = CONCAT(N'Fine marked ', @NewFineStatus)
+            WHERE FineId = @FineId;
+
+            IF @NewFineStatus = 'Waived' AND @LinkedDemandId IS NOT NULL
+            BEGIN
+                UPDATE CMS.StudentFeeDemands
+                SET Status = 'Cancelled',
+                    updatedBy = @ActingUserName,
+                    updatedAt = @Now,
+                    correlationId = @CorrelationId,
+                    logs = CONCAT(N'Cancelled on Library FineId ', @FineId, N' waiver')
+                WHERE DemandId = @LinkedDemandId AND PaidAmount = 0 AND Status IN ('Pending');
+            END
+
+            INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+            VALUES (@TenantId, N'Fines', CONVERT(NVARCHAR(50), @FineId), 'Update', @CurrentFineStatus, @NewFineStatus,
+                    @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Library fine ', @NewFineStatus));
+
+            COMMIT TRANSACTION;
+            RETURN;
+        END TRY
+        BEGIN CATCH
+            IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+            THROW;
+        END CATCH
     END;
 
     IF @Action <> 'Renew'
@@ -714,7 +808,8 @@ CREATE OR ALTER PROCEDURE CMS.usp_LIB_Reservation_Manage
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @TenantId INT = NULL
+    @TenantId INT = NULL,
+    @RequestingRole   VARCHAR(10) = 'LIB'
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -724,18 +819,34 @@ BEGIN
     SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
+    DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+
     IF @Action = 'List'
     BEGIN
         SELECT
             r.ReservationId, r.BookId, b.Title, b.Author, r.MemberId, m.MemberType,
+            COALESCE(
+                NULLIF(LTRIM(RTRIM(CONCAT(s.FirstName, N' ', s.LastName))), N''),
+                NULLIF(LTRIM(RTRIM(CONCAT(e.FirstName, N' ', e.LastName))), N''),
+                CONCAT(N'Member #', m.MemberId)
+            ) AS MemberName,
+            COALESCE(s.EnrolmentNo, e.EmployeeCode, N'') AS MemberCode,
+            (SELECT COUNT(1) FROM CMS.BookCopies bc WHERE bc.BookId = r.BookId AND bc.Status IN ('Available','Reserved') AND bc.isDeleted = 0) AS AvailableCopies,
             r.ReservedOn, r.Status
         FROM CMS.Reservations r
         JOIN CMS.Books b ON b.BookId = r.BookId
         JOIN CMS.Members m ON m.MemberId = r.MemberId
+        LEFT JOIN CMS.Students s ON s.StudentId = m.StudentId
+        LEFT JOIN CMS.Employees e ON e.EmployeeId = m.EmployeeId
         WHERE r.isDeleted = 0
           AND (@BookId IS NULL OR r.BookId = @BookId)
           AND (@MemberId IS NULL OR r.MemberId = @MemberId)
-        ORDER BY r.ReservedOn ASC;
+          AND (
+              @RequestingRole IN ('LIB','SA','MG')
+              OR (@RequestingRole = 'STU' AND m.StudentId = @LinkedEntityId)
+              OR (@RequestingRole = 'FAC' AND m.EmployeeId = @LinkedEntityId)
+          )
+        ORDER BY CASE WHEN r.Status = 'Active' THEN 0 ELSE 1 END, r.ReservedOn ASC;
         RETURN;
     END;
 
@@ -771,6 +882,241 @@ BEGIN
         VALUES (@TenantId,
             N'Reservations', CONVERT(NVARCHAR(50), @ReservationId), CASE WHEN @Action = 'Create' THEN 'Create' ELSE 'Update' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Reservation ', @Action));
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_LIB_Member_Manage
+      Purpose        : Lists enrolled library members with borrow/fine counts,
+                       auto-enrolls/resolves caller membership (GetOrEnsureMyMember),
+                       lists eligible non-member Students/Faculty, and enrolls or
+                       updates member BorrowLimit + AuditLog.
+   2. Parameters     :
+      - @Action           | VARCHAR(25)           | INPUT  | ListMembers/GetOrEnsureMyMember/EnrollMember/ListCandidates
+      - @MemberId         | INT NULL OUTPUT       | IN/OUT | Library MemberId
+      - @MemberType       | VARCHAR(15) NULL      | INPUT  | Student or Faculty
+      - @StudentId        | INT NULL              | INPUT  | Linked StudentId
+      - @EmployeeId       | INT NULL              | INPUT  | Linked EmployeeId
+      - @BorrowLimit      | INT = 4               | INPUT  | Max concurrent borrows
+      - @Search           | NVARCHAR(100) NULL    | INPUT  | Search name/code filter
+      - @RequestingUserId | INT                   | INPUT  | Caller UserId
+      - @RequestingRole   | VARCHAR(10)           | INPUT  | Caller RoleCode
+      - @ActingUserName   | NVARCHAR(100)         | INPUT  | Caller username
+      - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @TenantId         | INT NULL              | INPUT  | Owning college TenantId
+   3. Created On     : 2026-12-04 16:50:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-04 16:50:00 IST (anb) - Initial member management SP
+   4. Related Tables Used :
+      - CMS.Members (Read, Insert, Update)
+      - CMS.Users (Read)
+      - CMS.Students (Read)
+      - CMS.Employees (Read)
+      - CMS.Issues (Read)
+      - CMS.Fines (Read)
+      - CMS.AuditLog (Insert)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_LIB_Member_Manage
+    @Action           VARCHAR(25),
+    @MemberId         INT = NULL OUTPUT,
+    @MemberType       VARCHAR(15) = NULL,
+    @StudentId        INT = NULL,
+    @EmployeeId       INT = NULL,
+    @BorrowLimit      INT = 4,
+    @Search           NVARCHAR(100) = NULL,
+    @RequestingUserId INT = 1,
+    @RequestingRole   VARCHAR(10) = 'LIB',
+    @ActingUserName   NVARCHAR(100) = N'anb',
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @TenantId         INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+
+    IF @Action = 'ListMembers'
+    BEGIN
+        SELECT
+            m.MemberId, m.MemberType, m.StudentId, m.EmployeeId,
+            COALESCE(
+                NULLIF(LTRIM(RTRIM(CONCAT(s.FirstName, N' ', s.LastName))), N''),
+                NULLIF(LTRIM(RTRIM(CONCAT(e.FirstName, N' ', e.LastName))), N''),
+                CONCAT(N'Member #', m.MemberId)
+            ) AS MemberName,
+            COALESCE(s.EnrolmentNo, e.EmployeeCode, N'') AS MemberCode,
+            COALESCE(s.Email, e.Email, N'') AS Email,
+            m.BorrowLimit,
+            (SELECT COUNT(1) FROM CMS.Issues i WHERE i.MemberId = m.MemberId AND i.ReturnDate IS NULL AND i.isDeleted = 0) AS OpenIssuesCount,
+            COALESCE((SELECT SUM(f.Amount) FROM CMS.Fines f JOIN CMS.Issues i ON i.IssueId = f.IssueId WHERE i.MemberId = m.MemberId AND f.Status IN ('Pending','Billed') AND f.isDeleted = 0), 0.00) AS PendingFinesTotal,
+            m.active AS IsActive
+        FROM CMS.Members m
+        LEFT JOIN CMS.Students s ON s.StudentId = m.StudentId
+        LEFT JOIN CMS.Employees e ON e.EmployeeId = m.EmployeeId
+        WHERE m.isDeleted = 0 AND m.active = 1
+          AND (@MemberType IS NULL OR m.MemberType = @MemberType)
+          AND (
+              @Search IS NULL
+              OR s.FirstName LIKE N'%' + @Search + N'%'
+              OR s.LastName LIKE N'%' + @Search + N'%'
+              OR s.EnrolmentNo LIKE N'%' + @Search + N'%'
+              OR e.FirstName LIKE N'%' + @Search + N'%'
+              OR e.LastName LIKE N'%' + @Search + N'%'
+              OR e.EmployeeCode LIKE N'%' + @Search + N'%'
+          )
+        ORDER BY m.MemberType ASC, MemberName ASC;
+        RETURN;
+    END;
+
+    IF @Action = 'ListCandidates'
+    BEGIN
+        SELECT
+            'Student' AS MemberType,
+            s.StudentId,
+            CAST(NULL AS INT) AS EmployeeId,
+            CONCAT(s.FirstName, N' ', s.LastName) AS FullName,
+            s.EnrolmentNo AS Code,
+            s.Email
+        FROM CMS.Students s
+        WHERE s.isDeleted = 0 AND s.Status = 'Active'
+          AND NOT EXISTS (SELECT 1 FROM CMS.Members m WHERE m.StudentId = s.StudentId AND m.isDeleted = 0)
+          AND (@Search IS NULL OR s.FirstName LIKE N'%' + @Search + N'%' OR s.LastName LIKE N'%' + @Search + N'%' OR s.EnrolmentNo LIKE N'%' + @Search + N'%')
+        UNION ALL
+        SELECT
+            'Faculty' AS MemberType,
+            CAST(NULL AS INT) AS StudentId,
+            e.EmployeeId,
+            CONCAT(e.FirstName, N' ', e.LastName) AS FullName,
+            e.EmployeeCode AS Code,
+            e.Email
+        FROM CMS.Employees e
+        WHERE e.isDeleted = 0 AND e.Status = 'Active'
+          AND NOT EXISTS (SELECT 1 FROM CMS.Members m WHERE m.EmployeeId = e.EmployeeId AND m.isDeleted = 0)
+          AND (@Search IS NULL OR e.FirstName LIKE N'%' + @Search + N'%' OR e.LastName LIKE N'%' + @Search + N'%' OR e.EmployeeCode LIKE N'%' + @Search + N'%')
+        ORDER BY MemberType ASC, FullName ASC;
+        RETURN;
+    END;
+
+    IF @Action = 'GetOrEnsureMyMember'
+    BEGIN
+        DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+
+        IF @LinkedEntityId IS NULL
+        BEGIN
+            SELECT TOP (0)
+                m.MemberId, m.MemberType, m.StudentId, m.EmployeeId,
+                N'' AS MemberName, N'' AS MemberCode, N'' AS Email,
+                m.BorrowLimit, 0 AS OpenIssuesCount, CAST(0.00 AS DECIMAL(12,2)) AS PendingFinesTotal, m.active AS IsActive
+            FROM CMS.Members m;
+            RETURN;
+        END
+
+        IF @RequestingRole = 'STU'
+        BEGIN
+            SELECT @MemberId = MemberId FROM CMS.Members WHERE StudentId = @LinkedEntityId AND isDeleted = 0;
+            IF @MemberId IS NULL AND EXISTS (SELECT 1 FROM CMS.Students WHERE StudentId = @LinkedEntityId AND isDeleted = 0)
+            BEGIN
+                INSERT INTO CMS.Members (TenantId, MemberType, StudentId, EmployeeId, BorrowLimit, createdBy, createdAt, correlationId, logs)
+                VALUES (@TenantId, 'Student', @LinkedEntityId, NULL, 4, @ActingUserName, @Now, @CorrelationId, N'Auto-enrolled student library member');
+                SET @MemberId = SCOPE_IDENTITY();
+            END
+        END
+        ELSE IF @RequestingRole = 'FAC'
+        BEGIN
+            SELECT @MemberId = MemberId FROM CMS.Members WHERE EmployeeId = @LinkedEntityId AND isDeleted = 0;
+            IF @MemberId IS NULL AND EXISTS (SELECT 1 FROM CMS.Employees WHERE EmployeeId = @LinkedEntityId AND isDeleted = 0)
+            BEGIN
+                INSERT INTO CMS.Members (TenantId, MemberType, StudentId, EmployeeId, BorrowLimit, createdBy, createdAt, correlationId, logs)
+                VALUES (@TenantId, 'Faculty', NULL, @LinkedEntityId, 6, @ActingUserName, @Now, @CorrelationId, N'Auto-enrolled faculty library member');
+                SET @MemberId = SCOPE_IDENTITY();
+            END
+        END
+
+        SELECT
+            m.MemberId, m.MemberType, m.StudentId, m.EmployeeId,
+            COALESCE(
+                NULLIF(LTRIM(RTRIM(CONCAT(s.FirstName, N' ', s.LastName))), N''),
+                NULLIF(LTRIM(RTRIM(CONCAT(e.FirstName, N' ', e.LastName))), N''),
+                CONCAT(N'Member #', m.MemberId)
+            ) AS MemberName,
+            COALESCE(s.EnrolmentNo, e.EmployeeCode, N'') AS MemberCode,
+            COALESCE(s.Email, e.Email, N'') AS Email,
+            m.BorrowLimit,
+            (SELECT COUNT(1) FROM CMS.Issues i WHERE i.MemberId = m.MemberId AND i.ReturnDate IS NULL AND i.isDeleted = 0) AS OpenIssuesCount,
+            COALESCE((SELECT SUM(f.Amount) FROM CMS.Fines f JOIN CMS.Issues i ON i.IssueId = f.IssueId WHERE i.MemberId = m.MemberId AND f.Status IN ('Pending','Billed') AND f.isDeleted = 0), 0.00) AS PendingFinesTotal,
+            m.active AS IsActive
+        FROM CMS.Members m
+        LEFT JOIN CMS.Students s ON s.StudentId = m.StudentId
+        LEFT JOIN CMS.Employees e ON e.EmployeeId = m.EmployeeId
+        WHERE m.MemberId = @MemberId AND m.isDeleted = 0;
+        RETURN;
+    END;
+
+    IF @Action <> 'EnrollMember'
+        THROW 50004, 'Unsupported Library Member action.', 1;
+
+    IF @BorrowLimit IS NULL OR @BorrowLimit <= 0
+        SET @BorrowLimit = CASE WHEN @MemberType = 'Faculty' THEN 6 ELSE 4 END;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF @MemberType = 'Student'
+        BEGIN
+            IF @StudentId IS NULL OR NOT EXISTS (SELECT 1 FROM CMS.Students WHERE StudentId = @StudentId AND isDeleted = 0)
+                THROW 50001, 'Valid StudentId is required.', 1;
+
+            SELECT @MemberId = MemberId FROM CMS.Members WHERE StudentId = @StudentId AND isDeleted = 0;
+            IF @MemberId IS NULL
+            BEGIN
+                INSERT INTO CMS.Members (TenantId, MemberType, StudentId, EmployeeId, BorrowLimit, createdBy, createdAt, correlationId, logs)
+                VALUES (@TenantId, 'Student', @StudentId, NULL, @BorrowLimit, @ActingUserName, @Now, @CorrelationId, N'Student enrolled in library');
+                SET @MemberId = SCOPE_IDENTITY();
+            END
+            ELSE
+            BEGIN
+                UPDATE CMS.Members
+                SET BorrowLimit = @BorrowLimit, active = 1, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'Updated borrow limit'
+                WHERE MemberId = @MemberId;
+            END
+        END
+        ELSE IF @MemberType = 'Faculty'
+        BEGIN
+            IF @EmployeeId IS NULL OR NOT EXISTS (SELECT 1 FROM CMS.Employees WHERE EmployeeId = @EmployeeId AND isDeleted = 0)
+                THROW 50001, 'Valid EmployeeId is required.', 1;
+
+            SELECT @MemberId = MemberId FROM CMS.Members WHERE EmployeeId = @EmployeeId AND isDeleted = 0;
+            IF @MemberId IS NULL
+            BEGIN
+                INSERT INTO CMS.Members (TenantId, MemberType, StudentId, EmployeeId, BorrowLimit, createdBy, createdAt, correlationId, logs)
+                VALUES (@TenantId, 'Faculty', NULL, @EmployeeId, @BorrowLimit, @ActingUserName, @Now, @CorrelationId, N'Faculty enrolled in library');
+                SET @MemberId = SCOPE_IDENTITY();
+            END
+            ELSE
+            BEGIN
+                UPDATE CMS.Members
+                SET BorrowLimit = @BorrowLimit, active = 1, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'Updated borrow limit'
+                WHERE MemberId = @MemberId;
+            END
+        END
+        ELSE
+            THROW 50004, 'MemberType must be Student or Faculty.', 1;
+
+        INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
+        VALUES (@TenantId, N'Members', CONVERT(NVARCHAR(50), @MemberId), 'Update', NULL,
+                CONCAT(N'{"memberType":"', @MemberType, N'","borrowLimit":', @BorrowLimit, N'}'),
+                @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, N'Library member enrolled/updated');
 
         COMMIT TRANSACTION;
     END TRY

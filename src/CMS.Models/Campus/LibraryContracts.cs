@@ -90,6 +90,9 @@ public sealed class LibraryIssueDto
     public string Title { get; set; } = string.Empty;
     public string Author { get; set; } = string.Empty;
     public int MemberId { get; set; }
+    public string MemberType { get; set; } = string.Empty;
+    public string MemberName { get; set; } = string.Empty;
+    public string MemberCode { get; set; } = string.Empty;
     public DateTime IssueDate { get; set; }
     public DateTime DueDate { get; set; }
     public DateTime? ReturnDate { get; set; }
@@ -103,6 +106,8 @@ public sealed class LibraryFineDto
     public string BookTitle { get; set; } = string.Empty;
     public int MemberId { get; set; }
     public string MemberType { get; set; } = string.Empty;
+    public string MemberName { get; set; } = string.Empty;
+    public string MemberCode { get; set; } = string.Empty;
     public int? StudentId { get; set; }
     public string Reason { get; set; } = string.Empty;
     public decimal Amount { get; set; }
@@ -119,6 +124,9 @@ public sealed class LibraryReservationDto
     public string Author { get; set; } = string.Empty;
     public int MemberId { get; set; }
     public string MemberType { get; set; } = string.Empty;
+    public string MemberName { get; set; } = string.Empty;
+    public string MemberCode { get; set; } = string.Empty;
+    public int AvailableCopies { get; set; }
     public DateTime ReservedOn { get; set; }
     public string Status { get; set; } = string.Empty;
 }
@@ -127,4 +135,55 @@ public sealed class CreateReservationRequest
 {
     public int BookId { get; set; }
     public int MemberId { get; set; }
+}
+
+public sealed class LibraryAvailableCopyDto
+{
+    public int CopyId { get; set; }
+    public int BookId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Author { get; set; } = string.Empty;
+    public string? Isbn { get; set; }
+    public string Barcode { get; set; } = string.Empty;
+    public string RackLocation { get; set; } = string.Empty;
+    public string Status { get; set; } = "Available";
+    public int? ReservedForMemberId { get; set; }
+}
+
+public sealed class LibraryMemberDto
+{
+    public int MemberId { get; set; }
+    public string MemberType { get; set; } = string.Empty;
+    public int? StudentId { get; set; }
+    public int? EmployeeId { get; set; }
+    public string MemberName { get; set; } = string.Empty;
+    public string MemberCode { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public int BorrowLimit { get; set; }
+    public int OpenIssuesCount { get; set; }
+    public decimal PendingFinesTotal { get; set; }
+    public bool IsActive { get; set; }
+}
+
+public sealed class LibraryMemberCandidateDto
+{
+    public string MemberType { get; set; } = string.Empty;
+    public int? StudentId { get; set; }
+    public int? EmployeeId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+}
+
+public sealed class EnrollLibraryMemberRequest
+{
+    public string MemberType { get; set; } = "Student";
+    public int? StudentId { get; set; }
+    public int? EmployeeId { get; set; }
+    public int BorrowLimit { get; set; } = 4;
+}
+
+public sealed class UpdateFineStatusRequest
+{
+    public string Status { get; set; } = string.Empty;
 }

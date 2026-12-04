@@ -236,12 +236,12 @@
                         </div>
                     }
 
-                    @if ((HasRole("SA", "LIB", "FAC") && HasMod("LIB")) || (HasRole("SA", "WRD", "ACC") && (HasMod("HST") || HasMod("TRN"))))
+                    @if ((HasRole("SA", "MG", "LIB", "ACC", "FAC", "STU", "PAR") && HasMod("LIB")) || (HasRole("SA", "WRD", "ACC") && (HasMod("HST") || HasMod("TRN"))))
                     {
                         <div>
                             <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Campus Services</div>
                             <div class="space-y-1">
-                                @if (HasRole("SA", "LIB", "FAC") && HasMod("LIB"))
+                                @if (HasRole("SA", "MG", "LIB", "ACC", "FAC", "STU", "PAR") && HasMod("LIB"))
                                 {
                                     <a asp-area="Campus" asp-controller="Library" asp-action="Index" class="@NavCls("Campus", "Library")" style="@NavSty("Campus", "Library")">
                                         <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Library</span>

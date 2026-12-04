@@ -56,7 +56,8 @@ public sealed class FeesController : Controller
     [HttpGet]
     public async Task<IActionResult> DownloadPayrollCsv(int year = 2026, int month = 12, CancellationToken ct = default)
     {
-        var bytes = await _api.GetBytesAsync($"reports/payroll-export/csv?year={year}&month={month}", ct);
+        var monthStart = $"{year:D4}-{month:D2}-01";
+        var bytes = await _api.GetBytesAsync($"reports/payroll-export/csv?monthStart={monthStart}", ct);
         return File(bytes, "text/csv", $"payroll-{year}-{month:D2}.csv");
     }
 }

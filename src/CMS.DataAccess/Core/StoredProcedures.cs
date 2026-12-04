@@ -116,6 +116,7 @@ public static class StoredProcedures
     public const string LibCatalogManage = "CMS.usp_LIB_Catalog_Manage";
     public const string LibIssueRenewAndQuery = "CMS.usp_LIB_Issue_RenewAndQuery";
     public const string LibReservationManage = "CMS.usp_LIB_Reservation_Manage";
+    public const string LibMemberManage = "CMS.usp_LIB_Member_Manage";
 
     // Portal & Student Self-Service
     public const string PorDashboardGet = "CMS.usp_POR_Dashboard_Get";

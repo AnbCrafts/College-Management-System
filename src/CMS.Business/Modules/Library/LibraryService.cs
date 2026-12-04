@@ -11,15 +11,23 @@ public interface ILibraryService
     Task<int> UpsertBookAsync(BookUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task DeleteBookAsync(int bookId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<int> UpsertCopyAsync(BookCopyUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task DeleteCopyAsync(int copyId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<List<LibraryAvailableCopyDto>> ListAvailableCopiesAsync(int? bookId, string? search, CancellationToken ct = default);
 
     Task<BookIssueCreatedDto> IssueBookAsync(BookIssueRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<BookReturnResultDto> ReturnBookAsync(int issueId, BookReturnRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<LibraryIssueDto> RenewIssueAsync(int issueId, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<LibraryIssueDto>> ListMemberIssuesAsync(int? memberId, int userId, string roleCode, CancellationToken ct = default);
     Task<List<LibraryFineDto>> ListFinesAsync(int? memberId, string? statusFilter, int userId, string roleCode, CancellationToken ct = default);
+    Task UpdateFineStatusAsync(int fineId, string status, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
 
-    Task<List<LibraryReservationDto>> ListReservationsAsync(int? bookId, int? memberId, CancellationToken ct = default);
-    Task<int> CreateReservationAsync(CreateReservationRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<List<LibraryMemberDto>> ListMembersAsync(string? memberType, string? search, CancellationToken ct = default);
+    Task<List<LibraryMemberCandidateDto>> ListMemberCandidatesAsync(string? search, CancellationToken ct = default);
+    Task<LibraryMemberDto?> GetOrEnsureMyMemberAsync(int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<int> EnrollMemberAsync(EnrollLibraryMemberRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+
+    Task<List<LibraryReservationDto>> ListReservationsAsync(int? bookId, int? memberId, int userId = 1, string roleCode = "LIB", CancellationToken ct = default);
+    Task<int> CreateReservationAsync(CreateReservationRequest request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task CancelReservationAsync(int reservationId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
 }
 
@@ -52,6 +60,12 @@ public sealed class LibraryService : ILibraryService
         return _repo.UpsertCopyAsync(request, userId, actingUserName, correlationId, ct);
     }
 
+    public Task DeleteCopyAsync(int copyId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _repo.DeleteCopyAsync(copyId, userId, actingUserName, correlationId, ct);
+
+    public Task<List<LibraryAvailableCopyDto>> ListAvailableCopiesAsync(int? bookId, string? search, CancellationToken ct = default) =>
+        _repo.ListAvailableCopiesAsync(bookId, search, ct);
+
     public Task<BookIssueCreatedDto> IssueBookAsync(BookIssueRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
     {
         if (request.CopyId <= 0 || request.MemberId <= 0)
@@ -77,14 +91,52 @@ public sealed class LibraryService : ILibraryService
     public Task<List<LibraryFineDto>> ListFinesAsync(int? memberId, string? statusFilter, int userId, string roleCode, CancellationToken ct = default) =>
         _repo.ListFinesAsync(memberId, statusFilter, userId, roleCode, ct);
 
-    public Task<List<LibraryReservationDto>> ListReservationsAsync(int? bookId, int? memberId, CancellationToken ct = default) =>
-        _repo.ListReservationsAsync(bookId, memberId, ct);
-
-    public Task<int> CreateReservationAsync(CreateReservationRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    public Task UpdateFineStatusAsync(int fineId, string status, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
     {
-        if (request.BookId <= 0 || request.MemberId <= 0)
-            throw DomainException.Validation("BookId and MemberId are required.", "RESERVATION_INVALID");
-        return _repo.CreateReservationAsync(request, userId, actingUserName, correlationId, ct);
+        if (fineId <= 0 || (status != "Paid" && status != "Waived"))
+            throw DomainException.Validation("FineId and valid Status (Paid or Waived) are required.", "FINE_STATUS_INVALID");
+        return _repo.UpdateFineStatusAsync(fineId, status, userId, actingUserName, correlationId, ct);
+    }
+
+    public Task<List<LibraryMemberDto>> ListMembersAsync(string? memberType, string? search, CancellationToken ct = default) =>
+        _repo.ListMembersAsync(memberType, search, ct);
+
+    public Task<List<LibraryMemberCandidateDto>> ListMemberCandidatesAsync(string? search, CancellationToken ct = default) =>
+        _repo.ListMemberCandidatesAsync(search, ct);
+
+    public Task<LibraryMemberDto?> GetOrEnsureMyMemberAsync(int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _repo.GetOrEnsureMyMemberAsync(userId, roleCode, actingUserName, correlationId, ct);
+
+    public Task<int> EnrollMemberAsync(EnrollLibraryMemberRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        if (request.MemberType != "Student" && request.MemberType != "Faculty")
+            throw DomainException.Validation("MemberType must be Student or Faculty.", "MEMBER_INVALID");
+        if (request.MemberType == "Student" && (request.StudentId ?? 0) <= 0)
+            throw DomainException.Validation("StudentId is required for Student member.", "MEMBER_INVALID");
+        if (request.MemberType == "Faculty" && (request.EmployeeId ?? 0) <= 0)
+            throw DomainException.Validation("EmployeeId is required for Faculty member.", "MEMBER_INVALID");
+        return _repo.EnrollMemberAsync(request, userId, actingUserName, correlationId, ct);
+    }
+
+    public Task<List<LibraryReservationDto>> ListReservationsAsync(int? bookId, int? memberId, int userId = 1, string roleCode = "LIB", CancellationToken ct = default) =>
+        _repo.ListReservationsAsync(bookId, memberId, userId, roleCode, ct);
+
+    public async Task<int> CreateReservationAsync(CreateReservationRequest request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        if (request.BookId <= 0)
+            throw DomainException.Validation("BookId is required.", "RESERVATION_INVALID");
+
+        var memberId = request.MemberId;
+        if (memberId <= 0 && (roleCode == "STU" || roleCode == "FAC"))
+        {
+            var myMember = await _repo.GetOrEnsureMyMemberAsync(userId, roleCode, actingUserName, correlationId, ct);
+            memberId = myMember?.MemberId ?? 0;
+        }
+
+        if (memberId <= 0)
+            throw DomainException.Validation("MemberId is required (no active library membership found).", "RESERVATION_INVALID");
+
+        return await _repo.CreateReservationAsync(new CreateReservationRequest { BookId = request.BookId, MemberId = memberId }, userId, actingUserName, correlationId, ct);
     }
 
     public Task CancelReservationAsync(int reservationId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>

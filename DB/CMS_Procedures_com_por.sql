@@ -643,31 +643,62 @@ BEGIN
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
-    DECLARE @IsStaff BIT = CASE WHEN @RequestingRole IN ('SA','RG','MG','HOD','ACC','EXC','LIB','WRD') THEN 1 ELSE 0 END;
+    DECLARE @IsOverseer BIT = CASE WHEN @RequestingRole IN ('SA','MG','RG') THEN 1 ELSE 0 END;
+    DECLARE @CanRoleHandle BIT = CASE WHEN @RequestingRole IN ('SA','RG','MG','HOD','ACC','EXC','LIB','WRD') THEN 1 ELSE 0 END;
+
+    -- Normalize common category aliases
+    IF @Category IN ('Fee', 'Finance') SET @Category = 'Fees';
+    IF @Category IN ('Exam', 'Exams') SET @Category = 'Examination';
 
     IF @Action = 'List'
     BEGIN
         SELECT
             g.TicketId, g.TicketNo, g.RaisedByUserId, ru.UserName AS RaisedByUserName,
             g.StudentId, g.Category, g.Subject, g.Priority, g.Status,
-            g.AssignedToUserId, au.UserName AS AssignedToUserName, g.ResolvedOn, g.createdAt
+            g.AssignedToUserId, au.UserName AS AssignedToUserName, g.ResolutionRemarks, g.ResolvedOn, g.createdAt
         FROM CMS.Grievances g
         JOIN CMS.Users ru ON ru.UserId = g.RaisedByUserId
         LEFT JOIN CMS.Users au ON au.UserId = g.AssignedToUserId
         WHERE g.isDeleted = 0
           AND (@Status IS NULL OR g.Status = @Status)
           AND (@Category IS NULL OR g.Category = @Category)
-          AND (@IsStaff = 1 OR g.RaisedByUserId = @RequestingUserId)
+          AND (
+              @IsOverseer = 1
+              OR g.RaisedByUserId = @RequestingUserId
+              OR g.AssignedToUserId = @RequestingUserId
+              OR (@RequestingRole = 'WRD' AND g.Category IN ('Hostel','Transport'))
+              OR (@RequestingRole = 'LIB' AND g.Category = 'Library')
+              OR (@RequestingRole = 'ACC' AND g.Category IN ('Fees','Fee'))
+              OR (@RequestingRole = 'EXC' AND g.Category IN ('Examination','Exams'))
+              OR (@RequestingRole = 'HOD' AND g.Category = 'Academic')
+          )
         ORDER BY g.createdAt DESC, g.TicketId DESC;
         RETURN;
     END;
 
     IF @Action = 'GetDetail'
     BEGIN
-        DECLARE @OwnerUserId INT = (SELECT RaisedByUserId FROM CMS.Grievances WHERE TicketId = @TicketId AND isDeleted = 0);
+        DECLARE @OwnerUserId INT;
+        DECLARE @TicketCat VARCHAR(30);
+        DECLARE @AssignedId INT;
+        SELECT @OwnerUserId = RaisedByUserId, @TicketCat = Category, @AssignedId = AssignedToUserId
+        FROM CMS.Grievances WHERE TicketId = @TicketId AND isDeleted = 0;
+
         IF @OwnerUserId IS NULL THROW 50001, 'Grievance ticket not found.', 1;
-        IF @IsStaff = 0 AND @OwnerUserId <> @RequestingUserId
-            THROW 50003, 'Forbidden: cannot view another user''s grievance ticket.', 1;
+
+        DECLARE @CanViewDetail BIT = CASE WHEN (
+            @IsOverseer = 1
+            OR @OwnerUserId = @RequestingUserId
+            OR @AssignedId = @RequestingUserId
+            OR (@RequestingRole = 'WRD' AND @TicketCat IN ('Hostel','Transport'))
+            OR (@RequestingRole = 'LIB' AND @TicketCat = 'Library')
+            OR (@RequestingRole = 'ACC' AND @TicketCat IN ('Fees','Fee'))
+            OR (@RequestingRole = 'EXC' AND @TicketCat IN ('Examination','Exams'))
+            OR (@RequestingRole = 'HOD' AND @TicketCat = 'Academic')
+        ) THEN 1 ELSE 0 END;
+
+        IF @CanViewDetail = 0
+            THROW 50003, 'Forbidden: this grievance ticket belongs to another department/user.', 1;
 
         SELECT g.*, ru.UserName AS RaisedByUserName, au.UserName AS AssignedToUserName
         FROM CMS.Grievances g
@@ -681,7 +712,7 @@ BEGIN
         FROM CMS.GrievanceComments gc
         JOIN CMS.Users u ON u.UserId = gc.AuthorUserId
         WHERE gc.TicketId = @TicketId AND gc.isDeleted = 0
-          AND (@IsStaff = 1 OR gc.IsInternalNote = 0)
+          AND (@CanRoleHandle = 1 OR gc.IsInternalNote = 0)
         ORDER BY gc.createdAt ASC, gc.CommentId ASC;
         RETURN;
     END;
@@ -691,8 +722,8 @@ BEGIN
 
         IF @Action = 'Raise'
         BEGIN
-            DECLARE @NextNo INT = COALESCE((SELECT MAX(TicketId) FROM CMS.Grievances), 0) + 1;
-            DECLARE @TicketNo NVARCHAR(30) = CONCAT(N'GRV-', YEAR(@Now), N'-', RIGHT(CONCAT(N'000000', @NextNo), 6));
+            DECLARE @NextNo INT = COALESCE((SELECT COUNT(1) FROM CMS.Grievances WHERE TenantId = @TenantId), 0) + 1;
+            DECLARE @TicketNo NVARCHAR(30) = CONCAT(N'GRV-', @TenantId, N'-', YEAR(@Now), N'-', RIGHT(CONCAT(N'000000', @NextNo), 6));
 
             INSERT INTO CMS.Grievances (
                 TenantId,
@@ -701,7 +732,7 @@ BEGIN
             )
             VALUES (
                 @TenantId,
-                @TicketNo, @RequestingUserId, @StudentId, @Category, @Subject, @Description, COALESCE(@Priority, 'Medium'), 'Open',
+                @TicketNo, @RequestingUserId, @StudentId, COALESCE(NULLIF(@Category, ''), 'Other'), @Subject, @Description, COALESCE(@Priority, 'Medium'), 'Open',
                 @ActingUserName, @Now, N'Grievance ticket raised', @CorrelationId
             );
             SET @TicketId = SCOPE_IDENTITY();
@@ -709,10 +740,27 @@ BEGIN
         END
         ELSE IF @Action = 'AddComment'
         BEGIN
-            DECLARE @TicketOwner INT = (SELECT RaisedByUserId FROM CMS.Grievances WHERE TicketId = @TicketId AND isDeleted = 0);
+            DECLARE @TicketOwner INT;
+            DECLARE @CommentCat VARCHAR(30);
+            DECLARE @CommentAssigned INT;
+            SELECT @TicketOwner = RaisedByUserId, @CommentCat = Category, @CommentAssigned = AssignedToUserId
+            FROM CMS.Grievances WHERE TicketId = @TicketId AND isDeleted = 0;
+
             IF @TicketOwner IS NULL THROW 50001, 'Grievance ticket not found.', 1;
-            IF @IsStaff = 0 AND @TicketOwner <> @RequestingUserId
-                THROW 50003, 'Forbidden: cannot comment on another user''s ticket.', 1;
+
+            DECLARE @CanComment BIT = CASE WHEN (
+                @IsOverseer = 1
+                OR @TicketOwner = @RequestingUserId
+                OR @CommentAssigned = @RequestingUserId
+                OR (@RequestingRole = 'WRD' AND @CommentCat IN ('Hostel','Transport'))
+                OR (@RequestingRole = 'LIB' AND @CommentCat = 'Library')
+                OR (@RequestingRole = 'ACC' AND @CommentCat IN ('Fees','Fee'))
+                OR (@RequestingRole = 'EXC' AND @CommentCat IN ('Examination','Exams'))
+                OR (@RequestingRole = 'HOD' AND @CommentCat = 'Academic')
+            ) THEN 1 ELSE 0 END;
+
+            IF @CanComment = 0
+                THROW 50003, 'Forbidden: cannot comment on a ticket outside your domain.', 1;
 
             INSERT INTO CMS.GrievanceComments (
                 TenantId,
@@ -721,17 +769,35 @@ BEGIN
             )
             VALUES (
                 @TenantId,
-                @TicketId, @RequestingUserId, @CommentText, CASE WHEN @IsStaff = 1 THEN @IsInternalNote ELSE 0 END,
+                @TicketId, @RequestingUserId, @CommentText, CASE WHEN @CanRoleHandle = 1 THEN @IsInternalNote ELSE 0 END,
                 @AttachmentPath, @ActingUserName, @Now, N'Grievance comment added', @CorrelationId
             );
         END
         ELSE IF @Action = 'UpdateStatus'
         BEGIN
-            IF @IsStaff = 0 THROW 50003, 'Forbidden: only staff can assign or resolve grievances.', 1;
+            DECLARE @UpdCat VARCHAR(30);
+            DECLARE @UpdAssigned INT;
+            SELECT @UpdCat = Category, @UpdAssigned = AssignedToUserId
+            FROM CMS.Grievances WHERE TicketId = @TicketId AND isDeleted = 0;
+
+            IF @UpdCat IS NULL THROW 50001, 'Grievance ticket not found.', 1;
+
+            DECLARE @CanHandle BIT = CASE WHEN (
+                @IsOverseer = 1
+                OR @UpdAssigned = @RequestingUserId
+                OR (@RequestingRole = 'WRD' AND @UpdCat IN ('Hostel','Transport'))
+                OR (@RequestingRole = 'LIB' AND @UpdCat = 'Library')
+                OR (@RequestingRole = 'ACC' AND @UpdCat IN ('Fees','Fee'))
+                OR (@RequestingRole = 'EXC' AND @UpdCat IN ('Examination','Exams'))
+                OR (@RequestingRole = 'HOD' AND @UpdCat = 'Academic')
+            ) THEN 1 ELSE 0 END;
+
+            IF @CanHandle = 0
+                THROW 50003, 'Forbidden: your role cannot handle tickets in this category.', 1;
 
             UPDATE CMS.Grievances
             SET Status            = COALESCE(@Status, Status),
-                AssignedToUserId  = COALESCE(@AssignedToUserId, AssignedToUserId),
+                AssignedToUserId  = COALESCE(@AssignedToUserId, AssignedToUserId, @RequestingUserId),
                 ResolutionRemarks = COALESCE(@ResolutionRemarks, ResolutionRemarks),
                 ResolvedOn        = CASE WHEN @Status IN ('Resolved','Closed') THEN COALESCE(ResolvedOn, @Now) ELSE ResolvedOn END,
                 updatedBy         = @ActingUserName,
@@ -739,8 +805,6 @@ BEGIN
                 correlationId     = @CorrelationId,
                 logs              = COALESCE(@ResolutionRemarks, CONCAT(N'Grievance updated to ', COALESCE(@Status, N'')))
             WHERE TicketId = @TicketId AND isDeleted = 0;
-
-            IF @@ROWCOUNT = 0 THROW 50001, 'Grievance ticket not found.', 1;
         END
         ELSE
             THROW 50004, 'Unsupported Grievance action.', 1;

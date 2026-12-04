@@ -1,38 +1,117 @@
 @model CMS.Models.Auth.LoginRequest
+@using CMS.Web.Controllers
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnv
 @{
     ViewData["Title"] = "Sign In";
+    var showDevSwitcher = (ViewBag.IsDev as bool?) ?? HostEnv.IsDevelopment();
+    var defaultSlug = !string.IsNullOrWhiteSpace(Model?.CollegeCode)
+        ? Model.CollegeCode
+        : (ViewBag.DefaultCollegeCode as string ?? "anbcrafts");
 }
-<div class="max-w-[400px] mx-auto py-12">
-    <div class="cms-card p-6 sm:p-8 space-y-5">
-        <div class="text-center space-y-1">
-            <h1 class="text-xl font-bold">Sign in to CMS</h1>
-            <p class="text-xs text-[var(--cms-text-muted)]">Enter your college code and institutional credentials.</p>
+<div class="py-10 px-4 space-y-6">
+    <div class="max-w-[400px] mx-auto">
+        <div class="cms-card p-6 sm:p-8 space-y-5">
+            <div class="text-center space-y-1">
+                <h1 class="text-xl font-bold">Sign in to CMS</h1>
+                <p class="text-xs text-[var(--cms-text-muted)]">Enter your college code and institutional credentials.</p>
+            </div>
+
+            @if (ViewBag.ErrorMsg is string err)
+            {
+                @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
+            }
+
+            <form asp-action="Login" method="post" class="space-y-4">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+                <div>
+                    <label asp-for="CollegeCode" class="block text-xs font-semibold mb-1">College Slug / Code</label>
+                    <input asp-for="CollegeCode" class="cms-input cms-mono" placeholder="e.g. anbcrafts" />
+                </div>
+                <div>
+                    <label asp-for="UserName" class="block text-xs font-semibold mb-1">Username or Email *</label>
+                    <input asp-for="UserName" class="cms-input" required autocomplete="username" />
+                </div>
+                <div>
+                    <label asp-for="Password" class="block text-xs font-semibold mb-1">Password *</label>
+                    <input asp-for="Password" type="password" class="cms-input" required autocomplete="current-password" />
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                    <a asp-action="ForgotPassword" class="text-[var(--cms-primary)] hover:underline">Forgot password?</a>
+                </div>
+                <button type="submit" class="cms-btn-primary w-full">Sign in</button>
+            </form>
+        </div>
+    </div>
+
+    @if (showDevSwitcher)
+    {
+        <div class="max-w-[760px] mx-auto">
+            <div class="cms-card p-5 sm:p-6 space-y-4 border-dashed border-amber-400/70">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300">
+                                Test Only &middot; Dev
+                            </span>
+                            <h2 class="text-sm font-bold">Quick Role Login (All 11 College Roles)</h2>
+                        </div>
+                        <p class="text-xs text-[var(--cms-text-muted)] mt-1">
+                            One-click sign-in using seeded password <code class="cms-mono">Cms@12345</code>
+                            for tenant <code id="dev-quick-slug-preview" class="cms-mono">@defaultSlug</code>.
+                            Hidden outside Development.
+                        </p>
+                    </div>
+                </div>
+
+                <form id="dev-quick-login-form" asp-action="DevQuickLogin" method="post" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+                    <input type="hidden" id="dev-quick-college-code" name="collegeCode" value="@defaultSlug" />
+
+                    @foreach (var role in AccountController.DevQuickRoles)
+                    {
+                        <button type="submit"
+                                name="userName"
+                                value="@role.UserName"
+                                class="text-left p-2.5 rounded-lg border border-[var(--cms-border)] hover:border-[var(--cms-primary)] hover:bg-[var(--cms-primary-soft,rgba(59,130,246,0.06))] transition cursor-pointer group">
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="cms-mono text-[11px] font-bold text-[var(--cms-primary)]">@role.RoleCode</span>
+                                @if (role.HasTwoFactor)
+                                {
+                                    <span class="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">2FA Auto</span>
+                                }
+                            </div>
+                            <div class="text-xs font-semibold mt-0.5 truncate">@role.RoleName</div>
+                            <div class="text-[11px] text-[var(--cms-text-muted)] truncate">@role.Description</div>
+                            <div class="cms-mono text-[10px] text-[var(--cms-text-muted)] mt-1 opacity-80">@role.UserName</div>
+                        </button>
+                    }
+                </form>
+
+                <p class="text-[11px] text-[var(--cms-text-muted)] pt-1 border-t border-[var(--cms-border)]">
+                    Note: Platform SuperAdmin (<code class="cms-mono">PSA</code>) authenticates on the separate <code class="cms-mono">CMS.SuperAdmin</code> portal.
+                </p>
+            </div>
         </div>
 
-        @if (ViewBag.ErrorMsg is string err)
-        {
-            @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
-        }
+        <script>
+            (function () {
+                var mainSlugInput = document.getElementById('CollegeCode');
+                var hiddenSlugInput = document.getElementById('dev-quick-college-code');
+                var slugPreview = document.getElementById('dev-quick-slug-preview');
+                if (!mainSlugInput || !hiddenSlugInput) return;
 
-        <form asp-action="Login" method="post" class="space-y-4">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
-            <div>
-                <label asp-for="CollegeCode" class="block text-xs font-semibold mb-1">College Slug / Code</label>
-                <input asp-for="CollegeCode" class="cms-input cms-mono" placeholder="e.g. anbcrafts" />
-            </div>
-            <div>
-                <label asp-for="UserName" class="block text-xs font-semibold mb-1">Username or Email *</label>
-                <input asp-for="UserName" class="cms-input" required autocomplete="username" />
-            </div>
-            <div>
-                <label asp-for="Password" class="block text-xs font-semibold mb-1">Password *</label>
-                <input asp-for="Password" type="password" class="cms-input" required autocomplete="current-password" />
-            </div>
-            <div class="flex items-center justify-between text-xs">
-                <a asp-action="ForgotPassword" class="text-[var(--cms-primary)] hover:underline">Forgot password?</a>
-            </div>
-            <button type="submit" class="cms-btn-primary w-full">Sign in</button>
-        </form>
-    </div>
+                function syncSlug() {
+                    var val = (mainSlugInput.value || '').trim() || 'anbcrafts';
+                    hiddenSlugInput.value = val;
+                    if (slugPreview) slugPreview.textContent = val;
+                }
+
+                mainSlugInput.addEventListener('input', syncSlug);
+                var quickForm = document.getElementById('dev-quick-login-form');
+                if (quickForm) quickForm.addEventListener('submit', syncSlug);
+            })();
+        </script>
+    }
 </div>

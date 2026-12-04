@@ -33,7 +33,7 @@ public sealed class MasterDataController : Controller
     {
         try
         {
-            await _api.PostAsync<object?>($"masters/academic-years/{id}/activate", new { }, ct);
+            await _api.PatchAsync<object?>($"masters/academic-years/{id}/activate", new { }, ct);
             TempData["ToastSuccess"] = "Active academic year updated.";
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }

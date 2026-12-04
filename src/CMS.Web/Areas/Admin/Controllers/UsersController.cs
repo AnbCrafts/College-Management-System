@@ -30,10 +30,18 @@ public sealed class UsersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Action(int id, string op, CancellationToken ct)
     {
+        var normalized = (op ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "activate" => "Activate",
+            "deactivate" => "Deactivate",
+            "unlock" => "Unlock",
+            "force-password-reset" or "forcereset" => "ForceReset",
+            _ => op
+        };
         try
         {
-            await _api.PatchAsync<object?>($"users/{id}/action", new { action = op }, ct);
-            TempData["ToastSuccess"] = $"User #{id}: {op} succeeded.";
+            await _api.PatchAsync<object?>($"users/{id}/action", new { action = normalized }, ct);
+            TempData["ToastSuccess"] = $"User #{id}: {normalized} succeeded.";
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
@@ -45,7 +53,7 @@ public sealed class UsersController : Controller
     {
         try
         {
-            await _api.PostAsync<object?>("users", new { userName, email, password, roleIds = new[] { roleId } }, ct);
+            await _api.PostAsync<object?>("users", new { userName, email, temporaryPassword = password, roleIds = new[] { roleId } }, ct);
             TempData["ToastSuccess"] = $"User '{userName}' created.";
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }

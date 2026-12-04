@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using CMS.Models.Communication;
 using CMS.Models.Core;
 using CMS.Web.Services.ApiClient;
@@ -15,6 +16,14 @@ public sealed class GrievancesController : Controller
 
     public async Task<IActionResult> Index(int page = 1, CancellationToken ct = default)
     {
+        var roles = User.Claims.Where(c => c.Type == ClaimTypes.Role)
+            .Select(c => c.Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        ViewBag.AllowedCategories = GetAllowedRaiseCategories(roles);
+        ViewBag.HandlerRoles = roles;
+        ViewBag.CanHandleCategory = new Func<string, bool>(cat => CanRoleHandleCategory(roles, cat));
+
         PagedResult<GrievanceDto>? res = null;
         try
         {
@@ -27,14 +36,75 @@ public sealed class GrievancesController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Raise(string category, string subject, string description, CancellationToken ct)
+    public async Task<IActionResult> Raise(string category, string subject, string description, string priority = "Medium", CancellationToken ct = default)
     {
+        var roles = User.Claims.Where(c => c.Type == ClaimTypes.Role)
+            .Select(c => c.Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var allowed = GetAllowedRaiseCategories(roles);
+        if (!allowed.Contains(category, StringComparer.OrdinalIgnoreCase))
+            category = allowed[0];
+
         try
         {
-            await _api.PostAsync<object?>("communication/grievances", new RaiseGrievanceRequest { Category = category, Subject = subject, Description = description }, ct);
+            await _api.PostAsync<object?>("communication/grievances", new RaiseGrievanceRequest
+            {
+                Category = category,
+                Subject = subject,
+                Description = description,
+                Priority = priority
+            }, ct);
             TempData["ToastSuccess"] = "Grievance ticket submitted.";
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateStatus(int id, string status, string? resolutionRemarks, CancellationToken ct = default)
+    {
+        try
+        {
+            await _api.PatchAsync<object?>($"communication/grievances/{id}/status", new UpdateGrievanceStatusRequest
+            {
+                Status = status,
+                ResolutionRemarks = resolutionRemarks
+            }, ct);
+            TempData["ToastSuccess"] = $"Ticket #{id} marked {status}.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index));
+    }
+
+    private static string[] GetAllowedRaiseCategories(HashSet<string> roles)
+    {
+        if (roles.Contains("SA") || roles.Contains("MG") || roles.Contains("RG") ||
+            roles.Contains("STU") || roles.Contains("PAR") || roles.Contains("FAC"))
+        {
+            return ["Academic", "Examination", "Fees", "Hostel", "Transport", "Library", "Infrastructure", "Other"];
+        }
+
+        var list = new List<string>();
+        if (roles.Contains("HOD")) list.Add("Academic");
+        if (roles.Contains("EXC")) list.Add("Examination");
+        if (roles.Contains("ACC")) list.Add("Fees");
+        if (roles.Contains("WRD")) { list.Add("Hostel"); list.Add("Transport"); }
+        if (roles.Contains("LIB")) list.Add("Library");
+        return list.Count > 0 ? [.. list.Distinct()] : ["Other"];
+    }
+
+    private static bool CanRoleHandleCategory(HashSet<string> roles, string? category)
+    {
+        if (roles.Contains("SA") || roles.Contains("MG") || roles.Contains("RG")) return true;
+        return (category ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "hostel" or "transport" => roles.Contains("WRD"),
+            "library" => roles.Contains("LIB"),
+            "fees" or "fee" => roles.Contains("ACC"),
+            "examination" or "exams" => roles.Contains("EXC"),
+            "academic" => roles.Contains("HOD"),
+            _ => false
+        };
     }
 }

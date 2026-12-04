@@ -9,9 +9,13 @@
     <h1 class="text-2xl font-bold">Audit Log Viewer</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
-    <form method="get" class="cms-card p-4 flex gap-3">
-        <input name="entity" value="@ViewBag.Entity" class="cms-input max-w-xs" placeholder="Filter by entity (e.g. Users, Applications)..." />
+    <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-center">
+        <input name="entity" value="@ViewBag.Entity" class="cms-input max-w-xs" placeholder="Entity name (Users, Students, Applications, Payments)..." />
         <button type="submit" class="cms-btn-primary">Filter</button>
+        @if (!string.IsNullOrWhiteSpace(ViewBag.Entity as string))
+        {
+            <a asp-action="Index" class="cms-btn-secondary">Clear</a>
+        }
     </form>
 
     <div class="cms-card overflow-hidden">

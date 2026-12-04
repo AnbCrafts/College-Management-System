@@ -52,8 +52,47 @@ public sealed class LibraryController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { copyId = id }, "Book copy saved.", HttpContext.GetTraceId()));
     }
 
+    [HttpDelete("copies/{id:int}")]
+    [Authorize(Roles = "SA,LIB")]
+    public async Task<ActionResult<ApiResponse>> DeleteCopy(int id, CancellationToken ct)
+    {
+        await _lib.DeleteCopyAsync(id, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        return Ok(ApiResponse.Ok("Book copy deleted.", HttpContext.GetTraceId()));
+    }
+
+    [HttpGet("copies/available")]
+    [Authorize(Roles = "SA,MG,LIB")]
+    public async Task<ActionResult<ApiResponse<List<LibraryAvailableCopyDto>>>> ListAvailableCopies([FromQuery] int? bookId, [FromQuery] string? search, CancellationToken ct) =>
+        Ok(ApiResponse<List<LibraryAvailableCopyDto>>.Ok(await _lib.ListAvailableCopiesAsync(bookId, search, ct), "Available copies loaded.", HttpContext.GetTraceId()));
+
+    [HttpGet("members")]
+    [Authorize(Roles = "SA,MG,LIB")]
+    public async Task<ActionResult<ApiResponse<List<LibraryMemberDto>>>> ListMembers([FromQuery] string? memberType, [FromQuery] string? search, CancellationToken ct) =>
+        Ok(ApiResponse<List<LibraryMemberDto>>.Ok(await _lib.ListMembersAsync(memberType, search, ct), "Library members loaded.", HttpContext.GetTraceId()));
+
+    [HttpGet("members/eligible")]
+    [Authorize(Roles = "SA,LIB")]
+    public async Task<ActionResult<ApiResponse<List<LibraryMemberCandidateDto>>>> ListMemberCandidates([FromQuery] string? search, CancellationToken ct) =>
+        Ok(ApiResponse<List<LibraryMemberCandidateDto>>.Ok(await _lib.ListMemberCandidatesAsync(search, ct), "Eligible library candidates loaded.", HttpContext.GetTraceId()));
+
+    [HttpGet("members/me")]
+    [Authorize(Roles = "SA,LIB,STU,FAC")]
+    public async Task<ActionResult<ApiResponse<LibraryMemberDto?>>> GetMyMembership(CancellationToken ct) =>
+        Ok(ApiResponse<LibraryMemberDto?>.Ok(
+            await _lib.GetOrEnsureMyMemberAsync(User.GetUserId(), User.GetPrimaryRole(), User.GetUserName(), HttpContext.GetCorrelationId(), ct),
+            "Membership loaded.",
+            HttpContext.GetTraceId()));
+
+    [HttpPost("members")]
+    [Authorize(Roles = "SA,LIB")]
+    public async Task<ActionResult<ApiResponse<object>>> EnrollMember([FromBody] EnrollLibraryMemberRequest request, CancellationToken ct)
+    {
+        var id = await _lib.EnrollMemberAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        return Ok(ApiResponse<object>.Ok(new { memberId = id }, "Library member saved.", HttpContext.GetTraceId()));
+    }
+
     [HttpGet("issues")]
-    [Authorize(Roles = "SA,MG,LIB,STU,FAC")]
+    [Authorize(Roles = "SA,MG,LIB,ACC,STU,FAC")]
     public async Task<ActionResult<ApiResponse<List<LibraryIssueDto>>>> ListIssues([FromQuery] int? memberId, CancellationToken ct) =>
         Ok(ApiResponse<List<LibraryIssueDto>>.Ok(
             await _lib.ListMemberIssuesAsync(memberId, User.GetUserId(), User.GetPrimaryRole(), ct),
@@ -92,16 +131,27 @@ public sealed class LibraryController : ControllerBase
             "Library fines loaded.",
             HttpContext.GetTraceId()));
 
+    [HttpPatch("fines/{id:int}/status")]
+    [Authorize(Roles = "SA,LIB,ACC")]
+    public async Task<ActionResult<ApiResponse>> UpdateFineStatus(int id, [FromBody] UpdateFineStatusRequest request, CancellationToken ct)
+    {
+        await _lib.UpdateFineStatusAsync(id, request.Status, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        return Ok(ApiResponse.Ok($"Fine marked {request.Status}.", HttpContext.GetTraceId()));
+    }
+
     [HttpGet("reservations")]
     [Authorize(Roles = "SA,MG,LIB,STU,FAC")]
     public async Task<ActionResult<ApiResponse<List<LibraryReservationDto>>>> ListReservations([FromQuery] int? bookId, [FromQuery] int? memberId, CancellationToken ct) =>
-        Ok(ApiResponse<List<LibraryReservationDto>>.Ok(await _lib.ListReservationsAsync(bookId, memberId, ct), "Reservations loaded.", HttpContext.GetTraceId()));
+        Ok(ApiResponse<List<LibraryReservationDto>>.Ok(
+            await _lib.ListReservationsAsync(bookId, memberId, User.GetUserId(), User.GetPrimaryRole(), ct),
+            "Reservations loaded.",
+            HttpContext.GetTraceId()));
 
     [HttpPost("reservations")]
     [Authorize(Roles = "SA,LIB,STU,FAC")]
     public async Task<ActionResult<ApiResponse<object>>> CreateReservation([FromBody] CreateReservationRequest request, CancellationToken ct)
     {
-        var id = await _lib.CreateReservationAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        var id = await _lib.CreateReservationAsync(request, User.GetUserId(), User.GetPrimaryRole(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
         return Created($"/api/v1/library/reservations/{id}", ApiResponse<object>.Ok(new { reservationId = id }, "Reservation created.", HttpContext.GetTraceId()));
     }
 

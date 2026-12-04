@@ -1,26 +1,98 @@
 @model PagedResult<GrievanceDto>
-@{ ViewData["Title"] = "Grievances"; ViewData["Breadcrumb"] = "Communication / Grievances"; }
+@{
+    ViewData["Title"] = "Grievances";
+    ViewData["Breadcrumb"] = "Communication / Grievances";
+    var categories = (string[])(ViewBag.AllowedCategories ?? new[] { "Academic", "Examination", "Fees", "Hostel", "Transport", "Library", "Infrastructure", "Other" });
+    var canHandle = ViewBag.CanHandleCategory as Func<string, bool> ?? (_ => false);
+}
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Grievance &amp; Helpdesk</h1>
+    <div>
+        <h1 class="text-2xl font-bold">Grievance &amp; Helpdesk</h1>
+        <p class="text-sm text-[var(--cms-text-muted)]">You see tickets in your own department domain and tickets you raised personally.</p>
+    </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
-    <form asp-action="Raise" method="post" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+    <form asp-action="Raise" method="post" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
         @Html.AntiForgeryToken()
-        <div><label class="block text-xs font-semibold mb-1">Category</label><select name="category" class="cms-select"><option>Academic</option><option>Hostel</option><option>Transport</option><option>Fee</option></select></div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Category (Your Domain)</label>
+            <select name="category" class="cms-select">
+                @foreach (var cat in categories)
+                {
+                    <option value="@cat">@cat</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Priority</label>
+            <select name="priority" class="cms-select">
+                <option value="Medium">Medium</option>
+                <option value="High">High</option>
+                <option value="Urgent">Urgent</option>
+                <option value="Low">Low</option>
+            </select>
+        </div>
         <div><label class="block text-xs font-semibold mb-1">Subject *</label><input name="subject" class="cms-input" required /></div>
         <div><label class="block text-xs font-semibold mb-1">Description *</label><input name="description" class="cms-input" required /></div>
         <button type="submit" class="cms-btn-primary">Raise Ticket</button>
     </form>
 
     <div class="cms-card overflow-hidden">
-        <table class="w-full text-left border-collapse text-sm">
-            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-2">Category</th><th class="px-4 py-2">Subject</th><th class="px-4 py-2">Status</th></tr></thead>
-            <tbody class="divide-y" style="border-color: var(--cms-border);">
-                @foreach (var g in Model.Items)
-                {
-                    <tr><td class="px-4 py-2.5 text-xs">@g.Category</td><td class="px-4 py-2.5 font-medium">@g.Subject</td><td class="px-4 py-2.5 text-xs font-semibold">@g.Status</td></tr>
-                }
-            </tbody>
-        </table>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);">
+                        <th class="px-4 py-2.5">Ticket / Category</th>
+                        <th class="px-4 py-2.5">Subject &amp; Raised By</th>
+                        <th class="px-4 py-2.5">Status</th>
+                        <th class="px-4 py-2.5 text-right">Handle / Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @if (!Model.Items.Any())
+                    {
+                        <tr><td colspan="4" class="px-4 py-8 text-center text-sm text-[var(--cms-text-muted)]">No grievance tickets in your queue.</td></tr>
+                    }
+                    @foreach (var g in Model.Items)
+                    {
+                        <tr>
+                            <td class="px-4 py-3">
+                                <div class="cms-mono text-xs font-semibold">@g.TicketNo</div>
+                                <span class="px-2 py-0.5 rounded text-xs font-medium" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@g.Category</span>
+                            </td>
+                            <td class="px-4 py-3">
+                                <div class="font-medium">@g.Subject</div>
+                                <div class="text-xs text-[var(--cms-text-muted)]">By @g.RaisedByUserName · @g.Priority · @g.CreatedAt.ToString("dd-MMM-yyyy")</div>
+                                @if (!string.IsNullOrWhiteSpace(g.ResolutionRemarks))
+                                {
+                                    <div class="text-xs mt-1 text-[var(--cms-success)]">Resolution: @g.ResolutionRemarks</div>
+                                }
+                            </td>
+                            <td class="px-4 py-3 text-xs font-semibold">@g.Status</td>
+                            <td class="px-4 py-3 text-right">
+                                @if (canHandle(g.Category) && g.Status != "Closed")
+                                {
+                                    <form asp-action="UpdateStatus" method="post" class="inline-flex flex-wrap justify-end items-center gap-1.5">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@g.TicketId" />
+                                        <input name="resolutionRemarks" class="cms-input !h-8 !text-xs w-40" placeholder="Remarks..." value="@g.ResolutionRemarks" />
+                                        <select name="status" class="cms-select !h-8 !text-xs w-28">
+                                            <option value="InProgress" selected="@(g.Status == "InProgress")">InProgress</option>
+                                            <option value="Resolved" selected="@(g.Status == "Resolved")">Resolved</option>
+                                            <option value="Closed">Closed</option>
+                                        </select>
+                                        <button type="submit" class="cms-btn-primary !h-8 !px-2.5 !text-xs">Update</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <span class="text-xs text-[var(--cms-text-muted)]">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>

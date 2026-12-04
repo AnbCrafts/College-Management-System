@@ -28,18 +28,31 @@
                 <div><span class="text-xs block text-[var(--cms-text-muted)]">Guardian</span><strong>@Model.Application.GuardianName (@Model.Application.GuardianMobile)</strong></div>
             </div>
 
-            <div class="flex flex-wrap gap-2 pt-3 border-t" style="border-color: var(--cms-border);">
-                @foreach (var next in new[] { "Verified", "Shortlisted", "Rejected" })
+            @{
+                var allowedNext = Model.Application.Status switch
                 {
-                    <form asp-action="Transition" method="post" class="inline">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="id" value="@Model.Application.ApplicationId" />
-                        <input type="hidden" name="toStatus" value="@next" />
-                        <input type="hidden" name="rowVersionBase64" value="@rv" />
-                        <button type="submit" class="@(next == "Rejected" ? "cms-btn-danger" : "cms-btn-secondary") !h-9 !text-xs">Mark @next</button>
-                    </form>
-                }
-            </div>
+                    "PaymentPending" => new[] { "Submitted", "Rejected" },
+                    "Submitted" => new[] { "Verified", "Rejected" },
+                    "Verified" => new[] { "Shortlisted", "Rejected" },
+                    "Shortlisted" => new[] { "Admitted", "Rejected" },
+                    _ => Array.Empty<string>()
+                };
+            }
+            @if (allowedNext.Length > 0)
+            {
+                <div class="flex flex-wrap gap-2 pt-3 border-t" style="border-color: var(--cms-border);">
+                    @foreach (var next in allowedNext)
+                    {
+                        <form asp-action="Transition" method="post" class="inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Application.ApplicationId" />
+                            <input type="hidden" name="toStatus" value="@next" />
+                            <input type="hidden" name="rowVersionBase64" value="@rv" />
+                            <button type="submit" class="@(next == "Rejected" ? "cms-btn-danger" : "cms-btn-secondary") !h-9 !text-xs">Mark @next</button>
+                        </form>
+                    }
+                </div>
+            }
 
             @if (Model.Application.Status is "Verified" or "Shortlisted")
             {

@@ -19,8 +19,15 @@ public interface ILibraryRepository
     Task<LibraryIssueDto> RenewIssueAsync(int issueId, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<LibraryIssueDto>> ListMemberIssuesAsync(int? memberId, int userId, string roleCode, CancellationToken ct = default);
     Task<List<LibraryFineDto>> ListFinesAsync(int? memberId, string? statusFilter, int userId, string roleCode, CancellationToken ct = default);
+    Task UpdateFineStatusAsync(int fineId, string newStatus, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
 
-    Task<List<LibraryReservationDto>> ListReservationsAsync(int? bookId, int? memberId, CancellationToken ct = default);
+    Task<List<LibraryAvailableCopyDto>> ListAvailableCopiesAsync(int? bookId, string? search, CancellationToken ct = default);
+    Task<List<LibraryMemberDto>> ListMembersAsync(string? memberType, string? search, CancellationToken ct = default);
+    Task<List<LibraryMemberCandidateDto>> ListMemberCandidatesAsync(string? search, CancellationToken ct = default);
+    Task<LibraryMemberDto?> GetOrEnsureMyMemberAsync(int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<int> EnrollMemberAsync(EnrollLibraryMemberRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+
+    Task<List<LibraryReservationDto>> ListReservationsAsync(int? bookId, int? memberId, int userId = 1, string roleCode = "LIB", CancellationToken ct = default);
     Task<int> CreateReservationAsync(CreateReservationRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task CancelReservationAsync(int reservationId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
 }
@@ -301,6 +308,9 @@ public sealed class LibraryRepository : ILibraryRepository
                         Title = r.GetString("Title"),
                         Author = r.GetString("Author"),
                         MemberId = r.GetInt32("MemberId"),
+                        MemberType = r.GetString("MemberType"),
+                        MemberName = r.GetString("MemberName"),
+                        MemberCode = r.GetString("MemberCode"),
                         IssueDate = r.GetDateTime("IssueDate"),
                         DueDate = r.GetDateTime("DueDate"),
                         ReturnDate = r.GetDateTimeOrNull("ReturnDate"),
@@ -335,6 +345,8 @@ public sealed class LibraryRepository : ILibraryRepository
                         BookTitle = r.GetString("BookTitle"),
                         MemberId = r.GetInt32("MemberId"),
                         MemberType = r.GetString("MemberType"),
+                        MemberName = r.GetString("MemberName"),
+                        MemberCode = r.GetString("MemberCode"),
                         StudentId = r.GetInt32OrNull("StudentId"),
                         Reason = r.GetString("Reason"),
                         Amount = r.GetDecimal("Amount"),
@@ -348,7 +360,155 @@ public sealed class LibraryRepository : ILibraryRepository
         return list;
     }
 
-    public async Task<List<LibraryReservationDto>> ListReservationsAsync(int? bookId, int? memberId, CancellationToken ct = default)
+    public Task UpdateFineStatusAsync(int fineId, string newStatus, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _sql.ExecuteNonQueryAsync(
+            StoredProcedures.LibIssueRenewAndQuery,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "UpdateFineStatus"),
+                SqlHelper.Param("@FineId", SqlDbType.Int, fineId),
+                SqlHelper.Param("@NewFineStatus", SqlDbType.VarChar, newStatus),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+
+    public async Task<List<LibraryAvailableCopyDto>> ListAvailableCopiesAsync(int? bookId, string? search, CancellationToken ct = default)
+    {
+        var list = new List<LibraryAvailableCopyDto>();
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.LibCatalogManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "ListAvailableCopies"),
+                SqlHelper.Param("@BookId", SqlDbType.Int, bookId),
+                SqlHelper.Param("@Search", SqlDbType.NVarChar, string.IsNullOrWhiteSpace(search) ? null : search.Trim())
+            ],
+            async (r, token) =>
+            {
+                while (await r.ReadAsync(token))
+                {
+                    list.Add(new LibraryAvailableCopyDto
+                    {
+                        CopyId = r.GetInt32("CopyId"),
+                        BookId = r.GetInt32("BookId"),
+                        Title = r.GetString("Title"),
+                        Author = r.GetString("Author"),
+                        Isbn = r.GetStringOrNull("Isbn"),
+                        Barcode = r.GetString("Barcode"),
+                        RackLocation = r.GetString("RackLocation"),
+                        Status = r.GetString("Status"),
+                        ReservedForMemberId = r.GetInt32OrNull("ReservedForMemberId")
+                    });
+                }
+            },
+            ct);
+        return list;
+    }
+
+    public async Task<List<LibraryMemberDto>> ListMembersAsync(string? memberType, string? search, CancellationToken ct = default)
+    {
+        var list = new List<LibraryMemberDto>();
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.LibMemberManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "ListMembers"),
+                SqlHelper.Param("@MemberType", SqlDbType.VarChar, string.IsNullOrWhiteSpace(memberType) ? null : memberType.Trim()),
+                SqlHelper.Param("@Search", SqlDbType.NVarChar, string.IsNullOrWhiteSpace(search) ? null : search.Trim())
+            ],
+            async (r, token) =>
+            {
+                while (await r.ReadAsync(token))
+                    list.Add(ReadMemberDto(r));
+            },
+            ct);
+        return list;
+    }
+
+    public async Task<List<LibraryMemberCandidateDto>> ListMemberCandidatesAsync(string? search, CancellationToken ct = default)
+    {
+        var list = new List<LibraryMemberCandidateDto>();
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.LibMemberManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "ListCandidates"),
+                SqlHelper.Param("@Search", SqlDbType.NVarChar, string.IsNullOrWhiteSpace(search) ? null : search.Trim())
+            ],
+            async (r, token) =>
+            {
+                while (await r.ReadAsync(token))
+                {
+                    list.Add(new LibraryMemberCandidateDto
+                    {
+                        MemberType = r.GetString("MemberType"),
+                        StudentId = r.GetInt32OrNull("StudentId"),
+                        EmployeeId = r.GetInt32OrNull("EmployeeId"),
+                        FullName = r.GetString("FullName"),
+                        Code = r.GetString("Code"),
+                        Email = r.GetString("Email")
+                    });
+                }
+            },
+            ct);
+        return list;
+    }
+
+    public async Task<LibraryMemberDto?> GetOrEnsureMyMemberAsync(int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        LibraryMemberDto? dto = null;
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.LibMemberManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "GetOrEnsureMyMember"),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, roleCode),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            async (r, token) =>
+            {
+                if (await r.ReadAsync(token))
+                    dto = ReadMemberDto(r);
+            },
+            ct);
+        return dto;
+    }
+
+    public async Task<int> EnrollMemberAsync(EnrollLibraryMemberRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var outMemberId = SqlHelper.OutputParam("@MemberId", SqlDbType.Int);
+        await _sql.ExecuteNonQueryAsync(
+            StoredProcedures.LibMemberManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "EnrollMember"),
+                outMemberId,
+                SqlHelper.Param("@MemberType", SqlDbType.VarChar, request.MemberType),
+                SqlHelper.Param("@StudentId", SqlDbType.Int, request.StudentId),
+                SqlHelper.Param("@EmployeeId", SqlDbType.Int, request.EmployeeId),
+                SqlHelper.Param("@BorrowLimit", SqlDbType.Int, request.BorrowLimit),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+        return outMemberId.Value is null or DBNull ? 0 : (int)outMemberId.Value;
+    }
+
+    private static LibraryMemberDto ReadMemberDto(Microsoft.Data.SqlClient.SqlDataReader r) => new()
+    {
+        MemberId = r.GetInt32("MemberId"),
+        MemberType = r.GetString("MemberType"),
+        StudentId = r.GetInt32OrNull("StudentId"),
+        EmployeeId = r.GetInt32OrNull("EmployeeId"),
+        MemberName = r.GetString("MemberName"),
+        MemberCode = r.GetString("MemberCode"),
+        Email = r.GetString("Email"),
+        BorrowLimit = r.GetInt32("BorrowLimit"),
+        OpenIssuesCount = r.GetInt32("OpenIssuesCount"),
+        PendingFinesTotal = r.GetDecimal("PendingFinesTotal"),
+        IsActive = r.GetBoolean("IsActive")
+    };
+
+    public async Task<List<LibraryReservationDto>> ListReservationsAsync(int? bookId, int? memberId, int userId = 1, string roleCode = "LIB", CancellationToken ct = default)
     {
         var list = new List<LibraryReservationDto>();
         await _sql.ExecuteReaderAsync(
@@ -356,7 +516,9 @@ public sealed class LibraryRepository : ILibraryRepository
             [
                 SqlHelper.Param("@Action", SqlDbType.VarChar, "List"),
                 SqlHelper.Param("@BookId", SqlDbType.Int, bookId),
-                SqlHelper.Param("@MemberId", SqlDbType.Int, memberId)
+                SqlHelper.Param("@MemberId", SqlDbType.Int, memberId),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, roleCode)
             ],
             async (r, token) =>
             {
@@ -370,6 +532,9 @@ public sealed class LibraryRepository : ILibraryRepository
                         Author = r.GetString("Author"),
                         MemberId = r.GetInt32("MemberId"),
                         MemberType = r.GetString("MemberType"),
+                        MemberName = r.GetString("MemberName"),
+                        MemberCode = r.GetString("MemberCode"),
+                        AvailableCopies = r.GetInt32("AvailableCopies"),
                         ReservedOn = r.GetDateTime("ReservedOn"),
                         Status = r.GetString("Status")
                     });

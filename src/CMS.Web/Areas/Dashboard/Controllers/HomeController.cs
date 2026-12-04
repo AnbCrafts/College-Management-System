@@ -34,7 +34,7 @@ public sealed class HomeController : Controller
                 var portal = await _api.GetAsync<PortalDashboardDto>(q, ct);
                 ViewBag.PortalDashboard = portal;
             }
-            catch (ApiClientException ex)
+            catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
             {
                 ViewBag.ErrorMsg = ex.Message;
                 ViewBag.TraceId = ex.TraceId;
@@ -49,7 +49,7 @@ public sealed class HomeController : Controller
                 var admin = await _api.GetAsync<AdminDashboardDto>("reports/admin-dashboard", ct);
                 ViewBag.AdminDashboard = admin;
             }
-            catch (ApiClientException ex)
+            catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
             {
                 ViewBag.ErrorMsg = ex.Message;
                 ViewBag.TraceId = ex.TraceId;

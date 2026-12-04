@@ -46,9 +46,16 @@ public sealed class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<TokenPairDto>>> Refresh([FromBody] RefreshTokenRequest request, CancellationToken ct)
     {
-        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var pair = await _auth.RefreshAsync(request, ip, HttpContext.GetCorrelationId(), ct);
-        return Ok(ApiResponse<TokenPairDto>.Ok(pair, "Token refreshed.", HttpContext.GetTraceId()));
+        try
+        {
+            var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var pair = await _auth.RefreshAsync(request, ip, HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse<TokenPairDto>.Ok(pair, "Token refreshed.", HttpContext.GetTraceId()));
+        }
+        catch (DomainException ex)
+        {
+            return StatusCode(ex.StatusCode, ApiResponse.Fail(ex.Message, [new ApiError(ex.Code, ex.Message, ex.Field)], HttpContext.GetTraceId()));
+        }
     }
 
     [HttpPost("auth/logout")]

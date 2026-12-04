@@ -6,17 +6,48 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CMS.Web.Controllers;
 
+public sealed record DevQuickRoleOption(
+    string RoleCode,
+    string RoleName,
+    string UserName,
+    string Description,
+    bool HasTwoFactor = false);
+
 public sealed class AccountController : Controller
 {
+    public static readonly IReadOnlyList<DevQuickRoleOption> DevQuickRoles =
+    [
+        new("SA",  "Super Admin",     "admin",       "Full college control", true),
+        new("MG",  "Principal / Mgmt","principal",   "Executive overview"),
+        new("RG",  "Registrar",       "registrar",   "Admissions & records"),
+        new("HOD", "Head of Dept",    "hod.cse",     "CSE dept & approvals"),
+        new("FAC", "Faculty",         "fac.arjun",   "Attendance & marks"),
+        new("EXC", "Exam Controller", "exam.ctrl",   "Exams & results", true),
+        new("ACC", "Accountant",      "acc.neha",    "Fees & receipts", true),
+        new("LIB", "Librarian",       "lib.karan",   "Catalogue & issues"),
+        new("WRD", "Warden",          "warden.ravi", "Hostels & transport"),
+        new("STU", "Student",         "stu.ananya",  "Student portal"),
+        new("PAR", "Parent",          "par.rajesh",  "Parent ward portal")
+    ];
+
+    private const string DevSeedPassword = "Cms@12345";
+    private const string DevDefaultCollegeCode = "anbcrafts";
+
     private readonly ICmsApiClient _api;
     private readonly IAuthSessionStore _session;
     private readonly ITenantContextAccessor _tenant;
+    private readonly IWebHostEnvironment _env;
 
-    public AccountController(ICmsApiClient api, IAuthSessionStore session, ITenantContextAccessor tenant)
+    public AccountController(
+        ICmsApiClient api,
+        IAuthSessionStore session,
+        ITenantContextAccessor tenant,
+        IWebHostEnvironment env)
     {
         _api = api;
         _session = session;
         _tenant = tenant;
+        _env = env;
     }
 
     [HttpGet]
@@ -27,6 +58,7 @@ public sealed class AccountController : Controller
 
         ViewBag.ReturnUrl = returnUrl;
         ViewBag.DefaultCollegeCode = _tenant.CurrentSlug;
+        ViewBag.IsDev = _env.IsDevelopment();
         return View(new LoginRequest { CollegeCode = _tenant.CurrentSlug });
     }
 
@@ -34,6 +66,9 @@ public sealed class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginRequest model, string? returnUrl = null, CancellationToken ct = default)
     {
+        ViewBag.ReturnUrl = returnUrl;
+        ViewBag.IsDev = _env.IsDevelopment();
+
         if (!string.IsNullOrWhiteSpace(model.CollegeCode))
             _tenant.SetSlugCookie(model.CollegeCode);
 
@@ -54,17 +89,7 @@ public sealed class AccountController : Controller
                 return RedirectToAction(nameof(VerifyOtp));
             }
 
-            await _session.SignInAsync(res, model.CollegeCode);
-            if (res.User?.MustChangePassword == true)
-            {
-                TempData["ToastWarning"] = "First-login password change is required.";
-                return RedirectToAction(nameof(ChangePassword));
-            }
-
-            if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
-                return Redirect(returnUrl);
-
-            return RedirectToAction("Index", "Home", new { area = "Dashboard" });
+            return await CompleteSignInAsync(res, model.CollegeCode, returnUrl);
         }
         catch (ApiClientException ex)
         {
@@ -74,6 +99,112 @@ public sealed class AccountController : Controller
             ViewBag.TraceId = ex.TraceId;
             return View(model);
         }
+    }
+
+    /// <summary>
+    /// Development/testing-only one-click login for all 11 seeded tenant roles.
+    /// Always disabled (404) outside Development environment.
+    /// </summary>
+    [HttpPost]
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DevQuickLogin(string userName, string? collegeCode = null, string? returnUrl = null, CancellationToken ct = default)
+    {
+        if (!_env.IsDevelopment())
+            return NotFound();
+
+        var roleOption = DevQuickRoles.FirstOrDefault(r =>
+            r.UserName.Equals(userName?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (roleOption == null)
+        {
+            TempData["ToastError"] = "Unknown test role selected.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
+        var effectiveCode = !string.IsNullOrWhiteSpace(collegeCode)
+            ? collegeCode.Trim()
+            : (_tenant.CurrentSlug ?? DevDefaultCollegeCode);
+
+        _tenant.SetSlugCookie(effectiveCode);
+
+        try
+        {
+            var res = await _api.PostAsync<AuthLoginResult>(
+                "auth/login",
+                new LoginRequest
+                {
+                    UserName = roleOption.UserName,
+                    Password = DevSeedPassword,
+                    CollegeCode = effectiveCode
+                },
+                ct);
+
+            if (res == null)
+            {
+                ViewBag.ErrorMsg = "Empty response from authentication service.";
+                ViewBag.ReturnUrl = returnUrl;
+                ViewBag.IsDev = true;
+                return View(nameof(Login), new LoginRequest { CollegeCode = effectiveCode, UserName = roleOption.UserName });
+            }
+
+            if (res.RequiresTwoFactor)
+            {
+                if (!string.IsNullOrWhiteSpace(res.ChallengeToken) && !string.IsNullOrWhiteSpace(res.DevOtpPreview))
+                {
+                    res = await _api.PostAsync<AuthLoginResult>(
+                        "auth/verify-otp",
+                        new OtpVerifyRequest
+                        {
+                            ChallengeToken = res.ChallengeToken,
+                            Otp = res.DevOtpPreview
+                        },
+                        ct);
+
+                    if (res == null)
+                    {
+                        ViewBag.ErrorMsg = "Quick-login 2FA verification returned an empty response.";
+                        ViewBag.ReturnUrl = returnUrl;
+                        ViewBag.IsDev = true;
+                        return View(nameof(Login), new LoginRequest { CollegeCode = effectiveCode, UserName = roleOption.UserName });
+                    }
+                }
+                else
+                {
+                    TempData["OtpChallenge"] = res.ChallengeToken;
+                    TempData["OtpDest"] = res.MaskedDestination;
+                    TempData["OtpDevPreview"] = res.DevOtpPreview;
+                    return RedirectToAction(nameof(VerifyOtp));
+                }
+            }
+
+            return await CompleteSignInAsync(res, effectiveCode, returnUrl);
+        }
+        catch (ApiClientException ex)
+        {
+            ViewBag.ErrorMsg = ex.StatusCode == HttpStatusCode.Locked
+                ? $"Account Locked (423): {ex.Message}"
+                : $"Quick-login failed for {roleOption.RoleCode} ({roleOption.UserName}): {ex.Message}";
+            ViewBag.TraceId = ex.TraceId;
+            ViewBag.ReturnUrl = returnUrl;
+            ViewBag.IsDev = true;
+            return View(nameof(Login), new LoginRequest { CollegeCode = effectiveCode, UserName = roleOption.UserName });
+        }
+    }
+
+    private async Task<IActionResult> CompleteSignInAsync(AuthLoginResult res, string? collegeCode, string? returnUrl)
+    {
+        await _session.SignInAsync(res, collegeCode);
+        if (res.User?.MustChangePassword == true)
+        {
+            TempData["ToastWarning"] = "First-login password change is required.";
+            return RedirectToAction(nameof(ChangePassword));
+        }
+
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
+
+        return RedirectToAction("Index", "Home", new { area = "Dashboard" });
     }
 
     [HttpGet]

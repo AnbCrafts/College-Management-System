@@ -52,6 +52,37 @@ public sealed class Day4ServiceTests
     }
 
     [Fact]
+    public async Task CreateReservation_StudentWithoutMemberId_AutoResolvesMembership()
+    {
+        var repo = new Mock<ILibraryRepository>();
+        repo.Setup(r => r.GetOrEnsureMyMemberAsync(42, "STU", "stu.ananya", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LibraryMemberDto { MemberId = 77, MemberType = "Student", BorrowLimit = 4 });
+        repo.Setup(r => r.CreateReservationAsync(
+                It.Is<CreateReservationRequest>(req => req.BookId == 5 && req.MemberId == 77),
+                42, "stu.ananya", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(901);
+
+        var sut = new LibraryService(repo.Object);
+        var id = await sut.CreateReservationAsync(
+            new CreateReservationRequest { BookId = 5, MemberId = 0 },
+            42, "STU", "stu.ananya", null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(901, id);
+    }
+
+    [Fact]
+    public async Task UpdateFineStatus_UnsupportedStatus_Throws400()
+    {
+        var sut = new LibraryService(new Mock<ILibraryRepository>().Object);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            sut.UpdateFineStatusAsync(10, "Deleted", 1, "lib.karan", null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(400, ex.StatusCode);
+        Assert.Equal("FINE_STATUS_INVALID", ex.Code);
+    }
+
+    [Fact]
     public async Task UpsertEvent_EndBeforeStart_Throws400()
     {
         var sut = new CommunicationService(new Mock<ICommunicationRepository>().Object);

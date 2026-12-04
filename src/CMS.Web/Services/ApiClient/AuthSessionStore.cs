@@ -8,6 +8,7 @@ namespace CMS.Web.Services.ApiClient;
 
 public interface IAuthSessionStore
 {
+    bool IsAuthenticated { get; }
     string? GetAccessToken();
     string? GetRefreshToken();
     DateTime? GetExpiresAtUtc();
@@ -34,12 +35,33 @@ public sealed class AuthSessionStore : IAuthSessionStore
         _tenant = tenant;
     }
 
-    public string? GetAccessToken() => _http.HttpContext?.Request.Cookies[AccessCookie];
-    public string? GetRefreshToken() => _http.HttpContext?.Request.Cookies[RefreshCookie];
+    public bool IsAuthenticated => _http.HttpContext?.User?.Identity?.IsAuthenticated == true;
+
+    public string? GetAccessToken()
+    {
+        var ctx = _http.HttpContext;
+        if (ctx == null) return null;
+        return ctx.Items.TryGetValue(AccessCookie, out var cached) && cached is string s
+            ? s
+            : ctx.Request.Cookies[AccessCookie];
+    }
+
+    public string? GetRefreshToken()
+    {
+        var ctx = _http.HttpContext;
+        if (ctx == null) return null;
+        return ctx.Items.TryGetValue(RefreshCookie, out var cached) && cached is string s
+            ? s
+            : ctx.Request.Cookies[RefreshCookie];
+    }
 
     public DateTime? GetExpiresAtUtc()
     {
-        var raw = _http.HttpContext?.Request.Cookies[ExpCookie];
+        var ctx = _http.HttpContext;
+        if (ctx == null) return null;
+        var raw = ctx.Items.TryGetValue(ExpCookie, out var cached) && cached is string s
+            ? s
+            : ctx.Request.Cookies[ExpCookie];
         return DateTime.TryParse(raw, null, System.Globalization.DateTimeStyles.RoundtripKind, out var dt) ? dt : null;
     }
 
@@ -141,6 +163,10 @@ public sealed class AuthSessionStore : IAuthSessionStore
             Expires = DateTimeOffset.UtcNow.AddDays(7)
         };
 
+        ctx.Items[AccessCookie] = tokens.AccessToken;
+        ctx.Items[RefreshCookie] = tokens.RefreshToken;
+        ctx.Items[ExpCookie] = tokens.ExpiresAtUtc.ToString("O");
+
         ctx.Response.Cookies.Append(AccessCookie, tokens.AccessToken, opts);
         ctx.Response.Cookies.Append(RefreshCookie, tokens.RefreshToken, opts);
         ctx.Response.Cookies.Append(ExpCookie, tokens.ExpiresAtUtc.ToString("O"), opts);
@@ -150,6 +176,9 @@ public sealed class AuthSessionStore : IAuthSessionStore
     {
         var ctx = _http.HttpContext;
         if (ctx == null) return;
+        ctx.Items.Remove(AccessCookie);
+        ctx.Items.Remove(RefreshCookie);
+        ctx.Items.Remove(ExpCookie);
         ctx.Response.Cookies.Delete(AccessCookie);
         ctx.Response.Cookies.Delete(RefreshCookie);
         ctx.Response.Cookies.Delete(ExpCookie);

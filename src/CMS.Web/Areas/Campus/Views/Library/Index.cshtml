@@ -1,32 +1,845 @@
+@using CMS.Models.Library
 @{
-    ViewData["Title"] = "Library OPAC & Circulation";
+    ViewData["Title"] = "Library & Circulation";
     ViewData["Breadcrumb"] = "Campus / Library";
+
+    var isManager = ViewBag.IsManager as bool? ?? false;
+    var canManageFines = ViewBag.CanManageFines as bool? ?? false;
+    var canBorrow = ViewBag.CanBorrow as bool? ?? false;
+    var canViewIssues = ViewBag.CanViewIssues as bool? ?? false;
+    var canViewFines = ViewBag.CanViewFines as bool? ?? false;
+    var canViewReservations = ViewBag.CanViewReservations as bool? ?? false;
+    var canViewMembers = ViewBag.CanViewMembers as bool? ?? false;
+
+    var tab = ViewBag.ActiveTab as string ?? "opac";
     var books = (PagedResult<LibraryBookOpacDto>)(ViewBag.Books ?? new PagedResult<LibraryBookOpacDto>());
     var issues = (List<LibraryIssueDto>)(ViewBag.Issues ?? new List<LibraryIssueDto>());
+    var fines = (List<LibraryFineDto>)(ViewBag.Fines ?? new List<LibraryFineDto>());
+    var reservations = (List<LibraryReservationDto>)(ViewBag.Reservations ?? new List<LibraryReservationDto>());
+    var bookDetail = ViewBag.BookDetail as LibraryBookDetailDto;
+    var availableCopies = (List<LibraryAvailableCopyDto>)(ViewBag.AvailableCopies ?? new List<LibraryAvailableCopyDto>());
+    var members = (List<LibraryMemberDto>)(ViewBag.Members ?? new List<LibraryMemberDto>());
+    var candidates = (List<LibraryMemberCandidateDto>)(ViewBag.Candidates ?? new List<LibraryMemberCandidateDto>());
+    var myMember = ViewBag.MyMember as LibraryMemberDto;
+
+    int? selectedBookId = ViewBag.SelectedBookId as int?;
+    int? issueCopyId = ViewBag.IssueCopyId as int?;
+    int? issueMemberId = ViewBag.IssueMemberId as int?;
+    var availableOnly = ViewBag.AvailableOnly as bool? ?? false;
+    var search = ViewBag.Search as string ?? "";
+    var category = ViewBag.Category as string ?? "";
+    var fineStatus = ViewBag.FineStatus as string ?? "";
+
+    var openIssues = issues.Where(i => i.ReturnDate == null).ToList();
+    var overdueCount = openIssues.Count(i => i.DueDate.Date < DateTime.UtcNow.Date);
+    var activeReservations = reservations.Where(r => r.Status == "Active").ToList();
+    var unpaidFines = fines.Where(f => f.Status == "Pending" || f.Status == "Billed").ToList();
+    var totalUnpaidAmount = unpaidFines.Sum(f => f.Amount);
+    var totalAvailableInPage = books.Items.Sum(b => b.AvailableCopies);
 }
+
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Library OPAC &amp; Circulation</h1>
-    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
-
-    <form method="get" class="cms-card p-4 flex gap-3">
-        <input name="search" value="@ViewBag.Search" class="cms-input max-w-sm" placeholder="Search ISBN, title, author..." />
-        <button type="submit" class="cms-btn-primary">Search OPAC</button>
-    </form>
-
-    <div class="cms-card overflow-hidden">
-        <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">Catalogue (@books.TotalCount) · Active Issues (@issues.Count)</div>
-        <table class="w-full text-left border-collapse text-sm">
-            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-2">ISBN</th><th class="px-4 py-2">Title / Author</th><th class="px-4 py-2 text-right">Available / Total</th></tr></thead>
-            <tbody class="divide-y" style="border-color: var(--cms-border);">
-                @foreach (var b in books.Items)
-                {
-                    <tr>
-                        <td class="px-4 py-2.5 cms-mono text-xs">@b.Isbn</td>
-                        <td class="px-4 py-2.5 font-medium">@b.Title <div class="text-xs text-[var(--cms-text-muted)]">@b.Author · @b.Category</div></td>
-                        <td class="px-4 py-2.5 text-right tabular-nums">@b.AvailableCopies / @b.TotalCopies</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold">Library OPAC &amp; Circulation</h1>
+            <p class="text-xs text-[var(--cms-text-muted)]">
+                @(isManager
+                    ? "Manage book catalogue, physical shelf copies, student/faculty borrowings, returns, reservations, and library dues."
+                    : "Search available books, place borrow reservations, renew active borrowings, and track library dues.")
+            </p>
+        </div>
+        @if (isManager && tab != "issues")
+        {
+            <a asp-action="Index" asp-route-tab="issues" class="cms-btn-primary text-xs">
+                <i data-lucide="book-up" class="w-4 h-4"></i> Issue / Return Books
+            </a>
+        }
     </div>
+
+    @if (ViewBag.ErrorMsg is string err)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index")))
+    }
+
+    @* KPI Strip *@
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="cms-card p-4">
+            <div class="text-[11px] uppercase tracking-wider font-semibold text-[var(--cms-text-muted)]">Catalogue Titles</div>
+            <div class="text-2xl font-bold tabular-nums mt-1">@books.TotalCount</div>
+            <div class="text-xs text-[var(--cms-text-muted)] mt-0.5">@totalAvailableInPage available copies listed</div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="text-[11px] uppercase tracking-wider font-semibold text-[var(--cms-text-muted)]">@(isManager || User.IsInRole("MG") ? "Active Borrowings" : "My Active Borrowings")</div>
+            <div class="text-2xl font-bold tabular-nums mt-1">@openIssues.Count</div>
+            <div class="text-xs mt-0.5" style="color: @(overdueCount > 0 ? "var(--cms-error)" : "var(--cms-text-muted)")">
+                @(overdueCount > 0 ? $"{overdueCount} overdue right now" : "None overdue")
+            </div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="text-[11px] uppercase tracking-wider font-semibold text-[var(--cms-text-muted)]">Active Reservations</div>
+            <div class="text-2xl font-bold tabular-nums mt-1">@activeReservations.Count</div>
+            <div class="text-xs text-[var(--cms-text-muted)] mt-0.5">@reservations.Count total requests</div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="text-[11px] uppercase tracking-wider font-semibold text-[var(--cms-text-muted)]">Pending Dues / Fines</div>
+            <div class="text-2xl font-bold tabular-nums mt-1" style="color: @(totalUnpaidAmount > 0 ? "var(--cms-error)" : "var(--cms-success)")">
+                ₹@totalUnpaidAmount.ToString("N2")
+            </div>
+            <div class="text-xs text-[var(--cms-text-muted)] mt-0.5">@unpaidFines.Count unpaid fine(s)</div>
+        </div>
+    </div>
+
+    @* Student / Faculty Self-Service Library Card Summary *@
+    @if (canBorrow && myMember != null)
+    {
+        <div class="cms-card p-4 flex flex-wrap items-center justify-between gap-3" style="background: var(--cms-surface-2);">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs" style="background: var(--cms-primary); color: #fff;">
+                    @myMember.MemberType[..1]
+                </div>
+                <div>
+                    <div class="text-sm font-semibold">
+                        Library Card: @myMember.MemberName
+                        @if (!string.IsNullOrWhiteSpace(myMember.MemberCode))
+                        {
+                            <span class="cms-mono text-xs text-[var(--cms-text-muted)]">(@myMember.MemberCode)</span>
+                        }
+                    </div>
+                    <div class="text-xs text-[var(--cms-text-muted)]">
+                        Member #@myMember.MemberId · Quota Used: <strong>@myMember.OpenIssuesCount / @myMember.BorrowLimit books</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="text-xs font-semibold">
+                Pending Dues:
+                <span style="color: @(myMember.PendingFinesTotal > 0 ? "var(--cms-error)" : "var(--cms-success)")">
+                    ₹@myMember.PendingFinesTotal.ToString("N2")
+                </span>
+            </div>
+        </div>
+    }
+
+    @* Tabs *@
+    <div class="flex flex-wrap gap-2 border-b pb-2" style="border-color: var(--cms-border);">
+        @{
+            string TabCls(string key) => tab == key
+                ? "px-3.5 py-2 rounded-lg text-xs font-semibold text-white"
+                : "px-3.5 py-2 rounded-lg text-xs font-semibold hover:opacity-80";
+            string TabStyle(string key) => tab == key
+                ? "background: var(--cms-primary);"
+                : "background: var(--cms-surface-2); color: var(--cms-text-muted);";
+        }
+        <a asp-action="Index" asp-route-tab="opac" class="@TabCls("opac")" style="@TabStyle("opac")">
+            Available Books (OPAC)
+        </a>
+        @if (canViewIssues)
+        {
+            <a asp-action="Index" asp-route-tab="issues" class="@TabCls("issues")" style="@TabStyle("issues")">
+                @(isManager || User.IsInRole("MG") ? "Circulation & Borrowings" : "My Borrowings")
+                @if (openIssues.Count > 0)
+                {
+                    <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-black/20">@openIssues.Count</span>
+                }
+            </a>
+        }
+        @if (canViewReservations)
+        {
+            <a asp-action="Index" asp-route-tab="reservations" class="@TabCls("reservations")" style="@TabStyle("reservations")">
+                Reservations / Requests
+                @if (activeReservations.Count > 0)
+                {
+                    <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-black/20">@activeReservations.Count</span>
+                }
+            </a>
+        }
+        @if (canViewFines)
+        {
+            <a asp-action="Index" asp-route-tab="fines" class="@TabCls("fines")" style="@TabStyle("fines")">
+                Dues &amp; Fines
+                @if (unpaidFines.Count > 0)
+                {
+                    <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-red-500 text-white">@unpaidFines.Count</span>
+                }
+            </a>
+        }
+        @if (canViewMembers)
+        {
+            <a asp-action="Index" asp-route-tab="members" class="@TabCls("members")" style="@TabStyle("members")">
+                Members (@members.Count)
+            </a>
+        }
+    </div>
+
+    @* ===================== TAB 1: OPAC & CATALOGUE ===================== *@
+    @if (tab == "opac")
+    {
+        <form method="get" class="cms-card p-4 flex flex-wrap items-center gap-3">
+            <input type="hidden" name="tab" value="opac" />
+            <input name="search" value="@search" class="cms-input max-w-xs" placeholder="Search ISBN, title, author..." />
+            <input name="category" value="@category" class="cms-input max-w-[180px]" placeholder="Category (e.g. CS)" />
+            <label class="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input type="checkbox" name="availableOnly" value="true" checked="@availableOnly" class="rounded" />
+                <span>Available copies only</span>
+            </label>
+            <button type="submit" class="cms-btn-primary text-xs">Search OPAC</button>
+            @if (!string.IsNullOrWhiteSpace(search) || !string.IsNullOrWhiteSpace(category) || availableOnly)
+            {
+                <a asp-action="Index" asp-route-tab="opac" class="cms-btn-secondary text-xs">Reset</a>
+            }
+        </form>
+
+        @if (isManager)
+        {
+            <details class="cms-card p-4">
+                <summary class="cursor-pointer text-sm font-semibold flex items-center justify-between">
+                    <span>+ Add New Book Title to Catalogue</span>
+                    <span class="text-xs text-[var(--cms-text-muted)]">Click to expand</span>
+                </summary>
+                <form asp-action="SaveBook" method="post" class="grid grid-cols-1 md:grid-cols-4 gap-3 mt-4">
+                    @Html.AntiForgeryToken()
+                    <input name="title" class="cms-input md:col-span-2" placeholder="Book Title *" required />
+                    <input name="author" class="cms-input" placeholder="Author *" required />
+                    <input name="isbn" class="cms-input cms-mono" placeholder="ISBN (optional)" />
+                    <input name="publisher" class="cms-input" placeholder="Publisher" />
+                    <input name="category" class="cms-input" value="Computer Science" placeholder="Category *" required />
+                    <input name="edition" class="cms-input" placeholder="Edition (e.g. 5th)" />
+                    <select name="type" class="cms-input">
+                        <option value="Book">Book</option>
+                        <option value="Journal">Journal</option>
+                    </select>
+                    <div class="md:col-span-4 flex justify-end">
+                        <button type="submit" class="cms-btn-primary text-xs">Save Book</button>
+                    </div>
+                </form>
+            </details>
+        }
+
+        @* Selected Book Copy Inspector *@
+        @if (bookDetail != null)
+        {
+            <div class="cms-card p-5 space-y-4 border-2" style="border-color: var(--cms-primary);">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <div class="text-xs uppercase font-semibold text-[var(--cms-primary)]">Physical Shelf Copies</div>
+                        <h2 class="text-lg font-bold">@bookDetail.Book.Title</h2>
+                        <div class="text-xs text-[var(--cms-text-muted)]">
+                            @bookDetail.Book.Author · ISBN: @(bookDetail.Book.Isbn ?? "—") · @bookDetail.Book.Category
+                        </div>
+                    </div>
+                    <a asp-action="Index" asp-route-tab="opac" asp-route-search="@search" asp-route-availableOnly="@availableOnly" class="cms-btn-secondary text-xs">
+                        Close Copies
+                    </a>
+                </div>
+
+                @if (isManager)
+                {
+                    <form asp-action="SaveCopy" method="post" class="flex flex-wrap items-end gap-3 p-3 rounded-lg" style="background: var(--cms-surface-2);">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="bookId" value="@bookDetail.Book.BookId" />
+                        <div>
+                            <label class="block text-[11px] font-semibold mb-1">Barcode *</label>
+                            <input name="barcode" class="cms-input cms-mono text-xs" placeholder="e.g. LIB-101" required />
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold mb-1">Rack Location *</label>
+                            <input name="rackLocation" class="cms-input text-xs" placeholder="e.g. RACK-A2" required />
+                        </div>
+                        <button type="submit" class="cms-btn-primary text-xs">+ Add Physical Copy</button>
+                    </form>
+                }
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                                <th class="px-3 py-2">Copy #</th>
+                                <th class="px-3 py-2">Barcode</th>
+                                <th class="px-3 py-2">Rack</th>
+                                <th class="px-3 py-2">Status</th>
+                                @if (isManager)
+                                {
+                                    <th class="px-3 py-2 text-right">Actions</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y" style="border-color: var(--cms-border);">
+                            @if (bookDetail.Copies.Count == 0)
+                            {
+                                <tr><td colspan="5" class="px-3 py-4 text-center text-xs text-[var(--cms-text-muted)]">No physical copies registered yet.</td></tr>
+                            }
+                            @foreach (var c in bookDetail.Copies)
+                            {
+                                var stColor = c.Status == "Available" ? "var(--cms-success)" : c.Status == "Issued" ? "var(--cms-warning)" : "var(--cms-error)";
+                                <tr>
+                                    <td class="px-3 py-2 cms-mono text-xs">#@c.CopyId</td>
+                                    <td class="px-3 py-2 cms-mono text-xs font-semibold">@c.Barcode</td>
+                                    <td class="px-3 py-2 text-xs">@c.RackLocation</td>
+                                    <td class="px-3 py-2 text-xs font-semibold" style="color: @stColor;">@c.Status</td>
+                                    @if (isManager)
+                                    {
+                                        <td class="px-3 py-2 text-right space-x-2">
+                                            @if (c.Status == "Available" || c.Status == "Reserved")
+                                            {
+                                                <a asp-action="Index" asp-route-tab="issues" asp-route-issueCopyId="@c.CopyId" class="cms-btn-primary text-[11px] py-1 px-2.5">
+                                                    Issue This Copy
+                                                </a>
+                                            }
+                                            @if (c.Status != "Issued")
+                                            {
+                                                <form asp-action="DeleteCopy" method="post" class="inline" onsubmit="return confirm('Delete copy @c.Barcode?');">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="copyId" value="@c.CopyId" />
+                                                    <input type="hidden" name="bookId" value="@c.BookId" />
+                                                    <button type="submit" class="text-xs text-[var(--cms-error)] hover:underline">Delete</button>
+                                                </form>
+                                            }
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+
+        <div class="cms-card overflow-hidden">
+            <div class="px-5 py-3 border-b font-semibold text-sm flex items-center justify-between" style="border-color: var(--cms-border);">
+                <span>Catalogue Books (@books.TotalCount)</span>
+                <span class="text-xs text-[var(--cms-text-muted)]">Click "View Copies" to inspect shelf barcodes or issue copies</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2.5">ISBN</th>
+                            <th class="px-4 py-2.5">Title / Author</th>
+                            <th class="px-4 py-2.5">Category</th>
+                            <th class="px-4 py-2.5 text-right">Available / Total</th>
+                            <th class="px-4 py-2.5 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (books.Items.Count == 0)
+                        {
+                            <tr><td colspan="5" class="px-4 py-8 text-center text-xs text-[var(--cms-text-muted)]">No matching books found in the library catalogue.</td></tr>
+                        }
+                        @foreach (var b in books.Items)
+                        {
+                            var availColor = b.AvailableCopies > 0 ? "var(--cms-success)" : "var(--cms-error)";
+                            <tr>
+                                <td class="px-4 py-2.5 cms-mono text-xs">@(b.Isbn ?? "—")</td>
+                                <td class="px-4 py-2.5">
+                                    <div class="font-semibold">@b.Title</div>
+                                    <div class="text-xs text-[var(--cms-text-muted)]">
+                                        @b.Author
+                                        @if (!string.IsNullOrWhiteSpace(b.Publisher)) { <span> · @b.Publisher</span> }
+                                        @if (!string.IsNullOrWhiteSpace(b.Edition)) { <span> (@b.Edition)</span> }
+                                    </div>
+                                </td>
+                                <td class="px-4 py-2.5 text-xs">@b.Category · @b.Type</td>
+                                <td class="px-4 py-2.5 text-right tabular-nums font-semibold" style="color: @availColor;">
+                                    @b.AvailableCopies / @b.TotalCopies
+                                </td>
+                                <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-2">
+                                    <a asp-action="Index"
+                                       asp-route-tab="opac"
+                                       asp-route-selectedBookId="@b.BookId"
+                                       asp-route-search="@search"
+                                       asp-route-category="@category"
+                                       asp-route-availableOnly="@availableOnly"
+                                       class="cms-btn-secondary text-[11px] py-1 px-2.5">
+                                        View Copies
+                                    </a>
+                                    @if (canBorrow)
+                                    {
+                                        <form asp-action="ReserveBook" method="post" class="inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="bookId" value="@b.BookId" />
+                                            <input type="hidden" name="tab" value="reservations" />
+                                            <button type="submit" class="cms-btn-primary text-[11px] py-1 px-2.5">
+                                                @(b.AvailableCopies > 0 ? "Request / Reserve" : "Join Waitlist")
+                                            </button>
+                                        </form>
+                                    }
+                                    @if (isManager)
+                                    {
+                                        <form asp-action="DeleteBook" method="post" class="inline" onsubmit="return confirm('Delete @b.Title from catalogue?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="bookId" value="@b.BookId" />
+                                            <button type="submit" class="text-xs text-[var(--cms-error)] hover:underline">Delete</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @* ===================== TAB 2: CIRCULATION & BORROWINGS ===================== *@
+    @if (tab == "issues" && canViewIssues)
+    {
+        @if (isManager)
+        {
+            <div class="cms-card p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold">Issue a Book Copy (Circulation Desk)</h2>
+                        <p class="text-xs text-[var(--cms-text-muted)]">Select an available copy and an enrolled member. Enforces member borrow limit automatically.</p>
+                    </div>
+                    <span class="text-xs font-semibold text-[var(--cms-text-muted)]">@availableCopies.Count available / reserved copies ready</span>
+                </div>
+                <form asp-action="IssueBook" method="post" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    @Html.AntiForgeryToken()
+                    <div class="md:col-span-5">
+                        <label class="block text-xs font-semibold mb-1">Book Copy (Barcode) *</label>
+                        <select name="copyId" class="cms-input text-xs" required>
+                            <option value="">— Select Available Copy —</option>
+                            @foreach (var cp in availableCopies)
+                            {
+                                var selected = issueCopyId.HasValue && issueCopyId.Value == cp.CopyId;
+                                <option value="@cp.CopyId" selected="@selected">
+                                    [@cp.Barcode] @cp.Title — @cp.RackLocation (@cp.Status)
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="md:col-span-4">
+                        <label class="block text-xs font-semibold mb-1">Library Member (Student / Faculty) *</label>
+                        <select name="memberId" class="cms-input text-xs" required>
+                            <option value="">— Select Member —</option>
+                            @foreach (var m in members)
+                            {
+                                var selected = issueMemberId.HasValue && issueMemberId.Value == m.MemberId;
+                                <option value="@m.MemberId" selected="@selected">
+                                    @m.MemberName (@(string.IsNullOrWhiteSpace(m.MemberCode) ? $"#{m.MemberId}" : m.MemberCode)) — @m.OpenIssuesCount/@m.BorrowLimit borrowed
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-semibold mb-1">Due Date *</label>
+                        <input type="date" name="dueDate" value="@DateTime.UtcNow.Date.AddDays(14).ToString("yyyy-MM-dd")" min="@DateTime.UtcNow.Date.ToString("yyyy-MM-dd")" class="cms-input text-xs" required />
+                    </div>
+                    <div class="md:col-span-1">
+                        <button type="submit" class="cms-btn-primary text-xs w-full">Issue</button>
+                    </div>
+                </form>
+            </div>
+        }
+
+        <div class="cms-card overflow-hidden">
+            <div class="px-5 py-3 border-b font-semibold text-sm flex items-center justify-between" style="border-color: var(--cms-border);">
+                <span>@(isManager || User.IsInRole("MG") ? "All Borrowings & Returns" : "My Borrowed Books") (@issues.Count)</span>
+                <span class="text-xs text-[var(--cms-text-muted)]">Open: @openIssues.Count · Overdue: @overdueCount</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2.5">Issue #</th>
+                            <th class="px-4 py-2.5">Book &amp; Barcode</th>
+                            <th class="px-4 py-2.5">Borrower</th>
+                            <th class="px-4 py-2.5">Issued / Due</th>
+                            <th class="px-4 py-2.5">Status</th>
+                            <th class="px-4 py-2.5 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (issues.Count == 0)
+                        {
+                            <tr><td colspan="6" class="px-4 py-8 text-center text-xs text-[var(--cms-text-muted)]">No book borrowings recorded.</td></tr>
+                        }
+                        @foreach (var iss in issues)
+                        {
+                            var isOpen = iss.ReturnDate == null;
+                            var overdueDays = isOpen ? Math.Max(0, (DateTime.UtcNow.Date - iss.DueDate.Date).Days) : 0;
+                            <tr>
+                                <td class="px-4 py-2.5 cms-mono text-xs">#@iss.IssueId</td>
+                                <td class="px-4 py-2.5">
+                                    <div class="font-semibold">@iss.Title</div>
+                                    <div class="text-xs text-[var(--cms-text-muted)]">
+                                        @iss.Author · Barcode: <span class="cms-mono">@iss.Barcode</span>
+                                    </div>
+                                </td>
+                                <td class="px-4 py-2.5">
+                                    <div class="font-medium">@(string.IsNullOrWhiteSpace(iss.MemberName) ? $"Member #{iss.MemberId}" : iss.MemberName)</div>
+                                    <div class="text-xs text-[var(--cms-text-muted)]">
+                                        @iss.MemberType @(string.IsNullOrWhiteSpace(iss.MemberCode) ? "" : $"· {iss.MemberCode}")
+                                    </div>
+                                </td>
+                                <td class="px-4 py-2.5 text-xs tabular-nums">
+                                    <div>Out: @iss.IssueDate.ToString("yyyy-MM-dd")</div>
+                                    <div style="color: @(overdueDays > 0 ? "var(--cms-error)" : "var(--cms-text-muted)")">
+                                        Due: @iss.DueDate.ToString("yyyy-MM-dd")
+                                    </div>
+                                    @if (iss.ReturnDate.HasValue)
+                                    {
+                                        <div style="color: var(--cms-success);">Returned: @iss.ReturnDate.Value.ToString("yyyy-MM-dd")</div>
+                                    }
+                                </td>
+                                <td class="px-4 py-2.5 text-xs">
+                                    @if (!isOpen)
+                                    {
+                                        <span class="px-2 py-0.5 rounded font-semibold bg-emerald-100 text-emerald-800">Returned</span>
+                                    }
+                                    else if (overdueDays > 0)
+                                    {
+                                        <span class="px-2 py-0.5 rounded font-semibold bg-red-100 text-red-700">
+                                            Overdue @overdueDays d (~₹@(overdueDays * 5))
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="px-2 py-0.5 rounded font-semibold bg-blue-100 text-blue-800">Issued</span>
+                                    }
+                                    @if (iss.RenewCount > 0)
+                                    {
+                                        <div class="text-[11px] text-[var(--cms-text-muted)] mt-0.5">Renewed @iss.RenewCount/2</div>
+                                    }
+                                </td>
+                                <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-2">
+                                    @if (isOpen && (isManager || canBorrow))
+                                    {
+                                        @if (iss.RenewCount < 2)
+                                        {
+                                            <form asp-action="RenewIssue" method="post" class="inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="issueId" value="@iss.IssueId" />
+                                                <input type="hidden" name="tab" value="issues" />
+                                                <button type="submit" class="cms-btn-secondary text-[11px] py-1 px-2.5">Renew (+14d)</button>
+                                            </form>
+                                        }
+                                        @if (isManager)
+                                        {
+                                            <button type="button"
+                                                    data-issue-id="@iss.IssueId"
+                                                    data-title="@iss.Title"
+                                                    data-member="@iss.MemberName"
+                                                    data-overdue="@overdueDays"
+                                                    onclick="openReturnModal(this)"
+                                                    class="cms-btn-primary text-[11px] py-1 px-2.5">
+                                                Return
+                                            </button>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @* ===================== TAB 3: RESERVATIONS / BORROW REQUESTS ===================== *@
+    @if (tab == "reservations" && canViewReservations)
+    {
+        <div class="cms-card overflow-hidden">
+            <div class="px-5 py-3 border-b font-semibold text-sm flex items-center justify-between" style="border-color: var(--cms-border);">
+                <span>Book Reservations &amp; Borrow Requests (@reservations.Count)</span>
+                <span class="text-xs text-[var(--cms-text-muted)]">Students/Faculty request books here; Librarian fulfills &amp; issues copies</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2.5">Req #</th>
+                            <th class="px-4 py-2.5">Book</th>
+                            <th class="px-4 py-2.5">Requested By</th>
+                            <th class="px-4 py-2.5">Reserved On</th>
+                            <th class="px-4 py-2.5 text-center">Shelf Ready</th>
+                            <th class="px-4 py-2.5">Status</th>
+                            <th class="px-4 py-2.5 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (reservations.Count == 0)
+                        {
+                            <tr><td colspan="7" class="px-4 py-8 text-center text-xs text-[var(--cms-text-muted)]">No book reservations found.</td></tr>
+                        }
+                        @foreach (var r in reservations)
+                        {
+                            var matchCopy = availableCopies.FirstOrDefault(c => c.BookId == r.BookId);
+                            <tr>
+                                <td class="px-4 py-2.5 cms-mono text-xs">#@r.ReservationId</td>
+                                <td class="px-4 py-2.5">
+                                    <div class="font-semibold">@r.Title</div>
+                                    <div class="text-xs text-[var(--cms-text-muted)]">@r.Author</div>
+                                </td>
+                                <td class="px-4 py-2.5">
+                                    <div class="font-medium">@(string.IsNullOrWhiteSpace(r.MemberName) ? $"Member #{r.MemberId}" : r.MemberName)</div>
+                                    <div class="text-xs text-[var(--cms-text-muted)]">@r.MemberType @(string.IsNullOrWhiteSpace(r.MemberCode) ? "" : $"· {r.MemberCode}")</div>
+                                </td>
+                                <td class="px-4 py-2.5 text-xs tabular-nums">@r.ReservedOn.ToString("yyyy-MM-dd HH:mm")</td>
+                                <td class="px-4 py-2.5 text-center text-xs font-semibold" style="color: @(r.AvailableCopies > 0 ? "var(--cms-success)" : "var(--cms-text-muted)")">
+                                    @r.AvailableCopies
+                                </td>
+                                <td class="px-4 py-2.5 text-xs font-semibold">@r.Status</td>
+                                <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-2">
+                                    @if (r.Status == "Active")
+                                    {
+                                        @if (isManager && matchCopy != null)
+                                        {
+                                            <a asp-action="Index"
+                                               asp-route-tab="issues"
+                                               asp-route-issueCopyId="@matchCopy.CopyId"
+                                               asp-route-issueMemberId="@r.MemberId"
+                                               class="cms-btn-primary text-[11px] py-1 px-2.5">
+                                                Fulfill &amp; Issue
+                                            </a>
+                                        }
+                                        @if (isManager || canBorrow)
+                                        {
+                                            <form asp-action="CancelReservation" method="post" class="inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="reservationId" value="@r.ReservationId" />
+                                                <input type="hidden" name="tab" value="reservations" />
+                                                <button type="submit" class="text-xs text-[var(--cms-error)] hover:underline">Cancel</button>
+                                            </form>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @* ===================== TAB 4: DUES & FINES ===================== *@
+    @if (tab == "fines" && canViewFines)
+    {
+        <div class="flex flex-wrap items-center justify-between gap-3 cms-card p-4">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="font-semibold text-[var(--cms-text-muted)]">Filter:</span>
+                @foreach (var st in new[] { "", "Billed", "Pending", "Paid", "Waived" })
+                {
+                    var label = string.IsNullOrEmpty(st) ? "All" : st;
+                    var active = fineStatus.Equals(st, StringComparison.OrdinalIgnoreCase);
+                    <a asp-action="Index" asp-route-tab="fines" asp-route-fineStatus="@st"
+                       class="px-3 py-1 rounded-full font-semibold @(active ? "text-white" : "")"
+                       style="@(active ? "background: var(--cms-primary);" : "background: var(--cms-surface-2);")">
+                        @label
+                    </a>
+                }
+            </div>
+            <div class="text-sm font-bold">
+                Outstanding Dues: <span style="color: @(totalUnpaidAmount > 0 ? "var(--cms-error)" : "var(--cms-success)")">₹@totalUnpaidAmount.ToString("N2")</span>
+            </div>
+        </div>
+
+        <div class="cms-card overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2.5">Fine #</th>
+                            <th class="px-4 py-2.5">Book</th>
+                            <th class="px-4 py-2.5">Borrower</th>
+                            <th class="px-4 py-2.5">Reason</th>
+                            <th class="px-4 py-2.5 text-right">Amount</th>
+                            <th class="px-4 py-2.5">Demand #</th>
+                            <th class="px-4 py-2.5">Status</th>
+                            @if (canManageFines)
+                            {
+                                <th class="px-4 py-2.5 text-right">Actions</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (fines.Count == 0)
+                        {
+                            <tr><td colspan="8" class="px-4 py-8 text-center text-xs text-[var(--cms-text-muted)]">No library fines or dues found.</td></tr>
+                        }
+                        @foreach (var f in fines)
+                        {
+                            var isUnpaid = f.Status == "Pending" || f.Status == "Billed";
+                            <tr>
+                                <td class="px-4 py-2.5 cms-mono text-xs">#@f.FineId</td>
+                                <td class="px-4 py-2.5 font-medium">@f.BookTitle</td>
+                                <td class="px-4 py-2.5">
+                                    <div>@(string.IsNullOrWhiteSpace(f.MemberName) ? $"Member #{f.MemberId}" : f.MemberName)</div>
+                                    <div class="text-xs text-[var(--cms-text-muted)]">@f.MemberType @(string.IsNullOrWhiteSpace(f.MemberCode) ? "" : $"· {f.MemberCode}")</div>
+                                </td>
+                                <td class="px-4 py-2.5 text-xs font-semibold">@f.Reason</td>
+                                <td class="px-4 py-2.5 text-right tabular-nums font-bold">₹@f.Amount.ToString("N2")</td>
+                                <td class="px-4 py-2.5 cms-mono text-xs">@(f.DemandId.HasValue ? $"#{f.DemandId}" : "—")</td>
+                                <td class="px-4 py-2.5 text-xs font-semibold" style="color: @(isUnpaid ? "var(--cms-error)" : "var(--cms-success)")">
+                                    @f.Status
+                                </td>
+                                @if (canManageFines)
+                                {
+                                    <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-2">
+                                        @if (isUnpaid)
+                                        {
+                                            <form asp-action="UpdateFineStatus" method="post" class="inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="fineId" value="@f.FineId" />
+                                                <input type="hidden" name="status" value="Paid" />
+                                                <button type="submit" class="cms-btn-primary text-[11px] py-1 px-2.5">Mark Paid</button>
+                                            </form>
+                                            <form asp-action="UpdateFineStatus" method="post" class="inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="fineId" value="@f.FineId" />
+                                                <input type="hidden" name="status" value="Waived" />
+                                                <button type="submit" class="cms-btn-secondary text-[11px] py-1 px-2.5">Waive</button>
+                                            </form>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @* ===================== TAB 5: LIBRARY MEMBERS ===================== *@
+    @if (tab == "members" && canViewMembers)
+    {
+        @if (isManager)
+        {
+            <div class="cms-card p-5 space-y-3">
+                <h2 class="text-base font-bold">Enroll Student or Faculty as Library Member</h2>
+                <form asp-action="EnrollMember" method="post" class="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+                    @Html.AntiForgeryToken()
+                    <div class="md:col-span-4">
+                        <label class="block text-xs font-semibold mb-1">Select Eligible Student / Faculty *</label>
+                        <select name="candidateKey" class="cms-input text-xs" required>
+                            <option value="">— Select Student / Faculty (@candidates.Count available) —</option>
+                            @foreach (var c in candidates)
+                            {
+                                var cid = c.StudentId ?? c.EmployeeId ?? 0;
+                                <option value="@($"{c.MemberType}:{cid}")">[@c.MemberType] @c.Code — @c.FullName (@c.Email)</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">Borrow Limit</label>
+                        <input type="number" name="borrowLimit" value="4" min="1" max="20" class="cms-input text-xs" required />
+                    </div>
+                    <div>
+                        <button type="submit" class="cms-btn-primary text-xs w-full">Enroll Member</button>
+                    </div>
+                </form>
+            </div>
+        }
+
+        <div class="cms-card overflow-hidden">
+            <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">
+                Enrolled Library Members (@members.Count)
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2.5">Member #</th>
+                            <th class="px-4 py-2.5">Name &amp; Code</th>
+                            <th class="px-4 py-2.5">Type</th>
+                            <th class="px-4 py-2.5 text-center">Borrowed / Limit</th>
+                            <th class="px-4 py-2.5 text-right">Pending Dues</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (members.Count == 0)
+                        {
+                            <tr><td colspan="5" class="px-4 py-8 text-center text-xs text-[var(--cms-text-muted)]">No enrolled library members found.</td></tr>
+                        }
+                        @foreach (var m in members)
+                        {
+                            <tr>
+                                <td class="px-4 py-2.5 cms-mono text-xs">#@m.MemberId</td>
+                                <td class="px-4 py-2.5">
+                                    <div class="font-medium">@m.MemberName</div>
+                                    <div class="text-xs text-[var(--cms-text-muted)]">@m.MemberCode · @m.Email</div>
+                                </td>
+                                <td class="px-4 py-2.5 text-xs">@m.MemberType</td>
+                                <td class="px-4 py-2.5 text-center tabular-nums font-semibold">@m.OpenIssuesCount / @m.BorrowLimit</td>
+                                <td class="px-4 py-2.5 text-right tabular-nums font-semibold" style="color: @(m.PendingFinesTotal > 0 ? "var(--cms-error)" : "var(--cms-success)")">
+                                    ₹@m.PendingFinesTotal.ToString("N2")
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
 </div>
+
+@* Return Book Modal (Librarian / Admin) *@
+@if (isManager)
+{
+    <div id="return-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div class="cms-card max-w-md w-full p-6 space-y-4">
+            <div class="flex items-start justify-between">
+                <div>
+                    <h3 class="text-base font-bold">Return Borrowed Book</h3>
+                    <p id="return-modal-subtitle" class="text-xs text-[var(--cms-text-muted)] mt-0.5"></p>
+                </div>
+                <button type="button" onclick="closeReturnModal()" class="text-xs text-[var(--cms-text-muted)] hover:underline">Close</button>
+            </div>
+            <form asp-action="ReturnBook" method="post" class="space-y-3">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="return-issue-id" name="issueId" />
+                <div>
+                    <label class="block text-xs font-semibold mb-1">Return Date</label>
+                    <input type="date" name="returnDate" value="@DateTime.UtcNow.Date.ToString("yyyy-MM-dd")" class="cms-input text-xs" required />
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">Overdue Rate (₹/day)</label>
+                        <input type="number" step="0.01" min="0" name="dailyFineRate" value="5.00" class="cms-input text-xs" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">Damage / Lost Penalty (₹)</label>
+                        <input type="number" step="0.01" min="0" name="penaltyAmount" value="0.00" class="cms-input text-xs" />
+                    </div>
+                </div>
+                <div class="flex items-center gap-5 text-xs pt-1">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" name="isDamaged" value="true" />
+                        <span>Book Damaged</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--cms-error)] font-semibold">
+                        <input type="checkbox" name="isLost" value="true" />
+                        <span>Mark Book Lost</span>
+                    </label>
+                </div>
+                <p id="return-fine-hint" class="text-xs text-amber-700 bg-amber-50 p-2 rounded border border-amber-200 hidden"></p>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeReturnModal()" class="cms-btn-secondary text-xs">Cancel</button>
+                    <button type="submit" class="cms-btn-primary text-xs">Confirm Return &amp; Bill Fine</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function openReturnModal(btn) {
+            var issueId = btn.getAttribute('data-issue-id');
+            var title = btn.getAttribute('data-title') || '';
+            var memberName = btn.getAttribute('data-member') || '';
+            var overdueDays = parseInt(btn.getAttribute('data-overdue') || '0', 10);
+            document.getElementById('return-issue-id').value = issueId;
+            document.getElementById('return-modal-subtitle').textContent = '#' + issueId + ' · ' + title + ' (' + memberName + ')';
+            var hint = document.getElementById('return-fine-hint');
+            if (overdueDays > 0) {
+                hint.textContent = 'Currently ' + overdueDays + ' day(s) overdue. At ₹5.00/day, overdue fine = ₹' + (overdueDays * 5).toFixed(2) + ' (auto-billed to Student Fee Demands).';
+                hint.classList.remove('hidden');
+            } else {
+                hint.classList.add('hidden');
+            }
+            document.getElementById('return-modal').classList.remove('hidden');
+        }
+        function closeReturnModal() {
+            document.getElementById('return-modal').classList.add('hidden');
+        }
+    </script>
+}

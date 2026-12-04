@@ -19,7 +19,7 @@ public sealed class TimetableController : Controller
             var periods = await _api.GetAsync<List<Periods>>("timetable/periods", ct) ?? [];
             ViewBag.Periods = periods;
 
-            var q = "timetable/entries?";
+            var q = "timetable?";
             if (sectionId.HasValue) q += $"sectionId={sectionId.Value}";
             else if (employeeId.HasValue) q += $"employeeId={employeeId.Value}";
             else if (roomId.HasValue) q += $"roomId={roomId.Value}";

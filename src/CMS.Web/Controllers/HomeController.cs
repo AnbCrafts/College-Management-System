@@ -29,7 +29,7 @@ public sealed class HomeController : Controller
         bool apiOnline = false;
         try
         {
-            plans = await _api.GetAsync<List<SubscriptionPlanDto>>("public/plans", ct) ?? [];
+            plans = await _api.GetAsync<List<SubscriptionPlanDto>>("public/plans", ct, allowAnonymous: true) ?? [];
             apiOnline = true;
         }
         catch (Exception ex)

@@ -49,9 +49,9 @@
                                 </span>
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
-                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="unlock" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Unlock</button></form>
-                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="force-password-reset" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Force Reset</button></form>
-                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="@(u.IsActive ? "deactivate" : "activate")" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">@(u.IsActive ? "Deactivate" : "Activate")</button></form>
+                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="Unlock" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Unlock</button></form>
+                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="ForceReset" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Force Reset</button></form>
+                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="@(u.IsActive ? "Deactivate" : "Activate")" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">@(u.IsActive ? "Deactivate" : "Activate")</button></form>
                             </td>
                         </tr>
                     }

@@ -39,15 +39,16 @@ public sealed class MeritListController : Controller
     {
         try
         {
-            var res = await _api.PostAsync<MeritListDetailDto>("admissions/merit-lists/generate", new
+            var res = await _api.PostAsync<System.Text.Json.JsonElement>("admissions/merit-lists/generate", new
             {
                 academicYearId,
                 programId,
-                previousMarksWeight = prevWeight,
-                entranceScoreWeight = entranceWeight
+                marksWeight = prevWeight,
+                entranceWeight
             }, ct);
+            int? generatedId = res.TryGetProperty("meritListId", out var prop) && prop.TryGetInt32(out var id) ? id : null;
             TempData["ToastSuccess"] = "Merit list generated.";
-            return RedirectToAction(nameof(Index), new { meritListId = res?.Header.MeritListId });
+            return RedirectToAction(nameof(Index), new { meritListId = generatedId });
         }
         catch (ApiClientException ex)
         {
