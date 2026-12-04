@@ -4,202 +4,477 @@
     ViewData["Title"] = "Unified Multi-Tenant Campus ERP";
 }
 
-<div class="max-w-6xl mx-auto px-4 sm:px-6 space-y-20 pb-20">
-    <!-- Hero + Animation #2: 3D Dashboard Unfold + Chart Draw -->
-    <section id="section-unfold" class="cms-perspective-wrap pt-12 pb-6" data-anim-section="unfold">
-        <div class="text-center max-w-3xl mx-auto space-y-5 mb-10">
-            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold"
-                  style="background: var(--cms-primary-soft); color: var(--cms-primary);">
-                Multi-Tenant College ERP · .NET 10 + SQL Server RLS
-            </span>
-            <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-                One unified campus OS from Admission to Alumni
+<!-- Full-Page Fixed SideRays Background for Outer Dashboard -->
+<div id="sideRaysHost" class="side-rays" style="position: fixed; inset: 0; z-index: 0; pointer-events: none;" aria-hidden="true"></div>
+
+<!-- ==========================================================================
+     1. COSMIC HERO & 3D LAPTOP REVEAL (Clip 1)
+     ========================================================================== -->
+<section id="section-unfold" class="cosmic-hero" data-anim-section="unfold">
+
+    <div class="w-full max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
+        <div class="text-left max-w-3xl space-y-5 mb-12">
+            <div class="cosmic-pill-badge">
+                <span class="dot-live"></span>
+                <span>Multi-Tenant College ERP &middot; .NET 10 + SQL Server RLS</span>
+            </div>
+
+            <h1 class="cosmic-hero-title">
+                One unified campus OS from<br class="hidden sm:inline" />
+                Admission to Alumni
             </h1>
-            <p class="text-base sm:text-lg" style="color: var(--cms-text-muted);">
-                Admissions, SIS 360°, Attendance, CBCS Examinations, Fees &amp; Tally, Library, Hostels, and Portals —
+
+            <p class="cosmic-hero-subtitle !mx-0">
+                Admissions, SIS 360&deg;, Attendance, CBCS Examinations, Fees &amp; Tally, Library, Hostels, and Portals &mdash;
                 isolated per college at <span class="cms-mono">{slug}.yourcms.com</span>.
             </p>
-            <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
-                <a asp-controller="Onboarding" asp-action="Index" class="cms-btn-primary !h-11 !px-6">Onboard Your College</a>
-                <a href="#section-plans" class="cms-btn-secondary !h-11 !px-6">Compare Plans</a>
-                <a href="#section-finder" class="cms-btn-secondary !h-11 !px-6">Find Your College</a>
+
+            <div class="flex flex-wrap items-center justify-start gap-3 pt-2">
+                <a asp-controller="Onboarding" asp-action="Index" class="btn-cosmic-primary">
+                    <span>Onboard Your College</span>
+                    <span>&rarr;</span>
+                </a>
+                <a href="#section-plans" class="btn-cosmic-ghost">Compare Plans</a>
+                <a href="#section-finder" class="btn-cosmic-ghost">Find Your College</a>
+            </div>
+
+            <div class="pt-3">
+                <span class="cosmic-scroll-hint">Scroll &darr; to open</span>
             </div>
         </div>
 
         @if (ViewBag.ApiWarning is string warn)
         {
-            <div class="mb-6">
+            <div class="mb-6 max-w-4xl mx-auto">
                 @await Html.PartialAsync("_ErrorAlert", (warn, (string?)null, Url.Action("Index")))
             </div>
         }
 
-        <div id="unfoldCard" class="cms-card cms-unfold-card p-6 sm:p-8">
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                <div class="p-4 rounded-xl border border-[var(--cms-border)] bg-[var(--cms-surface-2)]">
-                    <div class="text-xs text-[var(--cms-text-muted)]">Active Students</div>
-                    <div id="kpiStu" class="text-2xl font-bold tabular-nums mt-1">2,480</div>
-                </div>
-                <div class="p-4 rounded-xl border border-[var(--cms-border)] bg-[var(--cms-surface-2)]">
-                    <div class="text-xs text-[var(--cms-text-muted)]">Attendance Rate</div>
-                    <div id="kpiAtt" class="text-2xl font-bold tabular-nums mt-1">86.4%</div>
-                </div>
-                <div class="p-4 rounded-xl border border-[var(--cms-border)] bg-[var(--cms-surface-2)]">
-                    <div class="text-xs text-[var(--cms-text-muted)]">Fees Collected</div>
-                    <div id="kpiFee" class="text-2xl font-bold tabular-nums mt-1">₹3.43 Cr</div>
-                </div>
-                <div class="p-4 rounded-xl border border-[var(--cms-border)] bg-[var(--cms-surface-2)]">
-                    <div class="text-xs text-[var(--cms-text-muted)]">Result Turnaround</div>
-                    <div id="kpiRes" class="text-2xl font-bold tabular-nums mt-1">7 Days</div>
-                </div>
-            </div>
+        <!-- 3D Perspective Opening Laptop Stage -->
+        <div id="cosmicLaptopStage" class="cosmic-laptop-stage mt-4">
+            <div class="cosmic-laptop-sticky">
+                <div class="cosmic-watermark-bg" aria-hidden="true">AnbCrafts</div>
 
-            <svg class="w-full h-48 block" viewBox="0 0 600 180" preserveAspectRatio="none" aria-label="Fee collection trend">
-                <path id="unfoldLine" class="cms-chart-draw-path"
-                      d="M30,125 C110,95 160,40 230,52 C310,66 360,92 430,78 C500,64 535,34 575,28"
-                      fill="none" stroke="var(--cms-primary)" stroke-width="3.5" stroke-linecap="round" />
-                <path id="unfoldLine2" class="cms-chart-draw-path"
-                      d="M30,138 C110,115 160,72 230,84 C310,96 360,114 430,104 C500,90 535,62 575,54"
-                      fill="none" stroke="var(--cms-accent)" stroke-width="2.4" stroke-dasharray="6 5" stroke-linecap="round" />
-            </svg>
-        </div>
-    </section>
-
-    <!-- Section 2 — Animation #3: Chaos -> Unified Grid -->
-    <section id="section-chaos" class="cms-chaos-stage py-8" data-anim-section="chaos">
-        <div class="cms-chaos-sticky">
-            <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-                <div>
-                    <span id="chaosStateBadge" class="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-[var(--cms-accent-soft)] text-[var(--cms-accent)]">
-                        As-Is Legacy Chaos → Scroll to Unify
-                    </span>
-                    <h2 id="chaosTitle" class="text-2xl font-bold mt-2">Scattered spreadsheets &amp; paper registers</h2>
-                </div>
-                <span id="chaosMeter" class="text-xs font-semibold tabular-nums px-3 py-1 rounded-full bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]">
-                    Alignment: 0%
-                </span>
-            </div>
-
-            <div id="chaosGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div class="cms-card cms-chaos-card p-5" data-rx="-7" data-tx="-18" data-ty="28">
-                    <span class="text-xs font-semibold" data-before="Admissions" data-after="✓ FR-ADM-05">Admissions</span>
-                    <h3 class="font-semibold mt-2" data-before="2–3 Weeks for Merit List" data-after="Merit Lists in Minutes">2–3 Weeks for Merit List</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1" data-before="Manual paper forms & Excel sorting errors." data-after="Automated merit ranking & 1-click enrolment.">Manual paper forms &amp; Excel sorting errors.</p>
-                </div>
-                <div class="cms-card cms-chaos-card p-5" data-rx="6" data-tx="12" data-ty="-16">
-                    <span class="text-xs font-semibold" data-before="SIS Records" data-after="✓ BR-02">SIS Records</span>
-                    <h3 class="font-semibold mt-2" data-before="Duplicated Department Files" data-after="Single Student 360">Duplicated Department Files</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1" data-before="No unified student view across offices." data-after="0 duplicates — one record reused everywhere.">No unified student view across offices.</p>
-                </div>
-                <div class="cms-card cms-chaos-card p-5" data-rx="-5" data-tx="22" data-ty="22">
-                    <span class="text-xs font-semibold" data-before="Attendance" data-after="✓ BO-04">Attendance</span>
-                    <h3 class="font-semibold mt-2" data-before="Late Monthly Shortage Alerts" data-after="Real-Time &lt;75% Alerts">Late Monthly Shortage Alerts</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1" data-before="Paper registers consolidated weeks later." data-after="Period marking in <60s with instant SMS.">Paper registers consolidated weeks later.</p>
-                </div>
-                <div class="cms-card cms-chaos-card p-5" data-rx="8" data-tx="-14" data-ty="18">
-                    <span class="text-xs font-semibold" data-before="Examinations" data-after="✓ BO-02">Examinations</span>
-                    <h3 class="font-semibold mt-2" data-before="4–6 Weeks Result Delay" data-after="Results in &le; 7 Days">4–6 Weeks Result Delay</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1" data-before="Manual grade calculation mistakes." data-after="Automated CBCS SGPA/CGPA & moderation.">Manual grade calculation mistakes.</p>
-                </div>
-                <div class="cms-card cms-chaos-card p-5" data-rx="-6" data-tx="10" data-ty="30">
-                    <span class="text-xs font-semibold" data-before="Fee Counter" data-after="✓ BO-03">Fee Counter</span>
-                    <h3 class="font-semibold mt-2" data-before="Manual Ledgers & Leakage" data-after="Instant UPI & Tally Sync">Manual Ledgers &amp; Leakage</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1" data-before="Slow bank challan reconciliation." data-after="95% on-time collection & printable receipts.">Slow bank challan reconciliation.</p>
-                </div>
-                <div class="cms-card cms-chaos-card p-5" data-rx="5" data-tx="-16" data-ty="14">
-                    <span class="text-xs font-semibold" data-before="Audits" data-after="✓ BO-06">Audits</span>
-                    <h3 class="font-semibold mt-2" data-before="Weeks of NAAC Compilation" data-after="Reports in &lt; 1 Day">Weeks of NAAC Compilation</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1" data-before="Ad-hoc WhatsApp & spreadsheet hunts." data-after="1-click NAAC, AICTE & University exports.">Ad-hoc WhatsApp &amp; spreadsheet hunts.</p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Section 3 — Animation #1: One Student 360 Storyline -->
-    <section id="section-story" class="py-8" data-anim-section="story">
-        <div class="mb-8">
-            <h2 class="text-2xl font-bold">One Student 360° Lifecycle</h2>
-            <p class="text-sm text-[var(--cms-text-muted)] mt-1">Follow a single record from public application through graduation.</p>
-        </div>
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div id="storyTimeline" class="lg:col-span-6 cms-timeline-col space-y-6">
-                <div class="cms-timeline-track"><div id="storyLineFill" class="cms-timeline-fill"></div></div>
-                <div class="cms-card cms-story-step is-active p-6" data-step="0">
-                    <span class="cms-step-node"></span>
-                    <div class="text-xs font-semibold text-[var(--cms-primary)]">Step 1 · FR-ADM-01</div>
-                    <h3 class="font-semibold text-lg mt-1">Online Application Submitted</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1">Applicant receives canonical ID <code>APP-2026-0842</code>.</p>
-                </div>
-                <div class="cms-card cms-story-step p-6" data-step="1">
-                    <span class="cms-step-node"></span>
-                    <div class="text-xs font-semibold text-[var(--cms-accent)]">Step 2 · FR-ADM-05</div>
-                    <h3 class="font-semibold text-lg mt-1">Merit Listed &amp; Auto-Enrolled</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1">Registrar confirms admission and generates <code>26CSE0014</code>.</p>
-                </div>
-                <div class="cms-card cms-story-step p-6" data-step="2">
-                    <span class="cms-step-node"></span>
-                    <div class="text-xs font-semibold text-[var(--cms-success)]">Step 3 · FR-ATT-01</div>
-                    <h3 class="font-semibold text-lg mt-1">Period Attendance Captured</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1">Faculty mark CS101 attendance in under 60 seconds.</p>
-                </div>
-                <div class="cms-card cms-story-step p-6" data-step="3">
-                    <span class="cms-step-node"></span>
-                    <div class="text-xs font-semibold text-[var(--cms-info)]">Step 4 · FR-EXM-06</div>
-                    <h3 class="font-semibold text-lg mt-1">CBCS Results Published</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1">Automated 10-point SGPA/CGPA grading within 7 days.</p>
-                </div>
-                <div class="cms-card cms-story-step p-6" data-step="4">
-                    <span class="cms-step-node"></span>
-                    <div class="text-xs font-semibold text-[var(--cms-success)]">Step 5 · FR-FEE-03</div>
-                    <h3 class="font-semibold text-lg mt-1">Online Fee Paid &amp; Receipt Issued</h3>
-                    <p class="text-sm text-[var(--cms-text-muted)] mt-1">Instant receipt reconciled for Tally XML export.</p>
-                </div>
-            </div>
-
-            <div class="lg:col-span-6 cms-card cms-sticky-360 p-6 space-y-3">
-                <div class="flex justify-between items-start mb-2">
-                    <div>
-                        <div id="s360Id" class="cms-mono text-xs font-semibold text-[var(--cms-primary)]">APP-2026-0842</div>
-                        <h3 class="text-xl font-bold">Ananya Deshmukh</h3>
-                        <div class="text-xs text-[var(--cms-text-muted)]">B.Tech CSE · Sem 1-A</div>
+                <div id="cosmicLaptopWrapper" class="cosmic-laptop-wrapper">
+                <div id="cosmicLaptopLid" class="cosmic-laptop-lid">
+                    <div class="cosmic-laptop-back" aria-hidden="true">
+                        <div class="cosmic-laptop-back-logo">
+                            <svg viewBox="0 0 24 24" class="w-16 h-16 fill-neutral-950" aria-hidden="true">
+                                <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.08-.52 2.72-1.3z"/>
+                            </svg>
+                        </div>
                     </div>
-                    <span id="s360TopBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--cms-primary-soft)] text-[var(--cms-primary)]">
-                        Application Submitted
-                    </span>
+                    <div class="cosmic-laptop-bezel">
+                        <div class="cosmic-laptop-notch-cam">
+                            <div class="cosmic-laptop-camera"></div>
+                        </div>
+                        <div id="cosmicLaptopScreen" class="cosmic-laptop-screen">
+                            <div class="laptop-app-window">
+                                <div class="flex items-center justify-between pb-3 mb-4 border-b border-white/10">
+                                    <div class="flex items-center gap-3">
+                                        <div class="traffic-dots">
+                                            <span class="dot-r"></span>
+                                            <span class="dot-y"></span>
+                                            <span class="dot-g"></span>
+                                        </div>
+                                        <div>
+                                            <div class="text-sm font-semibold text-white">AnbCrafts CMS &middot; Platform Overview</div>
+                                            <div class="text-[11px] text-slate-400">Multi-Tenant Campus OS &middot; .NET 10 + SQL Server RLS</div>
+                                        </div>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">
+                                        All Modules Active
+                                    </span>
+                                </div>
+
+                                <!-- 4 Platform Statistic Cards -->
+                                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+                                    <div class="p-3 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+                                        <div class="text-[11px] text-slate-400">Unified Modules</div>
+                                        <div class="text-xl font-bold tabular-nums text-white mt-0.5">14 Core</div>
+                                        <div class="text-[10px] text-cyan-300 mt-0.5">Admission to Alumni</div>
+                                    </div>
+                                    <div class="p-3 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+                                        <div class="text-[11px] text-slate-400">Result Turnaround</div>
+                                        <div class="text-xl font-bold tabular-nums text-white mt-0.5">&le; 7 Days</div>
+                                        <div class="text-[10px] text-emerald-300 mt-0.5">Automated CBCS</div>
+                                    </div>
+                                    <div class="p-3 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+                                        <div class="text-[11px] text-slate-400">Tenant Isolation</div>
+                                        <div class="text-xl font-bold tabular-nums text-white mt-0.5">100% RLS</div>
+                                        <div class="text-[10px] text-blue-300 mt-0.5">SQL Server Enforced</div>
+                                    </div>
+                                    <div class="p-3 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+                                        <div class="text-[11px] text-slate-400">Attendance Marking</div>
+                                        <div class="text-xl font-bold tabular-nums text-white mt-0.5">&lt; 60 sec</div>
+                                        <div class="text-[10px] text-indigo-300 mt-0.5">Instant Alerts</div>
+                                    </div>
+                                </div>
+
+                                <!-- Split: Visible SVG Area/Line Graph + Platform Highlights -->
+                                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 mb-3">
+                                    <div class="md:col-span-7 p-3.5 rounded-xl bg-white/[0.035] border border-white/[0.07]">
+                                        <div class="flex items-center justify-between mb-2">
+                                            <div>
+                                                <div class="text-xs font-semibold text-white">Campus Workflow Efficiency</div>
+                                                <div class="text-[10px] text-slate-400">Automated ERP speed vs. manual registers</div>
+                                            </div>
+                                            <span class="text-[11px] font-semibold text-emerald-400">+92% Faster</span>
+                                        </div>
+                                        <svg class="w-full h-28 block" viewBox="0 0 560 150" preserveAspectRatio="none" aria-label="Platform efficiency graph">
+                                            <defs>
+                                                <linearGradient id="laptopChartFill" x1="0" y1="0" x2="0" y2="1">
+                                                    <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.38" />
+                                                    <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.0" />
+                                                </linearGradient>
+                                            </defs>
+                                            <line x1="0" y1="35" x2="560" y2="35" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+                                            <line x1="0" y1="75" x2="560" y2="75" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+                                            <line x1="0" y1="115" x2="560" y2="115" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+                                            <path d="M10,122 C90,108 150,82 220,74 C290,66 350,48 430,34 C485,24 525,18 550,14 L550,145 L10,145 Z"
+                                                  fill="url(#laptopChartFill)" />
+                                            <path d="M10,122 C90,108 150,82 220,74 C290,66 350,48 430,34 C485,24 525,18 550,14"
+                                                  fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" />
+                                            <path d="M10,132 C90,124 150,106 220,96 C290,88 350,74 430,62 C485,54 525,46 550,40"
+                                                  fill="none" stroke="#22d3ee" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round" />
+                                        </svg>
+                                        <div class="flex justify-between text-[10px] text-slate-400 mt-1 px-1">
+                                            <span>Admissions</span><span>SIS 360&deg;</span><span>Attendance</span><span>CBCS Exams</span><span>Fees &amp; Tally</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="md:col-span-5 p-3.5 rounded-xl bg-white/[0.035] border border-white/[0.07] flex flex-col justify-between space-y-2.5">
+                                        <div class="text-xs font-semibold text-white">Platform Benchmarks</div>
+                                        <div>
+                                            <div class="flex justify-between text-[11px] mb-1">
+                                                <span class="text-slate-300">On-Time Fee Collection</span>
+                                                <span class="text-cyan-300 font-semibold">95%</span>
+                                            </div>
+                                            <div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-cyan-400 rounded-full" style="width:95%"></div></div>
+                                        </div>
+                                        <div>
+                                            <div class="flex justify-between text-[11px] mb-1">
+                                                <span class="text-slate-300">Single Record Reuse</span>
+                                                <span class="text-blue-300 font-semibold">100%</span>
+                                            </div>
+                                            <div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-blue-400 rounded-full" style="width:100%"></div></div>
+                                        </div>
+                                        <div>
+                                            <div class="flex justify-between text-[11px] mb-1">
+                                                <span class="text-slate-300">NAAC / Tally Export Ready</span>
+                                                <span class="text-emerald-300 font-semibold">&lt; 1 Day</span>
+                                            </div>
+                                            <div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-emerald-400 rounded-full" style="width:92%"></div></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="px-4 py-2 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-between text-xs text-slate-400">
+                                    <span>One connected campus workspace &mdash; built for colleges &amp; universities</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-white/10 text-slate-200 text-[10px]">AnbCrafts CMS</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                <div class="cms-s360-row highlight flex justify-between p-3 rounded-lg border border-[var(--cms-border)] bg-[var(--cms-surface-2)]" data-row="0">
-                    <span class="text-sm text-[var(--cms-text-muted)]">Admission Scrutiny</span>
-                    <strong id="s360Adm" class="text-sm">Documents Verified</strong>
+
+                <div class="cosmic-laptop-hinge" aria-hidden="true"></div>
+
+                <div class="cosmic-laptop-deck" aria-hidden="true">
+                    <div class="cosmic-laptop-deck-inner">
+                        <div class="cosmic-laptop-speaker"></div>
+                        <div class="cosmic-laptop-keyboard-well">
+                            <div class="cosmic-key-row"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="key-wide"></span></div>
+                            <div class="cosmic-key-row"><span class="key-wide"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+                            <div class="cosmic-key-row"><span class="key-wide"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="key-wide"></span></div>
+                            <div class="cosmic-key-row"><span class="key-wide"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="key-wide"></span></div>
+                            <div class="cosmic-key-row"><span></span><span></span><span></span><span class="key-wide"></span><span class="key-space"></span><span class="key-wide"></span><span></span><span></span><span></span></div>
+                        </div>
+                        <div class="cosmic-laptop-speaker"></div>
+                    </div>
+                    <div class="cosmic-laptop-trackpad"></div>
+                    <div class="cosmic-laptop-lip-notch"></div>
                 </div>
-                <div class="cms-s360-row flex justify-between p-3 rounded-lg border border-[var(--cms-border)] bg-[var(--cms-surface-2)]" data-row="1">
-                    <span class="text-sm text-[var(--cms-text-muted)]">Enrolment Record</span>
-                    <strong id="s360Enrol" class="cms-mono text-sm">Pending Confirmation</strong>
+            </div>
+            </div>
+        </div>
+
+        <!-- Below Laptop: Action Pill + Trust Strip -->
+        <div class="text-center mt-10">
+            <a href="#section-workspace" class="btn-cosmic-ghost mb-6">
+                <span>&#9654; See it in action</span>
+            </a>
+            <div class="text-xs mt-4" style="color: var(--cosmic-text-dim);">
+                Built for autonomous colleges, universities, and multi-campus institutions
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 mt-4 text-sm font-semibold opacity-75" style="color: var(--cosmic-text-muted);">
+                <span>Engineering</span>
+                <span>Universities</span>
+                <span>Autonomous</span>
+                <span>Polytechnic</span>
+                <span>Management</span>
+                <span>Medical &amp; Allied</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ==========================================================================
+     2. 4-STEP INTERACTIVE WORKSPACE SHOWCASE (Clip 2 Part 1: 3D Cube Scroll)
+     ========================================================================== -->
+<section id="section-workspace" class="workspace-scroll-section py-16 lg:py-0">
+    <div class="workspace-sticky-stage w-full">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 w-full">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+                <!-- Left: 4 Interactive Steps -->
+                <div class="lg:col-span-5">
+                    <h2 class="cosmic-section-title mb-6">
+                        One workspace for every office on campus
+                    </h2>
+
+                    <div class="space-y-2">
+                        <button type="button" class="workspace-step-item active" data-step-idx="0">
+                            <span class="text-sm font-bold text-blue-400 pt-0.5">1</span>
+                            <div>
+                                <div class="font-semibold text-base" style="color: var(--cosmic-text);">Merit lists in minutes</div>
+                                <div class="workspace-step-desc text-sm mt-1 leading-relaxed">
+                                    Replace 2&ndash;3 weeks of paper forms and Excel sorting with automated merit ranking and 1-click enrolment.
+                                </div>
+                            </div>
+                        </button>
+
+                        <button type="button" class="workspace-step-item" data-step-idx="1">
+                            <span class="text-sm font-bold text-blue-400 pt-0.5">2</span>
+                            <div>
+                                <div class="font-semibold text-base" style="color: var(--cosmic-text);">Single Student 360&deg; record</div>
+                                <div class="workspace-step-desc text-sm mt-1 leading-relaxed">
+                                    Zero duplicated department files &mdash; track admissions, period attendance, exams, and fee ledger in one canonical profile.
+                                </div>
+                            </div>
+                        </button>
+
+                        <button type="button" class="workspace-step-item" data-step-idx="2">
+                            <span class="text-sm font-bold text-blue-400 pt-0.5">3</span>
+                            <div>
+                                <div class="font-semibold text-base" style="color: var(--cosmic-text);">CBCS results in &le; 7 days</div>
+                                <div class="workspace-step-desc text-sm mt-1 leading-relaxed">
+                                    Eliminate manual grade calculation errors with automated 10-point SGPA/CGPA computation and moderation.
+                                </div>
+                            </div>
+                        </button>
+
+                        <button type="button" class="workspace-step-item" data-step-idx="3">
+                            <span class="text-sm font-bold text-blue-400 pt-0.5">4</span>
+                            <div>
+                                <div class="font-semibold text-base" style="color: var(--cosmic-text);">Instant UPI, Tally &amp; NAAC</div>
+                                <div class="workspace-step-desc text-sm mt-1 leading-relaxed">
+                                    Collect fees online with printable receipts, sync directly to Tally XML, and export NAAC/AICTE reports in under a day.
+                                </div>
+                            </div>
+                        </button>
+                    </div>
                 </div>
-                <div class="cms-s360-row flex justify-between p-3 rounded-lg border border-[var(--cms-border)] bg-[var(--cms-surface-2)]" data-row="2">
-                    <span class="text-sm text-[var(--cms-text-muted)]">Odd Sem Attendance</span>
-                    <strong id="s360Att" class="tabular-nums text-sm">—</strong>
-                </div>
-                <div class="cms-s360-row flex justify-between p-3 rounded-lg border border-[var(--cms-border)] bg-[var(--cms-surface-2)]" data-row="3">
-                    <span class="text-sm text-[var(--cms-text-muted)]">CBCS Result Status</span>
-                    <strong id="s360Exm" class="tabular-nums text-sm">—</strong>
-                </div>
-                <div class="cms-s360-row flex justify-between p-3 rounded-lg border border-[var(--cms-border)] bg-[var(--cms-surface-2)]" data-row="4">
-                    <span class="text-sm text-[var(--cms-text-muted)]">Semester Fee Ledger</span>
-                    <strong id="s360Fee" class="tabular-nums text-sm">₹1,25,000.00 Due</strong>
+
+                <!-- Right: 3D Rotating Dice / Cube -->
+                <div class="lg:col-span-7">
+                    <div class="workspace-cube-viewport">
+                        <div id="workspaceCubeRotor" class="workspace-cube-rotor">
+                        <!-- Card 0: Admissions -->
+                        <div class="workspace-cube-card" data-card-idx="0">
+                            <div class="flex items-center justify-between px-5 py-3.5 border-b" style="border-color: var(--cosmic-border);">
+                                <div class="traffic-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+                                <div class="text-xs font-medium" style="color: var(--cosmic-text-muted);">Admissions &middot; Merit List Engine</div>
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-400">Live</span>
+                            </div>
+                            <div class="p-6 flex-1 flex flex-col justify-center space-y-3">
+                                <div class="glass-subcard flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-semibold" style="color: var(--cosmic-text);">B.Tech CSE &middot; Round 1 Merit List</div>
+                                        <div class="text-xs mt-0.5" style="color: var(--cosmic-text-muted);">1,240 applications scrutinized &middot; 180 seats</div>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400">Published</span>
+                                </div>
+                                <div class="glass-subcard flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-semibold" style="color: var(--cosmic-text);">Document Verification Queue</div>
+                                        <div class="text-xs mt-0.5" style="color: var(--cosmic-text-muted);">Marksheets, TC &amp; Category certificates verified</div>
+                                    </div>
+                                    <span class="text-xs font-semibold text-cyan-400">98.4% Clear</span>
+                                </div>
+                                <div class="glass-subcard flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-semibold" style="color: var(--cosmic-text);">Auto-Enrolment ID Generation</div>
+                                        <div class="text-xs mt-0.5 cms-mono" style="color: var(--cosmic-text-muted);">APP-2026-0842 &rarr; 26CSE0014</div>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/20 text-blue-400">1-Click</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card 1: Student 360 -->
+                        <div class="workspace-cube-card" data-card-idx="1">
+                            <div class="flex items-center justify-between px-5 py-3.5 border-b" style="border-color: var(--cosmic-border);">
+                                <div class="traffic-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+                                <div class="text-xs font-medium" style="color: var(--cosmic-text-muted);">Student 360&deg; &middot; Ananya Deshmukh</div>
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-400">Active</span>
+                            </div>
+                            <div class="p-6 flex-1 flex flex-col justify-center space-y-3">
+                                <div class="flex items-center justify-between mb-1">
+                                    <div>
+                                        <div class="cms-mono text-xs font-semibold text-blue-400">26CSE0014</div>
+                                        <div class="text-lg font-bold" style="color: var(--cosmic-text);">Ananya Deshmukh</div>
+                                        <div class="text-xs" style="color: var(--cosmic-text-muted);">B.Tech CSE &middot; Sem 1-A</div>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400">Active Student</span>
+                                </div>
+                                <div class="glass-subcard flex justify-between text-sm">
+                                    <span style="color: var(--cosmic-text-muted);">Admission Scrutiny</span>
+                                    <strong style="color: var(--cosmic-text);">Documents Verified</strong>
+                                </div>
+                                <div class="glass-subcard flex justify-between text-sm">
+                                    <span style="color: var(--cosmic-text-muted);">Odd Sem Attendance</span>
+                                    <strong class="text-emerald-400 tabular-nums">91.2%</strong>
+                                </div>
+                                <div class="glass-subcard flex justify-between text-sm">
+                                    <span style="color: var(--cosmic-text-muted);">Semester Fee Ledger</span>
+                                    <strong class="text-cyan-400 tabular-nums">&#8377;0.00 Due (Paid)</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card 2: CBCS Exams -->
+                        <div class="workspace-cube-card" data-card-idx="2">
+                            <div class="flex items-center justify-between px-5 py-3.5 border-b" style="border-color: var(--cosmic-border);">
+                                <div class="traffic-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+                                <div class="text-xs font-medium" style="color: var(--cosmic-text-muted);">CBCS Exams &middot; SGPA / CGPA</div>
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-400">Automated</span>
+                            </div>
+                            <div class="p-6 flex-1 flex flex-col justify-center space-y-3">
+                                <div class="glass-subcard flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-semibold" style="color: var(--cosmic-text);">Odd Semester CBCS Tabulation</div>
+                                        <div class="text-xs mt-0.5" style="color: var(--cosmic-text-muted);">Automated 10-point SGPA/CGPA &amp; grace moderation</div>
+                                    </div>
+                                    <span class="text-lg font-bold text-emerald-400">9.14 SGPA</span>
+                                </div>
+                                <div class="glass-subcard flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-semibold" style="color: var(--cosmic-text);">Result Turnaround Time</div>
+                                        <div class="text-xs mt-0.5" style="color: var(--cosmic-text-muted);">From answer-sheet entry to portal publish</div>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/20 text-blue-400">&le; 7 Days</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card 3: Fees & Tally -->
+                        <div class="workspace-cube-card" data-card-idx="3">
+                            <div class="flex items-center justify-between px-5 py-3.5 border-b" style="border-color: var(--cosmic-border);">
+                                <div class="traffic-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+                                <div class="text-xs font-medium" style="color: var(--cosmic-text-muted);">Fees &amp; Compliance &middot; Tally XML</div>
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/20 text-cyan-400">Synced</span>
+                            </div>
+                            <div class="p-6 flex-1 flex flex-col justify-center space-y-3">
+                                <div class="glass-subcard flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-semibold" style="color: var(--cosmic-text);">UPI &amp; Gateway Reconciliation</div>
+                                        <div class="text-xs mt-0.5" style="color: var(--cosmic-text-muted);">Instant digital receipt + zero manual ledger leakage</div>
+                                    </div>
+                                    <span class="text-base font-bold text-emerald-400">95% On-Time</span>
+                                </div>
+                                <div class="glass-subcard flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-semibold" style="color: var(--cosmic-text);">Tally XML &amp; NAAC Exports</div>
+                                        <div class="text-xs mt-0.5" style="color: var(--cosmic-text-muted);">1-click statutory audit &amp; university reports</div>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-cyan-500/20 text-cyan-400">&lt; 1 Day</span>
+                                </div>
+                            </div>
+                        </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
-    </section>
+    </div>
+</section>
 
-    <!-- Section 4 — Public Subscription Plans -->
-    <section id="section-plans" class="py-8 space-y-6">
+<!-- ==========================================================================
+     3. 3-LAYER ISOMETRIC GLASS STACK (Clip 2 Part 2)
+     ========================================================================== -->
+<section id="section-architecture" class="py-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            <div class="lg:col-span-6">
+                <div class="iso-stack-stage">
+                    <div class="iso-layer-card active" data-layer="1">
+                        <div class="text-xs font-semibold text-blue-400 mb-1">Layer 01 &middot; Experience</div>
+                        <div class="font-bold text-base" style="color: var(--cosmic-text);">Branded College Portals</div>
+                        <div class="text-xs mt-1" style="color: var(--cosmic-text-muted);">{slug}.yourcms.com &middot; Student, Faculty &amp; Parent</div>
+                    </div>
+                    <div class="iso-layer-card" data-layer="2">
+                        <div class="text-xs font-semibold text-blue-400 mb-1">Layer 02 &middot; Engine</div>
+                        <div class="font-bold text-base" style="color: var(--cosmic-text);">.NET 10 Multi-Tenant API</div>
+                        <div class="text-xs mt-1" style="color: var(--cosmic-text-muted);">Admissions, CBCS, Attendance, Fees &amp; Tally</div>
+                    </div>
+                    <div class="iso-layer-card" data-layer="3">
+                        <div class="text-xs font-semibold text-blue-400 mb-1">Layer 03 &middot; Isolation</div>
+                        <div class="font-bold text-base" style="color: var(--cosmic-text);">SQL Server Row-Level Security</div>
+                        <div class="text-xs mt-1" style="color: var(--cosmic-text-muted);">Strict tenant_id isolation per institution</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-6">
+                <h2 class="cosmic-section-title mb-6">
+                    Three layers between scattered registers and a unified campus
+                </h2>
+
+                <div class="space-y-2">
+                    <button type="button" class="arch-step-item active" data-layer="1">
+                        <span class="arch-step-badge">1</span>
+                        <div>
+                            <div class="font-semibold text-base mb-1" style="color: var(--cosmic-text);">Branded portal per college</div>
+                            <div class="text-sm" style="color: var(--cosmic-text-muted);">Every institution gets its own subdomain, theme color, logo, and role-based dashboards.</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="arch-step-item" data-layer="2">
+                        <span class="arch-step-badge">2</span>
+                        <div>
+                            <div class="font-semibold text-base mb-1" style="color: var(--cosmic-text);">Modular ERP workflows</div>
+                            <div class="text-sm" style="color: var(--cosmic-text-muted);">Enable only the modules your campus needs: Admissions, SIS, Attendance, Exams, Fees, Library, Hostels.</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="arch-step-item" data-layer="3">
+                        <span class="arch-step-badge">3</span>
+                        <div>
+                            <div class="font-semibold text-base mb-1" style="color: var(--cosmic-text);">Database-enforced tenant isolation</div>
+                            <div class="text-sm" style="color: var(--cosmic-text-muted);">SQL Server Row-Level Security guarantees zero cross-college data leakage across every query.</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ==========================================================================
+     4. PUBLIC SUBSCRIPTION PLANS (Live API Data)
+     ========================================================================== -->
+<section id="section-plans" class="py-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-                <h2 class="text-2xl font-bold">Campus Subscription Plans</h2>
-                <p class="text-sm text-[var(--cms-text-muted)]">Live plans from <span class="cms-mono">GET /api/v1/public/plans</span></p>
+                <h2 class="cosmic-section-title">Campus Subscription Plans</h2>
+                <p class="text-sm mt-2" style="color: var(--cosmic-text-muted);">
+                    Live plans from <span class="cms-mono">GET /api/v1/public/plans</span>
+                </p>
             </div>
-            <div class="inline-flex rounded-lg border p-1" style="border-color: var(--cms-border); background: var(--cms-surface);">
-                <button type="button" id="btn-cycle-monthly" onclick="setBillingCycle('Monthly')" class="px-3 py-1.5 rounded-md text-xs font-semibold">Monthly</button>
-                <button type="button" id="btn-cycle-annual" onclick="setBillingCycle('Annual')" class="px-3 py-1.5 rounded-md text-xs font-semibold" style="background: var(--cms-primary); color: var(--cms-on-primary);">Annual</button>
+            <div class="inline-flex rounded-full border p-1 self-start" style="border-color: var(--cosmic-border-strong); background: var(--cosmic-surface);">
+                <button type="button" id="btn-cycle-monthly" onclick="setBillingCycle('Monthly')" class="px-4 py-1.5 rounded-full text-xs font-semibold" style="color: var(--cosmic-text);">Monthly</button>
+                <button type="button" id="btn-cycle-annual" onclick="setBillingCycle('Annual')" class="px-4 py-1.5 rounded-full text-xs font-semibold" style="background: var(--cosmic-pill-bg); color: var(--cosmic-pill-text);">Annual</button>
             </div>
         </div>
 
@@ -209,71 +484,272 @@
         }
         else
         {
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-                @foreach (var p in Model)
-                {
-                    List<string> mods = [];
-                    try { mods = JsonSerializer.Deserialize<List<string>>(p.EnabledModulesJson) ?? []; } catch { }
-                    <div class="cms-card p-6 flex flex-col justify-between gap-5">
-                        <div>
-                            <div class="flex items-center justify-between">
-                                <span class="cms-mono text-xs font-bold px-2 py-0.5 rounded" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@p.Code</span>
-                                <span class="text-xs text-[var(--cms-text-muted)]">@p.MaxStudents.ToString("N0") students</span>
+            var defaultIdx = Model.Count > 1 ? 1 : 0;
+            <div id="pricing13Container" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <!-- Left: Plan Picker Radio Cards -->
+                <div class="lg:col-span-6 space-y-3">
+                    @for (int i = 0; i < Model.Count; i++)
+                    {
+                        var p = Model[i];
+                        bool isSel = i == defaultIdx;
+                        bool isRec = i == 1 || string.Equals(p.Code, "GROWTH", StringComparison.OrdinalIgnoreCase);
+                        List<string> mods = [];
+                        try { mods = JsonSerializer.Deserialize<List<string>>(p.EnabledModulesJson) ?? []; } catch { }
+                        string modsJson = JsonSerializer.Serialize(mods);
+
+                        <button type="button"
+                                class="pricing13-option @(isSel ? "is-selected" : "")"
+                                data-plan-idx="@i"
+                                data-plan-id="@p.PlanId"
+                                data-plan-name="@p.Name"
+                                data-plan-code="@p.Code"
+                                data-plan-desc="@p.Description"
+                                data-plan-recommended="@(isRec ? "true" : "false")"
+                                data-plan-monthly="&#8377;@p.MonthlyPriceInr.ToString("N0")"
+                                data-plan-annual="&#8377;@p.AnnualPriceInr.ToString("N0")"
+                                data-plan-students="@p.MaxStudents.ToString("N0")"
+                                data-plan-staff="@p.MaxStaff.ToString("N0")"
+                                data-plan-storage="@(p.MaxStorageMb / 1024) GB"
+                                data-plan-modules="@modsJson">
+                            <div class="flex items-start gap-3.5 min-w-0">
+                                <span class="pricing13-radio mt-0.5" aria-hidden="true"></span>
+                                <div class="min-w-0">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-bold text-base" style="color: var(--cosmic-text);">@p.Name</span>
+                                        @if (isRec)
+                                        {
+                                            <span class="pricing13-badge">Recommended</span>
+                                        }
+                                    </div>
+                                    <div class="text-xs mt-1 truncate" style="color: var(--cosmic-text-muted);">@p.Description</div>
+                                </div>
                             </div>
-                            <h3 class="text-xl font-bold mt-3">@p.Name</h3>
-                            <p class="text-sm text-[var(--cms-text-muted)] mt-1">@p.Description</p>
-                            <div class="mt-4">
-                                <span class="plan-price text-3xl font-extrabold tabular-nums"
-                                      data-monthly="₹@p.MonthlyPriceInr.ToString("N2")"
-                                      data-annual="₹@p.AnnualPriceInr.ToString("N2")">₹@p.AnnualPriceInr.ToString("N2")</span>
-                                <span class="plan-cycle-lbl text-xs text-[var(--cms-text-muted)]">/ year</span>
+                            <div class="text-right shrink-0">
+                                <div class="plan-price text-xl font-extrabold tabular-nums" style="color: var(--cosmic-text);"
+                                     data-monthly="&#8377;@p.MonthlyPriceInr.ToString("N0")"
+                                     data-annual="&#8377;@p.AnnualPriceInr.ToString("N0")">&#8377;@p.AnnualPriceInr.ToString("N0")</div>
+                                <div class="plan-cycle-lbl text-[11px]" style="color: var(--cosmic-text-muted);">/ year</div>
                             </div>
-                            <div class="mt-4 text-xs space-y-1 text-[var(--cms-text-muted)]">
-                                <div>Up to <strong>@p.MaxStudents.ToString("N0")</strong> students · <strong>@p.MaxStaff.ToString("N0")</strong> staff</div>
-                                <div>Storage: <strong>@(p.MaxStorageMb / 1024) GB</strong></div>
+                        </button>
+                    }
+
+                    <p class="text-xs pt-2" style="color: var(--cosmic-text-muted);">
+                        Every plan includes SQL Server RLS tenant isolation, role-based portals, and encrypted backups.
+                    </p>
+                </div>
+
+                <!-- Right: Live Detail Panel -->
+                @{
+                    var activePlan = Model[defaultIdx];
+                    bool activeRec = defaultIdx == 1 || string.Equals(activePlan.Code, "GROWTH", StringComparison.OrdinalIgnoreCase);
+                    List<string> activeMods = [];
+                    try { activeMods = JsonSerializer.Deserialize<List<string>>(activePlan.EnabledModulesJson) ?? []; } catch { }
+                }
+                <div class="lg:col-span-6">
+                    <div id="pricing13Detail" class="pricing13-detail">
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <h3 id="p13Name" class="text-2xl font-bold" style="color: var(--cosmic-text);">@activePlan.Name</h3>
+                            <span id="p13RecBadge" class="pricing13-badge @(activeRec ? "" : "hidden")">Recommended</span>
+                        </div>
+                        <p id="p13Desc" class="text-sm mt-1.5" style="color: var(--cosmic-text-muted);">@activePlan.Description</p>
+
+                        <div class="mt-5 pb-5 border-b" style="border-color: var(--cosmic-border);">
+                            <span id="p13Price" class="text-4xl font-extrabold tabular-nums" style="color: var(--cosmic-text);">&#8377;@activePlan.AnnualPriceInr.ToString("N0")</span>
+                            <span id="p13Cycle" class="text-sm ml-1" style="color: var(--cosmic-text-muted);">/ year</span>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-4 py-4 border-b" style="border-color: var(--cosmic-border);">
+                            <div>
+                                <div class="text-xs" style="color: var(--cosmic-text-muted);">Students</div>
+                                <div id="p13Students" class="text-sm font-bold tabular-nums mt-0.5" style="color: var(--cosmic-text);">@activePlan.MaxStudents.ToString("N0")</div>
                             </div>
-                            <div class="flex flex-wrap gap-1.5 mt-4">
-                                @foreach (var m in mods)
-                                {
-                                    <span class="px-2 py-0.5 rounded text-[11px] cms-mono font-medium" style="background: var(--cms-surface-2);">@m</span>
-                                }
+                            <div>
+                                <div class="text-xs" style="color: var(--cosmic-text-muted);">Staff</div>
+                                <div id="p13Staff" class="text-sm font-bold tabular-nums mt-0.5" style="color: var(--cosmic-text);">@activePlan.MaxStaff.ToString("N0")</div>
+                            </div>
+                            <div>
+                                <div class="text-xs" style="color: var(--cosmic-text-muted);">Storage</div>
+                                <div id="p13Storage" class="text-sm font-bold tabular-nums mt-0.5" style="color: var(--cosmic-text);">@(activePlan.MaxStorageMb / 1024) GB</div>
                             </div>
                         </div>
-                        <a asp-controller="Onboarding" asp-action="Index" asp-route-planId="@p.PlanId" asp-route-cycle="Annual"
-                           class="cms-btn-primary w-full plan-cta" data-plan-id="@p.PlanId">Choose @p.Name</a>
+
+                        <div class="py-5">
+                            <div class="text-xs font-semibold mb-3" style="color: var(--cosmic-text);">Included modules &amp; capabilities:</div>
+                            <ul id="p13Modules" class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm" style="color: var(--cosmic-text-muted);">
+                                @foreach (var m in activeMods)
+                                {
+                                    <li class="flex items-center gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span class="cms-mono text-xs">@m</span></li>
+                                }
+                            </ul>
+                        </div>
+
+                        <a id="p13Cta" asp-controller="Onboarding" asp-action="Index" asp-route-planId="@activePlan.PlanId" asp-route-cycle="Annual"
+                           class="btn-cosmic-primary w-full">
+                            Start with @activePlan.Name
+                        </a>
+                        <div class="text-center text-xs mt-2.5" style="color: var(--cosmic-text-dim);">
+                            Instant isolated workspace provisioning upon approval.
+                        </div>
                     </div>
-                }
+                </div>
             </div>
         }
-    </section>
+    </div>
+</section>
 
-    <!-- Section 5 — College Workspace Finder -->
-    <section id="section-finder" class="cms-card p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div class="max-w-lg">
-            <h2 class="text-xl font-bold">Already onboarded? Find your college portal</h2>
-            <p class="text-sm text-[var(--cms-text-muted)] mt-1">
-                Enter your college slug (e.g., <span class="cms-mono">anbcrafts</span>) or college code (<span class="cms-mono">ANBCRAFTS</span>) to enter your branded campus portal.
-            </p>
+<!-- ==========================================================================
+     5. COLLEGE WORKSPACE FINDER
+     ========================================================================== -->
+<section id="section-finder" class="py-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <div class="cosmic-glass-card p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div class="max-w-lg">
+                <h2 class="text-xl font-bold" style="color: var(--cosmic-text);">Already onboarded? Find your college portal</h2>
+                <p class="text-sm mt-1.5" style="color: var(--cosmic-text-muted);">
+                    Enter your college slug (e.g., <span class="cms-mono">anbcrafts</span>) or college code (<span class="cms-mono">ANBCRAFTS</span>) to enter your branded campus portal.
+                </p>
+            </div>
+            <form asp-action="ResolveCollege" method="post" class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                @Html.AntiForgeryToken()
+                <input name="query" class="cms-input sm:w-64 !rounded-full !px-4" placeholder="e.g. anbcrafts or ANBCRAFTS" required />
+                <button type="submit" class="btn-cosmic-primary shrink-0">Open College Portal</button>
+            </form>
         </div>
-        <form asp-action="ResolveCollege" method="post" class="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
-            @Html.AntiForgeryToken()
-            <input name="query" class="cms-input sm:w-64" placeholder="e.g. anbcrafts or ANBCRAFTS" required />
-            <button type="submit" class="cms-btn-primary shrink-0">Open College Portal</button>
-        </form>
-    </section>
-</div>
+    </div>
+</section>
+
+<!-- ==========================================================================
+     6. FAQ ACCORDION & CONTACT CARD (Clip 3 Part 1)
+     ========================================================================== -->
+<section class="py-16">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div class="lg:col-span-7 space-y-3">
+                <div class="cosmic-faq-item open">
+                    <button type="button" class="cosmic-faq-btn">
+                        <span>How does multi-tenant isolation work per college?</span>
+                        <span class="cosmic-faq-icon text-lg font-normal">&minus;</span>
+                    </button>
+                    <div class="cosmic-faq-answer">
+                        Every college runs on its own isolated workspace at <span class="cms-mono">{slug}.yourcms.com</span> backed by SQL Server Row-Level Security (RLS) so student, fee, and exam records are strictly scoped to your institution.
+                    </div>
+                </div>
+
+                <div class="cosmic-faq-item">
+                    <button type="button" class="cosmic-faq-btn">
+                        <span>How quickly can we onboard our institution?</span>
+                        <span class="cosmic-faq-icon text-lg font-normal">+</span>
+                    </button>
+                    <div class="cosmic-faq-answer">
+                        Submit your college onboarding request online in under 5 minutes. Once approved by the platform team, your branded portal and admin credentials are provisioned automatically.
+                    </div>
+                </div>
+
+                <div class="cosmic-faq-item">
+                    <button type="button" class="cosmic-faq-btn">
+                        <span>Does it support CBCS grading and Tally XML export?</span>
+                        <span class="cosmic-faq-icon text-lg font-normal">+</span>
+                    </button>
+                    <div class="cosmic-faq-answer">
+                        Yes. Built-in 10-point SGPA/CGPA CBCS tabulation publishes results within 7 days, and fee receipts reconcile directly for Tally XML and NAAC/AICTE exports.
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-5">
+                <div class="cosmic-glass-card p-7 h-full flex flex-col justify-between gap-6">
+                    <div>
+                        <div class="text-xs font-semibold text-blue-400 mb-2">Onboarding &amp; Support</div>
+                        <h3 class="text-2xl font-bold mb-2" style="color: var(--cosmic-text);">Something else?</h3>
+                        <p class="text-sm leading-relaxed" style="color: var(--cosmic-text-muted);">
+                            Ready to launch your college portal or check the status of an existing onboarding request?
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap gap-3">
+                        <a asp-controller="Onboarding" asp-action="Index" class="btn-cosmic-primary">Onboard College &rarr;</a>
+                        <a asp-controller="Onboarding" asp-action="Track" class="btn-cosmic-ghost">Track Request</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ==========================================================================
+     7. CLOSING CTA & GIANT WATERMARK FOOTER (Clip 3 Part 2)
+     ========================================================================== -->
+<section class="cosmic-closing-cta">
+    <div class="cosmic-light-rays" aria-hidden="true"></div>
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 relative z-10">
+        <h2 class="cosmic-hero-title mb-4">
+            Close the registers with your<br class="hidden sm:inline" />
+            entire campus unified
+        </h2>
+        <p class="cosmic-hero-subtitle mb-8">
+            Launch your isolated college ERP in minutes with Admissions, SIS 360&deg;, Attendance, CBCS Exams, and Fees.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-3">
+            <a asp-controller="Onboarding" asp-action="Index" class="btn-cosmic-primary">Onboard Your College &rarr;</a>
+            <a asp-controller="Account" asp-action="Login" class="btn-cosmic-ghost">Sign In to Portal</a>
+        </div>
+    </div>
+</section>
+
+<footer class="cosmic-footer">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-8 mb-10">
+            <div class="col-span-2">
+                <div class="flex items-center gap-2.5 mb-3">
+                    <span class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs"
+                          style="background: var(--cosmic-pill-bg); color: var(--cosmic-pill-text);">CMS</span>
+                    <span class="font-bold text-base" style="color: var(--cosmic-text);">AnbCrafts CMS</span>
+                </div>
+                <p class="text-xs max-w-xs leading-relaxed" style="color: var(--cosmic-text-muted);">
+                    Unified multi-tenant College ERP engineered on .NET 10 and SQL Server Row-Level Security.
+                </p>
+            </div>
+            <div>
+                <div class="text-xs font-semibold uppercase tracking-wider mb-3" style="color: var(--cosmic-text);">Platform</div>
+                <ul class="space-y-2 text-xs">
+                    <li><a href="#section-workspace" class="hover:underline">Workspace</a></li>
+                    <li><a href="#section-architecture" class="hover:underline">Architecture</a></li>
+                    <li><a href="#section-plans" class="hover:underline">Plans</a></li>
+                </ul>
+            </div>
+            <div>
+                <div class="text-xs font-semibold uppercase tracking-wider mb-3" style="color: var(--cosmic-text);">Onboarding</div>
+                <ul class="space-y-2 text-xs">
+                    <li><a asp-controller="Onboarding" asp-action="Index" class="hover:underline">Onboard College</a></li>
+                    <li><a asp-controller="Onboarding" asp-action="Track" class="hover:underline">Track Request</a></li>
+                    <li><a href="#section-finder" class="hover:underline">Find College</a></li>
+                </ul>
+            </div>
+            <div>
+                <div class="text-xs font-semibold uppercase tracking-wider mb-3" style="color: var(--cosmic-text);">Access</div>
+                <ul class="space-y-2 text-xs">
+                    <li><a asp-controller="Account" asp-action="Login" class="hover:underline">Sign In</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="text-xs pt-6 border-t" style="border-color: var(--cosmic-border); color: var(--cosmic-text-dim);">
+            &copy; @DateTime.UtcNow.Year AnbCrafts CMS. All rights reserved.
+        </div>
+    </div>
+</footer>
 
 @section Scripts {
 <script>
+    window.currentBillingCycle = 'Annual';
     function setBillingCycle(cycle) {
+        window.currentBillingCycle = cycle;
         const isAnnual = cycle === 'Annual';
         const bm = document.getElementById('btn-cycle-monthly');
         const ba = document.getElementById('btn-cycle-annual');
         if (bm && ba) {
-            ba.style.background = isAnnual ? 'var(--cms-primary)' : 'transparent';
-            ba.style.color = isAnnual ? 'var(--cms-on-primary)' : 'var(--cms-text)';
-            bm.style.background = !isAnnual ? 'var(--cms-primary)' : 'transparent';
-            bm.style.color = !isAnnual ? 'var(--cms-on-primary)' : 'var(--cms-text)';
+            ba.style.background = isAnnual ? 'var(--cosmic-pill-bg)' : 'transparent';
+            ba.style.color = isAnnual ? 'var(--cosmic-pill-text)' : 'var(--cosmic-text)';
+            bm.style.background = !isAnnual ? 'var(--cosmic-pill-bg)' : 'transparent';
+            bm.style.color = !isAnnual ? 'var(--cosmic-pill-text)' : 'var(--cosmic-text)';
         }
         document.querySelectorAll('.plan-price').forEach(el => {
             el.textContent = isAnnual ? el.dataset.annual : el.dataset.monthly;
@@ -281,9 +757,43 @@
         document.querySelectorAll('.plan-cycle-lbl').forEach(el => {
             el.textContent = isAnnual ? '/ year' : '/ month';
         });
-        document.querySelectorAll('.plan-cta').forEach(a => {
-            a.href = `/Onboarding?planId=${a.dataset.planId}&cycle=${cycle}`;
+        const selected = document.querySelector('.pricing13-option.is-selected');
+        if (selected) {
+            const p13Price = document.getElementById('p13Price');
+            const p13Cycle = document.getElementById('p13Cycle');
+            const p13Cta = document.getElementById('p13Cta');
+            if (p13Price) p13Price.textContent = isAnnual ? selected.dataset.planAnnual : selected.dataset.planMonthly;
+            if (p13Cycle) p13Cycle.textContent = isAnnual ? '/ year' : '/ month';
+            if (p13Cta) p13Cta.href = `/Onboarding?planId=${selected.dataset.planId}&cycle=${cycle}`;
+        }
+    }
+</script>
+<script type="module">
+    import { mountSideRays } from '@Url.Content("~/js/side-rays.js")';
+
+    const isLight = () => document.documentElement.getAttribute('data-theme') === 'light';
+    const raysHost = document.getElementById('sideRaysHost');
+
+    let raysCtrl = null;
+    if (raysHost) {
+        raysCtrl = mountSideRays(raysHost, {
+            rayColor1: '#3b82f6',
+            rayColor2: '#22d3ee',
+            origin: 'top-right',
+            blend: 0.72,
+            intensity: 2.3,
+            spread: 4.8,
+            density: 8,
+            falloff: 0.95,
+            dust: 0.25,
+            lightMode: isLight(),
+            opacity: 0.92
         });
     }
+
+    const themeObserver = new MutationObserver(() => {
+        raysCtrl?.update({ lightMode: isLight() });
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 </script>
 }

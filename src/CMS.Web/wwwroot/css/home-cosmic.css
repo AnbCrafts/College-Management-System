@@ -1,0 +1,924 @@
+/* ==========================================================================
+   AnbCrafts CMS — Cosmic Outer Main Dashboard (Dark-First + Light Toggle)
+   Scoped to body[data-cms-landing="true"] so inner tenant portals stay untouched.
+   ========================================================================== */
+
+body[data-cms-landing="true"] {
+    --cosmic-bg: #030712;
+    --cosmic-surface: rgba(12, 20, 38, 0.74);
+    --cosmic-surface-hover: rgba(20, 32, 58, 0.88);
+    --cosmic-border: rgba(255, 255, 255, 0.09);
+    --cosmic-border-strong: rgba(255, 255, 255, 0.17);
+    --cosmic-text: #f8fafc;
+    --cosmic-text-muted: #94a3b8;
+    --cosmic-text-dim: #64748b;
+    --cosmic-accent: #3b82f6;
+    --cosmic-accent-glow: rgba(59, 130, 246, 0.35);
+    --cosmic-pill-bg: #ffffff;
+    --cosmic-pill-text: #030712;
+    --cosmic-watermark: rgba(255, 255, 255, 0.035);
+    --cosmic-ray-1: rgba(37, 99, 235, 0.24);
+    --cosmic-ray-2: rgba(14, 165, 233, 0.14);
+
+    background-color: var(--cosmic-bg) !important;
+    color: var(--cosmic-text) !important;
+    overflow-x: hidden;
+    transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] {
+    --cosmic-bg: #eef6ff;
+    --cosmic-surface: linear-gradient(145deg, #f8fbff 0%, #e6f0ff 55%, #dff0fe 100%);
+    --cosmic-surface-hover: rgba(219, 234, 254, 0.72);
+    --cosmic-border: rgba(37, 99, 235, 0.14);
+    --cosmic-border-strong: rgba(37, 99, 235, 0.24);
+    --cosmic-text: #0f172a;
+    --cosmic-text-muted: #475569;
+    --cosmic-text-dim: #64748b;
+    --cosmic-accent: #2563eb;
+    --cosmic-accent-glow: rgba(37, 99, 235, 0.22);
+    --cosmic-pill-bg: #0f172a;
+    --cosmic-pill-text: #ffffff;
+    --cosmic-watermark: rgba(15, 23, 42, 0.045);
+    --cosmic-ray-1: rgba(37, 99, 235, 0.16);
+    --cosmic-ray-2: rgba(14, 165, 233, 0.12);
+
+    background: radial-gradient(circle at 15% 25%, rgba(191, 219, 254, 0.55) 0%, transparent 55%),
+                linear-gradient(135deg, #eff6ff 0%, #e0f2fe 50%, #f0f9ff 100%) !important;
+}
+
+/* Header on Public Landing */
+body[data-cms-landing="true"] > header {
+    background: rgba(3, 7, 18, 0.72) !important;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-color: var(--cosmic-border) !important;
+    color: var(--cosmic-text) !important;
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] > header {
+    background: rgba(255, 255, 255, 0.84) !important;
+}
+
+body[data-cms-landing="true"] > header .cms-btn-primary {
+    background: var(--cosmic-pill-bg) !important;
+    color: var(--cosmic-pill-text) !important;
+    border-radius: 9999px !important;
+}
+
+body[data-cms-landing="true"] > header .cms-btn-secondary {
+    background: var(--cosmic-surface) !important;
+    color: var(--cosmic-text) !important;
+    border-color: var(--cosmic-border-strong) !important;
+    border-radius: 9999px !important;
+}
+
+/* ==========================================================================
+   1. COSMIC HERO & 3D LAPTOP STAGE (Clip 1)
+   ========================================================================== */
+.cosmic-hero {
+    position: relative;
+    padding: 5.5rem 0 4rem;
+    min-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: clip;
+}
+
+.cosmic-particles-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+}
+
+body[data-cms-landing="true"] > main {
+    position: relative;
+}
+
+body[data-cms-landing="true"] > main > section,
+body[data-cms-landing="true"] > main > footer {
+    position: relative;
+    z-index: 1;
+}
+
+.side-rays {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.side-rays__canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.cosmic-light-rays {
+    position: absolute;
+    inset: -20% -10% auto -10%;
+    height: 110%;
+    background:
+        radial-gradient(ellipse 65% 50% at 50% 0%, var(--cosmic-ray-1) 0%, transparent 70%),
+        radial-gradient(ellipse 45% 40% at 22% 28%, var(--cosmic-ray-2) 0%, transparent 68%),
+        radial-gradient(ellipse 45% 40% at 78% 24%, var(--cosmic-ray-1) 0%, transparent 68%);
+    pointer-events: none;
+    z-index: 0;
+}
+
+.cosmic-pill-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.42rem 1rem;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--cosmic-surface);
+    border: 1px solid var(--cosmic-border-strong);
+    color: var(--cosmic-text);
+    backdrop-filter: blur(12px);
+}
+
+.cosmic-pill-badge .dot-live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #22d3ee;
+    box-shadow: 0 0 10px #22d3ee;
+}
+
+.cosmic-hero-title {
+    font-size: clamp(2.4rem, 5.2vw, 4.3rem);
+    font-weight: 700;
+    line-height: 1.07;
+    letter-spacing: -0.035em;
+    color: var(--cosmic-text);
+}
+
+.cosmic-hero-subtitle {
+    font-size: clamp(1rem, 1.45vw, 1.15rem);
+    line-height: 1.65;
+    color: var(--cosmic-text-muted);
+    max-width: 640px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.btn-cosmic-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    padding: 0.82rem 1.7rem;
+    border-radius: 9999px;
+    font-weight: 600;
+    font-size: 0.92rem;
+    background: var(--cosmic-pill-bg);
+    color: var(--cosmic-pill-text);
+    border: 1px solid transparent;
+    text-decoration: none;
+    box-shadow: 0 12px 35px -8px var(--cosmic-accent-glow);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+    cursor: pointer;
+}
+
+.btn-cosmic-primary:hover {
+    transform: translateY(-2px);
+    opacity: 0.93;
+}
+
+.btn-cosmic-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.82rem 1.45rem;
+    border-radius: 9999px;
+    font-weight: 500;
+    font-size: 0.92rem;
+    background: var(--cosmic-surface);
+    color: var(--cosmic-text);
+    border: 1px solid var(--cosmic-border-strong);
+    text-decoration: none;
+    backdrop-filter: blur(12px);
+    transition: background 0.2s ease, transform 0.2s ease;
+    cursor: pointer;
+}
+
+.btn-cosmic-ghost:hover {
+    background: var(--cosmic-surface-hover);
+    transform: translateY(-2px);
+}
+
+.cosmic-scroll-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.82rem;
+    color: var(--cosmic-text-dim);
+    animation: cosmicFloat 2.6s ease-in-out infinite;
+}
+
+@keyframes cosmicFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(5px); }
+}
+
+/* 3D Laptop Sticky Scroll Stage */
+.cosmic-laptop-stage {
+    position: relative;
+    width: 100%;
+    max-width: 1000px;
+    margin: 0 auto;
+    z-index: 2;
+}
+
+@media (min-width: 1024px) {
+    .cosmic-laptop-stage {
+        min-height: 175vh;
+    }
+
+    .cosmic-laptop-sticky {
+        position: sticky;
+        top: 5.5rem;
+        perspective: 1800px;
+    }
+}
+
+.cosmic-watermark-bg {
+    position: absolute;
+    top: -13%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: clamp(4.5rem, 13vw, 10.5rem);
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    color: var(--cosmic-watermark);
+    pointer-events: none;
+    white-space: nowrap;
+    user-select: none;
+    z-index: 0;
+}
+
+.cosmic-laptop-wrapper {
+    position: relative;
+    z-index: 2;
+    perspective: 1800px;
+    transform-style: preserve-3d;
+}
+
+.cosmic-laptop-lid {
+    position: relative;
+    background: linear-gradient(145deg, #4b5262 0%, #262a34 30%, #14171f 75%, #373d4a 100%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 22px 22px 10px 10px;
+    padding: 4px 4px 5px;
+    box-shadow:
+        0 45px 95px -22px rgba(0, 0, 0, 0.8),
+        inset 0 1px 1px rgba(255, 255, 255, 0.28),
+        0 0 75px -20px var(--cosmic-accent-glow);
+    transform-origin: center center;
+    transform-style: preserve-3d;
+    transform: rotateX(-178deg) scale(0.94);
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+    will-change: transform;
+}
+
+.cosmic-laptop-bezel {
+    background: #050608;
+    border-radius: 18px 18px 6px 6px;
+    padding: 12px 12px 14px;
+    position: relative;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+
+.cosmic-laptop-back {
+    position: absolute;
+    inset: 0;
+    border-radius: 22px 22px 10px 10px;
+    background:
+        radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.35) 0%, transparent 60%),
+        linear-gradient(145deg, #dfe4ec 0%, #b8c0ce 36%, #8e97a8 72%, #c9d0dc 100%);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow:
+        inset 0 2px 4px rgba(255, 255, 255, 0.65),
+        inset 0 -3px 8px rgba(15, 23, 42, 0.25),
+        0 30px 60px -18px rgba(0, 0, 0, 0.55);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transform: rotateX(180deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cosmic-laptop-back-logo {
+    width: 68px;
+    height: 68px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: rotateX(180deg);
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+}
+
+.cosmic-laptop-notch-cam {
+    width: 118px;
+    height: 18px;
+    background: #050608;
+    border-radius: 0 0 10px 10px;
+    margin: -12px auto 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    position: relative;
+    z-index: 5;
+}
+
+.cosmic-laptop-camera {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #38bdf8 0%, #0f172a 55%, #020617 100%);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.cosmic-laptop-screen {
+    background: radial-gradient(circle at 18% 15%, #16223a 0%, #090f1d 60%, #040812 100%);
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 1.15rem;
+    color: #f8fafc;
+    opacity: 0.35;
+    transition: opacity 0.25s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.cosmic-laptop-screen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(125deg, rgba(255, 255, 255, 0.06) 0%, transparent 42%);
+    pointer-events: none;
+}
+
+.cosmic-laptop-hinge {
+    width: 82%;
+    height: 9px;
+    margin: -2px auto 0;
+    background: linear-gradient(180deg, #090b10 0%, #272b35 50%, #090b10 100%);
+    border-radius: 0 0 4px 4px;
+    position: relative;
+    z-index: 3;
+}
+
+.cosmic-laptop-deck {
+    width: 108%;
+    margin-left: -4%;
+    background: linear-gradient(180deg, #4b5160 0%, #313642 42%, #1f232c 88%, #151820 100%);
+    border-radius: 6px 6px 18px 18px;
+    border-top: 1px solid rgba(255, 255, 255, 0.35);
+    padding: 10px 56px 14px;
+    transform-origin: top center;
+    transform: rotateX(85deg) scaleY(0.15);
+    opacity: 0;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    box-shadow:
+        0 32px 55px -12px rgba(0, 0, 0, 0.78),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.55);
+    position: relative;
+}
+
+.cosmic-laptop-deck-inner {
+    display: grid;
+    grid-template-columns: 28px 1fr 28px;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.cosmic-laptop-speaker {
+    height: 52px;
+    border-radius: 4px;
+    background-image: radial-gradient(rgba(0, 0, 0, 0.55) 1px, transparent 1px);
+    background-size: 3px 3px;
+    opacity: 0.65;
+}
+
+.cosmic-laptop-keyboard-well {
+    background: #11141b;
+    border-radius: 6px;
+    padding: 4px;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.cosmic-key-row {
+    display: flex;
+    gap: 3px;
+}
+
+.cosmic-key-row span {
+    flex: 1;
+    height: 8px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #252932 0%, #181b22 100%);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.cosmic-key-row span.key-wide { flex: 1.7; }
+.cosmic-key-row span.key-space { flex: 5.5; }
+
+.cosmic-laptop-trackpad {
+    width: 28%;
+    height: 22px;
+    margin: 0 auto;
+    border-radius: 6px;
+    border: 1px solid rgba(0, 0, 0, 0.45);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.cosmic-laptop-lip-notch {
+    width: 96px;
+    height: 4px;
+    margin: 8px auto -14px;
+    border-radius: 4px 4px 0 0;
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.laptop-app-window {
+    background: rgba(11, 18, 34, 0.9);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 1.15rem;
+}
+
+.traffic-dots {
+    display: inline-flex;
+    gap: 6px;
+}
+
+.traffic-dots span {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.traffic-dots .dot-r { background: #ef4444; }
+.traffic-dots .dot-y { background: #f59e0b; }
+.traffic-dots .dot-g { background: #10b981; }
+
+/* ==========================================================================
+   2. 4-STEP INTERACTIVE WORKSPACE (Clip 2 Part 1)
+   ========================================================================== */
+.cosmic-section-title {
+    font-size: clamp(1.9rem, 3.6vw, 2.95rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.12;
+    color: var(--cosmic-text);
+}
+
+.workspace-step-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.05rem 1.2rem;
+    border-radius: 14px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background 0.25s ease, border-color 0.25s ease, opacity 0.25s ease;
+    opacity: 0.5;
+    text-align: left;
+    background: transparent;
+    width: 100%;
+}
+
+.workspace-step-item:hover { opacity: 0.85; }
+
+.workspace-step-item.active {
+    opacity: 1;
+    background: linear-gradient(135deg, rgba(30, 58, 138, 0.52) 0%, rgba(15, 23, 42, 0.9) 100%);
+    border-color: rgba(59, 130, 246, 0.42);
+    box-shadow: 0 12px 30px -12px rgba(37, 99, 235, 0.35);
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] .workspace-step-item.active {
+    background: linear-gradient(135deg, rgba(219, 234, 254, 0.92) 0%, rgba(224, 242, 254, 0.88) 100%);
+    border-color: rgba(37, 99, 235, 0.32);
+    box-shadow: 0 12px 28px -12px rgba(37, 99, 235, 0.22);
+}
+
+.workspace-step-desc {
+    display: none;
+    color: var(--cosmic-text-muted);
+}
+
+.workspace-step-item.active .workspace-step-desc {
+    display: block;
+}
+
+.workspace-preview-window {
+    background: var(--cosmic-surface);
+    border: 1px solid var(--cosmic-border-strong);
+    border-radius: 18px;
+    overflow: hidden;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 24px 55px -20px rgba(15, 23, 42, 0.28);
+    min-height: 410px;
+    display: flex;
+    flex-direction: column;
+}
+
+@media (min-width: 1024px) {
+    .workspace-scroll-section {
+        min-height: 260vh;
+        position: relative;
+    }
+
+    .workspace-sticky-stage {
+        position: sticky;
+        top: 5.25rem;
+        min-height: calc(100vh - 6.5rem);
+        display: flex;
+        align-items: center;
+    }
+}
+
+.workspace-cube-viewport {
+    position: relative;
+    perspective: 1600px;
+    height: 430px;
+}
+
+.workspace-cube-rotor {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 0.14s ease-out;
+    will-change: transform;
+}
+
+.workspace-cube-card {
+    position: absolute;
+    inset: 0;
+    background: rgba(11, 22, 46, 0.86);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: 1px solid rgba(96, 165, 250, 0.24);
+    border-radius: 18px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    box-shadow: 0 24px 55px -20px rgba(2, 6, 23, 0.55);
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] .workspace-cube-card {
+    background: rgba(232, 243, 255, 0.86);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border-color: rgba(37, 99, 235, 0.22);
+    box-shadow: 0 22px 48px -20px rgba(37, 99, 235, 0.22);
+}
+
+.workspace-cube-card[data-card-idx="0"] { transform: rotateX(0deg) translateZ(215px); }
+.workspace-cube-card[data-card-idx="1"] { transform: rotateX(-90deg) translateZ(215px); }
+.workspace-cube-card[data-card-idx="2"] { transform: rotateX(-180deg) translateZ(215px); }
+.workspace-cube-card[data-card-idx="3"] { transform: rotateX(-270deg) translateZ(215px); }
+
+.glass-subcard {
+    background: rgba(15, 28, 56, 0.78);
+    border: 1px solid rgba(96, 165, 250, 0.16);
+    border-radius: 12px;
+    padding: 0.95rem 1.1rem;
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] .glass-subcard {
+    background: rgba(244, 249, 255, 0.82);
+    border-color: rgba(37, 99, 235, 0.16);
+}
+
+.workspace-pane {
+    display: none;
+    animation: cosmicFadeIn 0.28s ease;
+}
+
+.workspace-pane.active { display: block; }
+
+@keyframes cosmicFadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.glass-subcard {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--cosmic-border);
+    border-radius: 12px;
+    padding: 0.95rem 1.1rem;
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] .glass-subcard {
+    background: rgba(15, 23, 42, 0.03);
+}
+
+/* ==========================================================================
+   3. 3-LAYER ISOMETRIC GLASS STACK (Clip 2 Part 2)
+   ========================================================================== */
+.iso-stack-stage {
+    position: relative;
+    min-height: 380px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    perspective: 1200px;
+    padding: 1.5rem 0;
+}
+
+.iso-layer-card {
+    width: 86%;
+    max-width: 390px;
+    padding: 1.25rem 1.45rem;
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid var(--cosmic-border-strong);
+    backdrop-filter: blur(16px);
+    transform: rotateX(48deg) rotateZ(-26deg);
+    box-shadow: 0 22px 45px -15px rgba(0, 0, 0, 0.65);
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease;
+    cursor: pointer;
+    margin-top: -36px;
+    opacity: 0.62;
+    position: relative;
+}
+
+.iso-layer-card:first-child { margin-top: 0; z-index: 3; }
+.iso-layer-card:nth-child(2) { z-index: 2; }
+.iso-layer-card:nth-child(3) { z-index: 1; }
+
+html[data-theme="light"] body[data-cms-landing="true"] .iso-layer-card {
+    background: rgba(255, 255, 255, 0.94);
+}
+
+.iso-layer-card.active {
+    opacity: 1;
+    border-color: var(--cosmic-accent);
+    box-shadow: 0 28px 55px -12px var(--cosmic-accent-glow);
+    transform: rotateX(45deg) rotateZ(-24deg) translateY(-10px) scale(1.03);
+}
+
+.arch-step-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.05rem 1.15rem;
+    border-radius: 14px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.25s ease;
+    opacity: 0.55;
+    background: transparent;
+    width: 100%;
+    text-align: left;
+}
+
+.arch-step-item.active {
+    opacity: 1;
+    background: var(--cosmic-surface);
+    border-color: var(--cosmic-border-strong);
+}
+
+.arch-step-badge {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--cosmic-text-muted);
+    flex-shrink: 0;
+}
+
+.arch-step-item.active .arch-step-badge {
+    background: var(--cosmic-accent);
+    color: #ffffff;
+    box-shadow: 0 0 18px var(--cosmic-accent-glow);
+}
+
+/* ==========================================================================
+   4. PLANS, FINDER, FAQ & FOOTER (Clip 3)
+   ========================================================================== */
+.cosmic-glass-card {
+    background: var(--cosmic-surface);
+    border: 1px solid var(--cosmic-border-strong);
+    border-radius: 16px;
+    backdrop-filter: blur(14px);
+}
+
+/* Pricing 13 — Plan Picker + Live Detail Panel */
+.pricing13-option {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.15rem 1.3rem;
+    border-radius: 16px;
+    background: rgba(11, 22, 46, 0.72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: 1px solid var(--cosmic-border);
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pricing13-option:hover {
+    border-color: var(--cosmic-border-strong);
+    transform: translateY(-1px);
+}
+
+.pricing13-option.is-selected {
+    background: rgba(15, 31, 66, 0.9);
+    border: 2px solid var(--cosmic-accent);
+    box-shadow: 0 14px 32px -12px var(--cosmic-accent-glow);
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] .pricing13-option {
+    background: rgba(236, 245, 255, 0.78);
+    border-color: rgba(37, 99, 235, 0.16);
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] .pricing13-option.is-selected {
+    background: rgba(232, 243, 255, 0.95);
+    border: 2px solid #0f172a;
+    box-shadow: 0 14px 30px -14px rgba(15, 23, 42, 0.22);
+}
+
+.pricing13-radio {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2px solid var(--cosmic-text-dim);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: border-color 0.2s ease;
+}
+
+.pricing13-option.is-selected .pricing13-radio {
+    border-color: var(--cosmic-accent);
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] .pricing13-option.is-selected .pricing13-radio {
+    border-color: #0f172a;
+}
+
+.pricing13-radio::after {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--cosmic-accent);
+    transform: scale(0);
+    transition: transform 0.18s ease;
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] .pricing13-option.is-selected .pricing13-radio::after {
+    background: #0f172a;
+}
+
+.pricing13-option.is-selected .pricing13-radio::after {
+    transform: scale(1);
+}
+
+.pricing13-detail {
+    background: rgba(11, 22, 46, 0.86);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: 1px solid rgba(96, 165, 250, 0.24);
+    border-radius: 18px;
+    padding: 1.75rem;
+    box-shadow: 0 24px 55px -20px rgba(2, 6, 23, 0.55);
+}
+
+html[data-theme="light"] body[data-cms-landing="true"] .pricing13-detail {
+    background: rgba(232, 243, 255, 0.88);
+    border-color: rgba(37, 99, 235, 0.22);
+    box-shadow: 0 22px 48px -20px rgba(37, 99, 235, 0.2);
+}
+
+.pricing13-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.6rem;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: var(--cosmic-pill-bg);
+    color: var(--cosmic-pill-text);
+}
+
+.pricing13-badge.hidden {
+    display: none;
+}
+
+.cosmic-faq-item {
+    background: var(--cosmic-surface);
+    border: 1px solid var(--cosmic-border);
+    border-radius: 12px;
+    overflow: hidden;
+    transition: border-color 0.2s ease;
+}
+
+.cosmic-faq-item.open { border-color: var(--cosmic-border-strong); }
+
+.cosmic-faq-btn {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    padding: 1.05rem 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--cosmic-text);
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.cosmic-faq-answer {
+    display: none;
+    padding: 0 1.25rem 1.1rem;
+    color: var(--cosmic-text-muted);
+    font-size: 0.88rem;
+    line-height: 1.6;
+}
+
+.cosmic-faq-item.open .cosmic-faq-answer { display: block; }
+
+.cosmic-closing-cta {
+    position: relative;
+    padding: 5.5rem 0;
+    text-align: center;
+    overflow: hidden;
+    border-top: 1px solid var(--cosmic-border);
+}
+
+.cosmic-footer {
+    position: relative;
+    overflow: hidden;
+    border-top: 1px solid var(--cosmic-border);
+    padding: 3.5rem 0 5.5rem;
+    color: var(--cosmic-text-muted);
+}
+
+.cosmic-footer::after {
+    content: "AnbCrafts";
+    position: absolute;
+    left: 50%;
+    bottom: -0.22em;
+    transform: translateX(-50%);
+    font-size: clamp(4.5rem, 15vw, 13rem);
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    color: var(--cosmic-watermark);
+    pointer-events: none;
+    white-space: nowrap;
+    line-height: 1;
+    user-select: none;
+}
+
+@media (max-width: 767.98px) {
+    .iso-layer-card {
+        width: 94%;
+        transform: rotateX(35deg) rotateZ(-14deg);
+    }
+}
