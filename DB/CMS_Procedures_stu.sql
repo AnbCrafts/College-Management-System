@@ -883,7 +883,7 @@ BEGIN
 
             IF @@ROWCOUNT = 0 THROW 50009, 'Concurrency conflict on Students.', 1;
         END
-        ELSE IF @Action = 'UpdateStatus'
+        ELSE IF @Action IN ('UpdateStatus', 'ChangeStatus')
         BEGIN
             IF @Status NOT IN ('Active','Detained','Transferred','Dropped','PassedOut')
                 THROW 50004, 'Invalid student lifecycle status.', 1;

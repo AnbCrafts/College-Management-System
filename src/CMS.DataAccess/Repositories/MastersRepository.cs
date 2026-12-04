@@ -208,8 +208,8 @@ public sealed class MastersRepository : IMastersRepository
         Website = r.GetNullableString("Website"),
         PrimaryColorHex = r.GetString("PrimaryColorHex"),
         Settings = r.GetString("Settings"),
-        UpdatedBy = r.GetNullableString("updatedBy"),
-        UpdatedAt = r.GetNullableDateTime("updatedAt"),
+        UpdatedBy = r.HasColumn("updatedBy") ? r.GetNullableString("updatedBy") : null,
+        UpdatedAt = r.HasColumn("updatedAt") ? r.GetNullableDateTime("updatedAt") : null,
         RowVersion = r.GetNullableBytes("rowVersion")
     };
 

@@ -1060,7 +1060,7 @@ BEGIN
 
         COMMIT TRANSACTION;
 
-        SELECT InstitutionId, Name, Address, LogoPath, Email, Phone, Website, PrimaryColorHex, Settings, rowVersion
+        SELECT InstitutionId, Name, Address, LogoPath, Email, Phone, Website, PrimaryColorHex, Settings, updatedBy, updatedAt, rowVersion
         FROM CMS.InstitutionProfile
         WHERE InstitutionId = @InstId;
     END TRY

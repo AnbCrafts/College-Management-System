@@ -197,7 +197,7 @@ public sealed class StudentsRepository : IStudentsRepository
                     {
                         dto.Results.Add(new StudentResultSummaryDto
                         {
-                            ResultId = reader.GetInt64("ResultId"),
+                            ResultId = Convert.ToInt64(reader.GetValue(reader.GetOrdinal("ResultId"))),
                             ExamId = reader.GetInt32("ExamId"),
                             ExamName = reader.GetString("ExamName"),
                             SemesterNo = reader.GetByte("SemesterNo"),
@@ -206,7 +206,7 @@ public sealed class StudentsRepository : IStudentsRepository
                             Sgpa = reader.GetDecimal("Sgpa"),
                             Cgpa = reader.GetDecimal("Cgpa"),
                             ResultStatus = reader.GetString("ResultStatus"),
-                            BacklogCount = reader.GetInt32("BacklogCount")
+                            BacklogCount = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("BacklogCount")))
                         });
                     }
                 }
@@ -217,8 +217,8 @@ public sealed class StudentsRepository : IStudentsRepository
                     {
                         dto.FeeDemands.Add(new StudentFeeSummaryDto
                         {
-                            DemandId = reader.GetInt64("DemandId"),
-                            Term = reader.GetString("Term"),
+                            DemandId = Convert.ToInt64(reader.GetValue(reader.GetOrdinal("DemandId"))),
+                            Term = Convert.ToString(reader.GetValue(reader.GetOrdinal("Term"))) ?? string.Empty,
                             FeeHeadCode = reader.GetString("FeeHeadCode"),
                             FeeHeadName = reader.GetString("FeeHeadName"),
                             Amount = reader.GetDecimal("Amount"),
@@ -284,7 +284,7 @@ public sealed class StudentsRepository : IStudentsRepository
         return _sql.ExecuteNonQueryAsync(
             StoredProcedures.StuStudentUpsertAndStatus,
             [
-                SqlHelper.Param("@Action", SqlDbType.VarChar, "ChangeStatus"),
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "UpdateStatus"),
                 SqlHelper.Param("@StudentId", SqlDbType.Int, studentId),
                 SqlHelper.Param("@Status", SqlDbType.VarChar, status),
                 SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
