@@ -65,7 +65,7 @@ public sealed class AuthRepository : IAuthRepository
                     user = new Users
                     {
                         UserId = reader.GetInt32("UserId"),
-                        TenantId = reader.HasColumn("TenantId") ? reader.GetInt32("TenantId") : 1,
+                        TenantId = reader.HasColumn("TenantId") ? reader.GetInt32("TenantId") : 0,
                         UserName = reader.GetString("UserName"),
                         Email = reader.GetNullableString("Email"),
                         PasswordHash = reader.GetString("PasswordHash"),
@@ -352,7 +352,7 @@ public sealed class AuthRepository : IAuthRepository
                     dto = new AuthenticatedUserDto
                     {
                         UserId = reader.GetInt32("UserId"),
-                        TenantId = reader.HasColumn("TenantId") ? reader.GetInt32("TenantId") : 1,
+                        TenantId = reader.HasColumn("TenantId") ? reader.GetInt32("TenantId") : 0,
                         UserName = reader.GetString("UserName"),
                         Email = reader.GetNullableString("Email"),
                         MustChangePassword = reader.GetBoolean("MustChangePassword"),

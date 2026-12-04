@@ -575,7 +575,7 @@ BEGIN
             THROW 50001, 'Onboarding request not found.', 1;
 
         IF @CurrentStatus <> 'PendingApproval'
-            THROW 50003, 'Onboarding request has already been processed.', 1;
+            THROW 50002, 'Onboarding request has already been processed.', 1;
 
         IF @RowVer IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM CMS.TenantOnboardingRequests

@@ -64,19 +64,11 @@ public sealed class TenantResolutionMiddleware
             if (claimTenantId <= 0)
                 throw DomainException.Forbidden("Missing tenant scope in authentication token.", "TENANT_REQUIRED");
 
-            if (tenantContext.TenantId != claimTenantId || tenantContext.TenantSlug is null)
-            {
-                var resolved = await platformService.ResolveTenantAsync(null, null, claimTenantId, context.RequestAborted);
-                if (resolved is not null)
-                {
-                    EnsureActiveTenant(resolved);
-                    ApplyTenant(tenantContext, resolved);
-                }
-                else
-                {
-                    tenantContext.SetTenant(claimTenantId, context.User.GetTenantSlug());
-                }
-            }
+            var resolved = await platformService.ResolveTenantAsync(null, null, claimTenantId, context.RequestAborted)
+                ?? throw DomainException.Forbidden("College tenant is missing or inactive.", "TENANT_NOT_FOUND");
+
+            EnsureActiveTenant(resolved);
+            ApplyTenant(tenantContext, resolved);
 
             await _next(context);
             return;

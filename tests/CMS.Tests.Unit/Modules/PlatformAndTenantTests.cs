@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using CMS.Api.Middleware;
 using CMS.Business.Abstractions;
 using CMS.Business.Modules.Auth;
 using CMS.Business.Modules.Platform;
@@ -8,6 +9,7 @@ using CMS.DataAccess.Repositories;
 using CMS.Models.Auth;
 using CMS.Models.Core;
 using CMS.Models.Platform;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Moq;
 using Xunit;
@@ -184,5 +186,112 @@ public sealed class PlatformAndTenantTests
         Assert.Equal(3, approved.ProvisionedTenantId);
         Assert.NotNull(capturedHash);
         Assert.True(_hasher.VerifyPassword("TempPassword@1", capturedHash!));
+    }
+
+    [Fact]
+    public async Task TenantResolutionMiddleware_AuthenticatedToken_AlwaysEnforcesLiveTenantStatus()
+    {
+        var platformSvc = new Mock<IPlatformService>();
+        var tenantCtx = new TenantContext();
+        // Simulate OnTokenValidated pre-seeding tid and tslug from an already-issued JWT.
+        tenantCtx.SetTenant(5, "mitpune");
+
+        var suspendedTenant = new TenantResolutionDto
+        {
+            TenantId = 5,
+            Slug = "mitpune",
+            CollegeCode = "MIT01",
+            Name = "MIT Pune",
+            Status = "Suspended",
+            PlanId = 2,
+            PlanCode = "GROWTH",
+            MaxStudents = 5000,
+            MaxStaff = 500,
+            MaxStorageMb = 10240,
+            EnabledModulesJson = "[\"ADM\",\"SIS\"]",
+            SubscriptionStartsOn = DateTime.UtcNow.AddDays(-5),
+            SubscriptionEndsOn = DateTime.UtcNow.AddDays(300)
+        };
+
+        platformSvc.Setup(s => s.ResolveTenantAsync(null, null, 5, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(suspendedTenant);
+
+        var nextCalled = false;
+        var middleware = new TenantResolutionMiddleware(_ =>
+        {
+            nextCalled = true;
+            return Task.CompletedTask;
+        });
+
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, "42"),
+                new Claim("tid", "5"),
+                new Claim("tslug", "mitpune"),
+                new Claim("scope", "tenant")
+            ], "Bearer"))
+        };
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            middleware.InvokeAsync(http, tenantCtx, platformSvc.Object));
+
+        Assert.False(nextCalled);
+        Assert.Equal(403, ex.StatusCode);
+        Assert.Equal("TENANT_INACTIVE", ex.Code);
+    }
+
+    [Fact]
+    public async Task TenantResolutionMiddleware_AuthenticatedToken_ActiveTenantPopulatesModulesAndContinues()
+    {
+        var platformSvc = new Mock<IPlatformService>();
+        var tenantCtx = new TenantContext();
+        tenantCtx.SetTenant(5, "mitpune");
+
+        var activeTenant = new TenantResolutionDto
+        {
+            TenantId = 5,
+            Slug = "mitpune",
+            CollegeCode = "MIT01",
+            Name = "MIT Pune",
+            Status = "Active",
+            PlanId = 2,
+            PlanCode = "GROWTH",
+            MaxStudents = 5000,
+            MaxStaff = 500,
+            MaxStorageMb = 10240,
+            EnabledModulesJson = "[\"ADM\",\"SIS\",\"FEE\"]",
+            SubscriptionStartsOn = DateTime.UtcNow.AddDays(-5),
+            SubscriptionEndsOn = DateTime.UtcNow.AddDays(300)
+        };
+
+        platformSvc.Setup(s => s.ResolveTenantAsync(null, null, 5, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(activeTenant);
+
+        var nextCalled = false;
+        var middleware = new TenantResolutionMiddleware(_ =>
+        {
+            nextCalled = true;
+            return Task.CompletedTask;
+        });
+
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, "42"),
+                new Claim("tid", "5"),
+                new Claim("tslug", "mitpune"),
+                new Claim("scope", "tenant")
+            ], "Bearer"))
+        };
+
+        await middleware.InvokeAsync(http, tenantCtx, platformSvc.Object);
+
+        Assert.True(nextCalled);
+        Assert.Equal(5, tenantCtx.TenantId);
+        Assert.Equal("MIT01", tenantCtx.CollegeCode);
+        Assert.True(tenantCtx.HasModule("FEE"));
     }
 }

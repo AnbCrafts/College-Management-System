@@ -1031,6 +1031,7 @@ BEGIN
     -- Resultset 1: User profile + resolved display name
     SELECT
         u.UserId,
+        u.TenantId,
         u.UserName,
         u.Email,
         u.MustChangePassword,

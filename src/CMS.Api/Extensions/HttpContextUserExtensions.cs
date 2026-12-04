@@ -20,7 +20,8 @@ public static class HttpContextUserExtensions
 
     public static int GetTenantId(this ClaimsPrincipal user)
     {
-        var val = user.FindFirstValue("tid");
+        var val = user.FindFirstValue("tid")
+            ?? user.FindFirstValue("http://schemas.microsoft.com/identity/claims/tenantid");
         return int.TryParse(val, out var tid) ? tid : 0;
     }
 
