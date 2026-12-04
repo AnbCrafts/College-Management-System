@@ -1,0 +1,38 @@
+@model CMS.Models.Auth.LoginRequest
+@{
+    ViewData["Title"] = "Sign In";
+}
+<div class="max-w-[400px] mx-auto py-12">
+    <div class="cms-card p-6 sm:p-8 space-y-5">
+        <div class="text-center space-y-1">
+            <h1 class="text-xl font-bold">Sign in to CMS</h1>
+            <p class="text-xs text-[var(--cms-text-muted)]">Enter your college code and institutional credentials.</p>
+        </div>
+
+        @if (ViewBag.ErrorMsg is string err)
+        {
+            @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
+        }
+
+        <form asp-action="Login" method="post" class="space-y-4">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+            <div>
+                <label asp-for="CollegeCode" class="block text-xs font-semibold mb-1">College Slug / Code</label>
+                <input asp-for="CollegeCode" class="cms-input cms-mono" placeholder="e.g. anbcrafts" />
+            </div>
+            <div>
+                <label asp-for="UserName" class="block text-xs font-semibold mb-1">Username or Email *</label>
+                <input asp-for="UserName" class="cms-input" required autocomplete="username" />
+            </div>
+            <div>
+                <label asp-for="Password" class="block text-xs font-semibold mb-1">Password *</label>
+                <input asp-for="Password" type="password" class="cms-input" required autocomplete="current-password" />
+            </div>
+            <div class="flex items-center justify-between text-xs">
+                <a asp-action="ForgotPassword" class="text-[var(--cms-primary)] hover:underline">Forgot password?</a>
+            </div>
+            <button type="submit" class="cms-btn-primary w-full">Sign in</button>
+        </form>
+    </div>
+</div>

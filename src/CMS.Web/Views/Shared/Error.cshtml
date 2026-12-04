@@ -1,0 +1,6 @@
+@{
+    ViewData["Title"] = "Error";
+}
+<div class="max-w-lg mx-auto py-16">
+    @await Html.PartialAsync("_ErrorAlert", ("An unexpected error occurred while processing your request.", Context.TraceIdentifier, "/"))
+</div>

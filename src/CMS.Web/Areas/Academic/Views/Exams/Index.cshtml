@@ -1,0 +1,42 @@
+@model PagedResult<ExamDto>
+@{
+    ViewData["Title"] = "Examinations & Results";
+    ViewData["Breadcrumb"] = "Academics / Exams";
+    var revals = (List<RevaluationDto>)(ViewBag.Revaluations ?? new List<RevaluationDto>());
+}
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">Examinations, Results &amp; Revaluations</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <div class="cms-card overflow-hidden">
+        <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">Exam Cycles</div>
+        <table class="w-full text-left border-collapse text-sm">
+            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Exam</th><th class="px-4 py-3">Program · Sem</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
+            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                @foreach (var x in Model.Items)
+                {
+                    <tr>
+                        <td class="px-4 py-3 font-medium">@x.Name <div class="text-xs text-[var(--cms-text-muted)]">@x.AcademicYearName</div></td>
+                        <td class="px-4 py-3">@x.ProgramCode · Sem @x.SemesterNo</td>
+                        <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@x.Status</span></td>
+                        <td class="px-4 py-3 text-right space-x-1">
+                            <form asp-action="ProcessResults" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@x.ExamId" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Process</button></form>
+                            <form asp-action="PublishResults" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@x.ExamId" /><button class="cms-btn-primary !h-8 !px-2.5 !text-xs">Publish</button></form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="cms-card p-5 space-y-2">
+        <h2 class="text-base font-semibold">Revaluation Requests (@revals.Count)</h2>
+        @foreach (var rv in revals)
+        {
+            <div class="p-3 rounded border text-xs flex justify-between" style="border-color: var(--cms-border);">
+                <span><strong>@rv.EnrolmentNo</strong> — @rv.CourseCode (@rv.Status)</span>
+                <span class="tabular-nums">Old: @rv.OldMarks → New: @(rv.NewMarks?.ToString() ?? "—")</span>
+            </div>
+        }
+    </div>
+</div>

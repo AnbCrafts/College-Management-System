@@ -1,0 +1,58 @@
+@model ApplicationDetailDto?
+@{
+    ViewData["Title"] = "Application Review";
+    ViewData["Breadcrumb"] = "Admissions / Review";
+    var rv = Model?.Application.RowVersion != null ? Convert.ToBase64String(Model.Application.RowVersion) : "";
+}
+<div class="space-y-6">
+    <div class="flex items-center justify-between">
+        <h1 class="text-2xl font-bold">Application Review</h1>
+        <a asp-action="Index" class="cms-btn-secondary">← Back</a>
+    </div>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null)) }
+    @if (Model != null)
+    {
+        <div class="cms-card p-6 space-y-4">
+            <div class="flex flex-wrap justify-between gap-4 border-b pb-4" style="border-color: var(--cms-border);">
+                <div>
+                    <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@Model.Application.ApplicationNo</div>
+                    <h2 class="text-xl font-bold">@Model.Application.FirstName @Model.Application.LastName</h2>
+                    <div class="text-sm text-[var(--cms-text-muted)]">@Model.ProgramCode — @Model.ProgramName (@Model.AcademicYearName)</div>
+                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-semibold self-start" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@Model.Application.Status</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                <div><span class="text-xs block text-[var(--cms-text-muted)]">Email / Mobile</span><strong>@Model.Application.Email · @Model.Application.Mobile</strong></div>
+                <div><span class="text-xs block text-[var(--cms-text-muted)]">12th Marks / Entrance</span><strong class="tabular-nums">@Model.Application.PreviousMarksPercent% / @(Model.Application.EntranceScore?.ToString() ?? "—")</strong></div>
+                <div><span class="text-xs block text-[var(--cms-text-muted)]">Guardian</span><strong>@Model.Application.GuardianName (@Model.Application.GuardianMobile)</strong></div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-3 border-t" style="border-color: var(--cms-border);">
+                @foreach (var next in new[] { "Verified", "Shortlisted", "Rejected" })
+                {
+                    <form asp-action="Transition" method="post" class="inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.Application.ApplicationId" />
+                        <input type="hidden" name="toStatus" value="@next" />
+                        <input type="hidden" name="rowVersionBase64" value="@rv" />
+                        <button type="submit" class="@(next == "Rejected" ? "cms-btn-danger" : "cms-btn-secondary") !h-9 !text-xs">Mark @next</button>
+                    </form>
+                }
+            </div>
+
+            @if (Model.Application.Status is "Verified" or "Shortlisted")
+            {
+                <form asp-action="ConfirmAdmission" method="post" class="p-4 rounded-lg border grid grid-cols-1 sm:grid-cols-4 gap-3 items-end" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Application.ApplicationId" />
+                    <input type="hidden" name="rowVersionBase64" value="@rv" />
+                    <div><label class="block text-xs font-semibold mb-1">Batch ID *</label><input name="batchId" type="number" value="1" class="cms-input" required /></div>
+                    <div><label class="block text-xs font-semibold mb-1">Section ID *</label><input name="sectionId" type="number" value="1" class="cms-input" required /></div>
+                    <div><label class="block text-xs font-semibold mb-1">Temp Password</label><input name="tempPassword" class="cms-input" placeholder="Optional" /></div>
+                    <button type="submit" class="cms-btn-primary">Confirm Admission</button>
+                </form>
+            }
+        </div>
+    }
+</div>

@@ -1,0 +1,9 @@
+@{ ViewData["Title"] = "Access Denied"; }
+<div class="max-w-md mx-auto py-16">
+    <div class="cms-card p-8 text-center space-y-4">
+        <div class="text-3xl">🔒</div>
+        <h1 class="text-xl font-bold">403 — Platform Admin Required</h1>
+        <p class="text-sm text-[var(--cms-text-muted)]">This console is restricted to PSA (Platform SuperAdmin) accounts.</p>
+        <a asp-action="Login" class="cms-btn-primary">Sign in as PSA</a>
+    </div>
+</div>

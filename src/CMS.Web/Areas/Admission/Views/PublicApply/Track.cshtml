@@ -1,0 +1,53 @@
+@model PublicTrackDto?
+@{
+    ViewData["Title"] = "Track Application";
+    string[] steps = ["PaymentPending", "Submitted", "Verified", "Shortlisted", "Admitted"];
+}
+<div class="max-w-2xl mx-auto py-10 space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold">Track Admission Status</h1>
+        <p class="text-sm text-[var(--cms-text-muted)]">Enter your <span class="cms-mono">applicationNo</span> and Date of Birth.</p>
+    </div>
+
+    <form method="get" class="cms-card p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+        <div>
+            <label class="block text-xs font-semibold mb-1">Application No *</label>
+            <input name="applicationNo" value="@ViewBag.QueryAppNo" class="cms-input cms-mono" required />
+        </div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Date of Birth</label>
+            <input name="dob" type="date" value="@ViewBag.QueryDob" class="cms-input" />
+        </div>
+        <button type="submit" class="cms-btn-primary">Track Status</button>
+    </form>
+
+    @if (ViewBag.ErrorMsg is string err)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
+    }
+
+    @if (Model != null)
+    {
+        var idx = Array.IndexOf(steps, Model.Status);
+        <div class="cms-card p-6 space-y-5">
+            <div class="flex items-start justify-between border-b pb-4" style="border-color: var(--cms-border);">
+                <div>
+                    <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@Model.ApplicationNo</div>
+                    <h2 class="text-xl font-bold">@Model.MaskedName</h2>
+                    <div class="text-xs text-[var(--cms-text-muted)]">@Model.ProgramCode — @Model.ProgramName (@Model.AcademicYearName)</div>
+                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@Model.Status</span>
+            </div>
+            <div class="grid grid-cols-5 gap-2 text-center text-xs">
+                @for (var i = 0; i < steps.Length; i++)
+                {
+                    var reached = i <= idx;
+                    <div class="p-2 rounded border font-medium"
+                         style="@(reached ? "background: var(--cms-success-soft); border-color: var(--cms-success); color: var(--cms-success);" : "border-color: var(--cms-border); color: var(--cms-text-muted);")">
+                        @(reached ? "✓ " : "")@steps[i]
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>

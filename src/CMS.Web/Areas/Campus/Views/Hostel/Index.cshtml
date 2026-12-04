@@ -1,0 +1,15 @@
+@model List<HostelDto>
+@{ ViewData["Title"] = "Hostels & Mess"; ViewData["Breadcrumb"] = "Campus / Hostels"; }
+<div class="space-y-5">
+    <h1 class="text-2xl font-bold">Hostels &amp; Mess Billing</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        @foreach (var h in Model)
+        {
+            <div class="cms-card p-5">
+                <div class="font-bold text-lg">@h.Name</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">Gender: @h.Gender · Warden: @(h.WardenName ?? "Unassigned")</div>
+            </div>
+        }
+    </div>
+</div>

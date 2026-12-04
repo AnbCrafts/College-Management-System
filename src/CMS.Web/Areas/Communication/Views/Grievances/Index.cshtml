@@ -1,0 +1,26 @@
+@model PagedResult<GrievanceDto>
+@{ ViewData["Title"] = "Grievances"; ViewData["Breadcrumb"] = "Communication / Grievances"; }
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">Grievance &amp; Helpdesk</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <form asp-action="Raise" method="post" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+        @Html.AntiForgeryToken()
+        <div><label class="block text-xs font-semibold mb-1">Category</label><select name="category" class="cms-select"><option>Academic</option><option>Hostel</option><option>Transport</option><option>Fee</option></select></div>
+        <div><label class="block text-xs font-semibold mb-1">Subject *</label><input name="subject" class="cms-input" required /></div>
+        <div><label class="block text-xs font-semibold mb-1">Description *</label><input name="description" class="cms-input" required /></div>
+        <button type="submit" class="cms-btn-primary">Raise Ticket</button>
+    </form>
+
+    <div class="cms-card overflow-hidden">
+        <table class="w-full text-left border-collapse text-sm">
+            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-2">Category</th><th class="px-4 py-2">Subject</th><th class="px-4 py-2">Status</th></tr></thead>
+            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                @foreach (var g in Model.Items)
+                {
+                    <tr><td class="px-4 py-2.5 text-xs">@g.Category</td><td class="px-4 py-2.5 font-medium">@g.Subject</td><td class="px-4 py-2.5 text-xs font-semibold">@g.Status</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

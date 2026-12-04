@@ -1,0 +1,64 @@
+@model PagedResult<TenantSummaryDto>
+@{
+    ViewData["Title"] = "College Tenants";
+    var plans = (List<SubscriptionPlanDto>)(ViewBag.Plans ?? new List<SubscriptionPlanDto>());
+    var baseUrl = Url.Action("Index", new { search = ViewBag.Search, status = ViewBag.Status }) ?? "/Tenants";
+}
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">College Tenants &amp; Lifecycle</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <form method="get" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+        <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Search</label><input name="search" value="@ViewBag.Search" class="cms-input" placeholder="College name, slug, code..." /></div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Status</label>
+            <select name="status" class="cms-select">
+                <option value="">All</option>
+                @foreach (var s in new[] { "Active", "Suspended", "Expired", "Archived" })
+                {
+                    <option value="@s" selected="@((string)(ViewBag.Status ?? "") == s)">@s</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="cms-btn-primary">Filter</button>
+    </form>
+
+    <div class="cms-card overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);"><th class="px-4 py-3">College</th><th class="px-4 py-3">Plan · Ends</th><th class="px-4 py-3 text-right">Usage / Fee</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Lifecycle Action</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var t in Model.Items)
+                    {
+                        var rv = t.RowVersion != null ? Convert.ToBase64String(t.RowVersion) : "";
+                        <tr>
+                            <td class="px-4 py-3 font-medium">@t.Name <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@(t.Slug).yourcms.com · @t.CollegeCode</div></td>
+                            <td class="px-4 py-3 text-xs">@t.PlanName <div class="tabular-nums text-[var(--cms-text-muted)]">Ends @t.SubscriptionEndsOn.ToString("dd-MMM-yyyy")</div></td>
+                            <td class="px-4 py-3 text-right text-xs tabular-nums">@t.ActiveStudents/@t.MaxStudents stu · ₹@t.CollegeFeeCollectedInr.ToString("N0")</td>
+                            <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: @(t.Status == "Active" ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(t.Status == "Active" ? "var(--cms-success)" : "var(--cms-error)");">@t.Status</span></td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap">
+                                <form asp-action="Update" method="post" class="inline-flex items-center gap-1.5">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="tenantId" value="@t.TenantId" />
+                                    <input type="hidden" name="rowVersionBase64" value="@rv" />
+                                    <select name="newStatus" class="cms-select !w-auto !py-1 !text-xs">
+                                        <option value="">Status…</option>
+                                        <option value="Active">Activate</option>
+                                        <option value="Suspended">Suspend</option>
+                                        <option value="Expired">Mark Expired</option>
+                                    </select>
+                                    <select name="newPlanId" class="cms-select !w-auto !py-1 !text-xs">
+                                        <option value="">Plan…</option>
+                                        @foreach (var p in plans) { <option value="@p.PlanId">@p.Code</option> }
+                                    </select>
+                                    <button type="submit" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Apply</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
+    </div>
+</div>

@@ -1,0 +1,61 @@
+@model PagedResult<OnboardingRequestDto>
+@{
+    ViewData["Title"] = "Onboarding Queue";
+    string st = ViewBag.Status ?? "";
+    string sr = ViewBag.Search ?? "";
+    var baseUrl = Url.Action("Index", new { status = st, search = sr }) ?? "/OnboardingQueue";
+}
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">College Onboarding Queue</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <form method="get" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+        <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Search</label><input name="search" value="@sr" class="cms-input" placeholder="RequestNo, college name, slug..." /></div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Status</label>
+            <select name="status" class="cms-select">
+                <option value="">All</option>
+                @foreach (var s in new[] { "PendingApproval", "Approved", "Rejected" })
+                {
+                    <option value="@s" selected="@(st == s)">@s</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="cms-btn-primary">Filter</button>
+    </form>
+
+    @if (!Model.Items.Any())
+    {
+        @await Html.PartialAsync("_EmptyState", ("No onboarding requests", "No college requests match this filter.", (string?)null, (string?)null))
+    }
+    else
+    {
+        <div class="cms-card overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);"><th class="px-4 py-3">Request No</th><th class="px-4 py-3">College / Slug</th><th class="px-4 py-3">Plan</th><th class="px-4 py-3 text-right">Quoted</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var r in Model.Items)
+                        {
+                            <tr>
+                                <td class="px-4 py-3 cms-mono text-xs font-semibold">@r.RequestNo</td>
+                                <td class="px-4 py-3 font-medium">@r.CollegeName <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@(r.DesiredSlug).yourcms.com · @r.DesiredCollegeCode</div></td>
+                                <td class="px-4 py-3 text-xs">@r.PlanName (@r.BillingCycle)</td>
+                                <td class="px-4 py-3 text-right tabular-nums">₹@r.QuotedAmountInr.ToString("N2")</td>
+                                <td class="px-4 py-3">
+                                    <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
+                                          style="background: @(r.Status == "Approved" ? "var(--cms-success-soft)" : r.Status == "Rejected" ? "var(--cms-error-soft)" : "var(--cms-warning-soft)");
+                                                 color: @(r.Status == "Approved" ? "var(--cms-success)" : r.Status == "Rejected" ? "var(--cms-error)" : "var(--cms-warning)");">
+                                        @r.Status
+                                    </span>
+                                </td>
+                                <td class="px-4 py-3 text-right"><a asp-action="Detail" asp-route-id="@r.OnboardingRequestId" class="cms-btn-secondary !h-8 !px-3 !text-xs">Review</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
+        </div>
+    }
+</div>

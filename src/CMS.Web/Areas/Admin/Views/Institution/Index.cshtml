@@ -1,0 +1,27 @@
+@model InstitutionProfile
+@{
+    ViewData["Title"] = "Institution Branding";
+    ViewData["Breadcrumb"] = "Admin / Institution Branding";
+}
+<div class="max-w-2xl space-y-6">
+    <h1 class="text-2xl font-bold">Institution Profile &amp; Branding</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null)) }
+    <form asp-action="Index" method="post" class="cms-card p-6 space-y-4">
+        @Html.AntiForgeryToken()
+        <div><label asp-for="Name" class="block text-xs font-semibold mb-1">Institution Name *</label><input asp-for="Name" class="cms-input" required /></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div><label asp-for="Email" class="block text-xs font-semibold mb-1">Official Email</label><input asp-for="Email" class="cms-input" /></div>
+            <div><label asp-for="Phone" class="block text-xs font-semibold mb-1">Phone</label><input asp-for="Phone" class="cms-input" /></div>
+            <div><label asp-for="Website" class="block text-xs font-semibold mb-1">Website</label><input asp-for="Website" class="cms-input" /></div>
+            <div>
+                <label asp-for="PrimaryColorHex" class="block text-xs font-semibold mb-1">Primary Brand Color (WCAG ≥ 4.5:1)</label>
+                <div class="flex gap-2">
+                    <input asp-for="PrimaryColorHex" type="color" class="h-10 w-14 rounded border p-1" style="border-color: var(--cms-border);" />
+                    <input asp-for="PrimaryColorHex" class="cms-input cms-mono" />
+                </div>
+            </div>
+        </div>
+        <div><label asp-for="Address" class="block text-xs font-semibold mb-1">Address</label><textarea asp-for="Address" rows="2" class="cms-textarea"></textarea></div>
+        <div class="flex justify-end"><button type="submit" class="cms-btn-primary">Save Branding</button></div>
+    </form>
+</div>

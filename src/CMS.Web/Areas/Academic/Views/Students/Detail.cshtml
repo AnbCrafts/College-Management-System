@@ -1,0 +1,45 @@
+@model Student360Dto?
+@{
+    ViewData["Title"] = "Student 360°";
+    ViewData["Breadcrumb"] = "Academics / Student 360°";
+}
+<div class="space-y-6">
+    <div class="flex items-center justify-between"><h1 class="text-2xl font-bold">Student 360° Profile</h1><a asp-action="Index" class="cms-btn-secondary">← Back</a></div>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null)) }
+    @if (Model != null)
+    {
+        <div class="cms-card p-6 space-y-4">
+            <div class="flex flex-wrap justify-between gap-4 border-b pb-4" style="border-color: var(--cms-border);">
+                <div>
+                    <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@Model.Profile.EnrolmentNo · @Model.Profile.RollNo</div>
+                    <h2 class="text-xl font-bold">@Model.Profile.FirstName @Model.Profile.LastName</h2>
+                    <div class="text-sm text-[var(--cms-text-muted)]">@Model.Profile.ProgramCode — @Model.Profile.ProgramName · Sem @Model.Profile.CurrentSemesterNo</div>
+                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-semibold self-start" style="background: var(--cms-success-soft); color: var(--cms-success);">@Model.Profile.Status</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                <div class="p-4 rounded-lg border" style="border-color: var(--cms-border);">
+                    <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)] mb-2">Attendance (@Model.Attendance.Count courses)</div>
+                    @foreach (var a in Model.Attendance.Take(4))
+                    {
+                        <div class="flex justify-between py-1 text-xs"><span>@a.CourseCode</span><strong class="tabular-nums">@a.AttendancePercent.ToString("0.0")%</strong></div>
+                    }
+                </div>
+                <div class="p-4 rounded-lg border" style="border-color: var(--cms-border);">
+                    <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)] mb-2">Fee Demands (@Model.FeeDemands.Count)</div>
+                    @foreach (var f in Model.FeeDemands.Take(4))
+                    {
+                        <div class="flex justify-between py-1 text-xs"><span>@f.FeeHeadCode (@f.Status)</span><strong class="tabular-nums">₹@f.BalanceDue.ToString("N2")</strong></div>
+                    }
+                </div>
+                <div class="p-4 rounded-lg border" style="border-color: var(--cms-border);">
+                    <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)] mb-2">Results (@Model.Results.Count)</div>
+                    @foreach (var r in Model.Results.Take(4))
+                    {
+                        <div class="flex justify-between py-1 text-xs"><span>@r.ExamName</span><strong class="tabular-nums">SGPA @r.Sgpa.ToString("0.00")</strong></div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>

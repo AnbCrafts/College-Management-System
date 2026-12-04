@@ -1,0 +1,60 @@
+@{
+    ViewData["Title"] = "Fees, Counter POS & Tally";
+    ViewData["Breadcrumb"] = "Finance / Fees";
+    var payments = (PagedResult<PaymentRegisterItemDto>)(ViewBag.Payments ?? new PagedResult<PaymentRegisterItemDto>());
+    var refunds = (List<RefundDto>)(ViewBag.Refunds ?? new List<RefundDto>());
+    var dues = ViewBag.StudentDues as StudentDuesSummaryDto;
+}
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold">Fees, Counter POS &amp; Tally</h1>
+        <a asp-action="DownloadPayrollCsv" class="cms-btn-secondary">Download Payroll CSV</a>
+    </div>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end">
+        <div><label class="block text-xs font-semibold mb-1">Lookup Student ID for Counter POS</label><input name="studentId" type="number" value="@ViewBag.StudentId" class="cms-input w-48" placeholder="StudentId" /></div>
+        <button type="submit" class="cms-btn-primary">Load Student Dues</button>
+    </form>
+
+    @if (dues != null)
+    {
+        <div class="cms-card p-5 space-y-3">
+            <div class="flex justify-between items-center">
+                <h2 class="text-base font-semibold">Outstanding Demands (Balance: ₹@dues.Totals.TotalBalanceDue.ToString("N2"))</h2>
+            </div>
+            @foreach (var d in dues.Items.Where(x => x.BalanceDue > 0))
+            {
+                <form asp-action="CollectCounter" method="post" class="p-3 rounded border flex flex-wrap items-center justify-between gap-3 text-sm" style="border-color: var(--cms-border);">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="studentId" value="@ViewBag.StudentId" />
+                    <input type="hidden" name="demandId" value="@d.DemandId" />
+                    <div><strong>@d.FeeHeadName</strong> (@d.Term) · Due: @d.DueDate.ToString("dd-MMM-yyyy")</div>
+                    <div class="flex items-center gap-2">
+                        <input name="amount" type="number" step="0.01" value="@d.BalanceDue" class="cms-input w-32 tabular-nums" />
+                        <select name="paymentMode" class="cms-select w-28"><option>Cash</option><option>Cheque</option><option>DD</option></select>
+                        <button type="submit" class="cms-btn-primary !h-9">Collect</button>
+                    </div>
+                </form>
+            }
+        </div>
+    }
+
+    <div class="cms-card overflow-hidden">
+        <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">Recent Payments Register (@payments.TotalCount) · Refunds (@refunds.Count)</div>
+        <table class="w-full text-left border-collapse text-sm">
+            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-2">Receipt</th><th class="px-4 py-2">Student</th><th class="px-4 py-2">Mode</th><th class="px-4 py-2 text-right">Amount</th></tr></thead>
+            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                @foreach (var p in payments.Items)
+                {
+                    <tr>
+                        <td class="px-4 py-2.5 cms-mono text-xs font-semibold">@p.ReceiptNo</td>
+                        <td class="px-4 py-2.5">@p.PayerName <span class="cms-mono text-xs text-[var(--cms-text-muted)]">(@p.EnrolmentNo)</span></td>
+                        <td class="px-4 py-2.5 text-xs">@p.Mode</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums font-semibold">₹@p.TotalAmount.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

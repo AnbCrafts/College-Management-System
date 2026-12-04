@@ -1,0 +1,63 @@
+@using CMS.Models.Masters
+@{
+    ViewData["Title"] = "Merit Lists";
+    ViewData["Breadcrumb"] = "Admissions / Merit Lists";
+    var years = (List<AcademicYears>)(ViewBag.Years ?? new List<AcademicYears>());
+    var progs = (List<Programs>)(ViewBag.Programs ?? new List<Programs>());
+    var detail = ViewBag.MeritDetail as MeritListDetailDto;
+}
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">Merit List Generator</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null)) }
+
+    <form asp-action="Generate" method="post" class="cms-card p-5 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+        @Html.AntiForgeryToken()
+        <div>
+            <label class="block text-xs font-semibold mb-1">Academic Year</label>
+            <select name="academicYearId" class="cms-select">
+                @foreach (var y in years) { <option value="@y.AcademicYearId">@y.Name</option> }
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Program</label>
+            <select name="programId" class="cms-select">
+                @foreach (var p in progs) { <option value="@p.ProgramId">@p.Code — @p.Name</option> }
+            </select>
+        </div>
+        <div><label class="block text-xs font-semibold mb-1">Prev Marks Weight</label><input name="prevWeight" type="number" step="0.1" value="0.4" class="cms-input tabular-nums" /></div>
+        <div><label class="block text-xs font-semibold mb-1">Entrance Weight</label><input name="entranceWeight" type="number" step="0.1" value="0.6" class="cms-input tabular-nums" /></div>
+        <button type="submit" class="cms-btn-primary">Generate Merit List</button>
+    </form>
+
+    @if (detail != null)
+    {
+        <div class="cms-card overflow-hidden">
+            <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">
+                Merit List #@detail.Header.MeritListId — @detail.Items.Count Ranked Candidates
+            </div>
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);">
+                        <th class="px-4 py-2">Rank</th>
+                        <th class="px-4 py-2">App ID</th>
+                        <th class="px-4 py-2">Category</th>
+                        <th class="px-4 py-2 text-right">Score</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @{ var r = 1; }
+                    @foreach (var item in detail.Items)
+                    {
+                        <tr>
+                            <td class="px-4 py-2.5 font-semibold tabular-nums">#@r</td>
+                            <td class="px-4 py-2.5 cms-mono text-xs">@item.ApplicationId</td>
+                            <td class="px-4 py-2.5">@item.Category</td>
+                            <td class="px-4 py-2.5 text-right tabular-nums font-semibold">@item.Score.ToString("0.00")</td>
+                        </tr>
+                        r++;
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

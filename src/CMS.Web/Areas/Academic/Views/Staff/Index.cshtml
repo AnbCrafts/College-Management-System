@@ -1,0 +1,29 @@
+@model PagedResult<EmployeeListItemDto>
+@{
+    ViewData["Title"] = "Faculty & Staff";
+    ViewData["Breadcrumb"] = "Academics / Faculty";
+    var baseUrl = Url.Action("Index") ?? "/Academic/Staff";
+}
+<div class="space-y-5">
+    <h1 class="text-2xl font-bold">Faculty &amp; Staff Directory</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+    <div class="cms-card overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Department</th><th class="px-4 py-3">Designation</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var f in Model.Items)
+                    {
+                        <tr>
+                            <td class="px-4 py-3 cms-mono text-xs font-semibold">@f.EmployeeCode</td>
+                            <td class="px-4 py-3 font-medium">@f.FirstName @f.LastName <div class="text-xs text-[var(--cms-text-muted)]">@f.Email</div></td>
+                            <td class="px-4 py-3">@f.DepartmentName</td>
+                            <td class="px-4 py-3">@f.Designation</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
+    </div>
+</div>

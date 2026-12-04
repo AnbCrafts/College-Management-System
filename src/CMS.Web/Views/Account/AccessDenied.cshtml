@@ -1,0 +1,9 @@
+@{ ViewData["Title"] = "Access Denied"; }
+<div class="max-w-md mx-auto py-16">
+    <div class="cms-card p-8 text-center space-y-4">
+        <div class="text-3xl">🔒</div>
+        <h1 class="text-xl font-bold">403 — Access Denied</h1>
+        <p class="text-sm text-[var(--cms-text-muted)]">Your current role does not have permission to view this resource.</p>
+        <a asp-area="Dashboard" asp-controller="Home" asp-action="Index" class="cms-btn-primary">Return to Dashboard</a>
+    </div>
+</div>

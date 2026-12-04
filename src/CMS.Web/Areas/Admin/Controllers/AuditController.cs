@@ -1,0 +1,29 @@
+using CMS.Models.Audit;
+using CMS.Models.Core;
+using CMS.Models.ReportsAudit;
+using CMS.Web.Services.ApiClient;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CMS.Web.Areas.Admin.Controllers;
+
+[Area("Admin")]
+[Authorize(Roles = "SA,MG")]
+public sealed class AuditController : Controller
+{
+    private readonly ICmsApiClient _api;
+    public AuditController(ICmsApiClient api) => _api = api;
+
+    public async Task<IActionResult> Index(string? entity, int page = 1, CancellationToken ct = default)
+    {
+        var q = $"audit-logs?page={page}&pageSize=25";
+        if (!string.IsNullOrWhiteSpace(entity)) q += $"&entity={Uri.EscapeDataString(entity)}";
+
+        PagedResult<AuditLogItemDto>? res = null;
+        try { res = await _api.GetAsync<PagedResult<AuditLogItemDto>>(q, ct); }
+        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+
+        ViewBag.Entity = entity ?? "";
+        return View(res ?? new PagedResult<AuditLogItemDto>());
+    }
+}

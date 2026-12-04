@@ -1,0 +1,110 @@
+@{
+    var title = ViewData["Title"]?.ToString() ?? "Platform Console";
+    var isAuth = User.Identity?.IsAuthenticated == true;
+    var ctrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+
+    string NavCls(string c) => string.Equals(ctrl, c, StringComparison.OrdinalIgnoreCase)
+        ? "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold border-l-4"
+        : "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-[var(--cms-surface-2)] transition";
+    string NavSty(string c) => string.Equals(ctrl, c, StringComparison.OrdinalIgnoreCase)
+        ? "background: var(--cms-primary-soft); color: var(--cms-primary); border-color: var(--cms-primary);"
+        : "color: var(--cms-text);";
+}
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@title — AnbCrafts Platform SuperAdmin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/@@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="~/css/theme.css" asp-append-version="true" />
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.26/dist/sweetalert2.all.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+    <div id="cms-toast-container" class="cms-toast-container" aria-live="polite"></div>
+
+    <header class="sticky top-0 z-40 h-16 border-b px-4 lg:px-6 flex items-center justify-between gap-4"
+            style="background: var(--cms-surface); border-color: var(--cms-border);">
+        <div class="flex items-center gap-3">
+            @if (isAuth)
+            {
+                <button type="button" onclick="cmsUI.toggleSidebar()" aria-label="Toggle sidebar"
+                        class="lg:hidden w-9 h-9 rounded-lg border flex items-center justify-center" style="border-color: var(--cms-border);">
+                    <i data-lucide="menu" class="w-4 h-4"></i>
+                </button>
+            }
+            <a asp-controller="Dashboard" asp-action="Index" class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs"
+                      style="background: var(--cms-primary); color: var(--cms-on-primary);">PSA</span>
+                <div class="leading-tight">
+                    <div class="font-semibold text-sm">Platform SuperAdmin Console</div>
+                    <div class="text-xs cms-mono text-[var(--cms-text-muted)]">admin.yourcms.com</div>
+                </div>
+            </a>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+            <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle theme"
+                    class="w-9 h-9 rounded-lg border flex items-center justify-center text-sm" style="border-color: var(--cms-border);">
+                <span id="theme-toggle-icon"><i data-lucide="moon" class="w-4 h-4"></i></span>
+            </button>
+            @if (isAuth)
+            {
+                <span class="hidden sm:inline text-xs font-semibold px-2.5 py-1 rounded-full" style="background: var(--cms-accent-soft); color: var(--cms-accent);">
+                    @User.Identity?.Name (PSA)
+                </span>
+                <form asp-controller="Auth" asp-action="Logout" method="post" class="inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="cms-btn-secondary !h-8 !px-3 !text-xs">Sign out</button>
+                </form>
+            }
+        </div>
+    </header>
+
+    @if (isAuth)
+    {
+        <div class="flex-1 flex relative">
+            <div id="cms-sidebar-backdrop" onclick="cmsUI.toggleSidebar()" class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden"></div>
+            <aside id="cms-sidebar"
+                   class="fixed lg:static inset-y-0 left-0 z-30 w-[260px] shrink-0 border-r p-3 overflow-y-auto transform -translate-x-full lg:translate-x-0 transition-transform duration-200"
+                   style="background: var(--cms-sidebar-bg); border-color: var(--cms-border);">
+                <nav aria-label="Platform Navigation" class="space-y-1.5">
+                    <a asp-controller="Dashboard" asp-action="Index" class="@NavCls("Dashboard")" style="@NavSty("Dashboard")">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i><span>Platform Overview</span>
+                    </a>
+                    <a asp-controller="OnboardingQueue" asp-action="Index" class="@NavCls("OnboardingQueue")" style="@NavSty("OnboardingQueue")">
+                        <i data-lucide="inbox" class="w-4 h-4 shrink-0"></i><span>Onboarding Queue</span>
+                    </a>
+                    <a asp-controller="Tenants" asp-action="Index" class="@NavCls("Tenants")" style="@NavSty("Tenants")">
+                        <i data-lucide="landmark" class="w-4 h-4 shrink-0"></i><span>College Tenants</span>
+                    </a>
+                    <a asp-controller="Plans" asp-action="Index" class="@NavCls("Plans")" style="@NavSty("Plans")">
+                        <i data-lucide="gem" class="w-4 h-4 shrink-0"></i><span>Subscription Plans</span>
+                    </a>
+                </nav>
+            </aside>
+            <main class="flex-1 min-w-0 p-4 sm:p-6">@RenderBody()</main>
+        </div>
+    }
+    else
+    {
+        <main class="flex-1 p-4 sm:p-6">@RenderBody()</main>
+    }
+
+    <script src="~/js/cms-ui.js" asp-append-version="true"></script>
+    @if (TempData["ToastSuccess"] is string okMsg)
+    {
+        <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(okMsg)), 'success'));</script>
+    }
+    @if (TempData["ToastError"] is string errMsg)
+    {
+        <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(errMsg)), 'error'));</script>
+    }
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

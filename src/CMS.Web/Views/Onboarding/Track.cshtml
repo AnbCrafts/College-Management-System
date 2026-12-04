@@ -1,0 +1,55 @@
+@model CMS.Models.Platform.OnboardingRequestDto?
+@{
+    ViewData["Title"] = "Track Onboarding Request";
+}
+
+<div class="max-w-2xl mx-auto px-4 py-10 space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold">Track College Onboarding Request</h1>
+        <p class="text-sm text-[var(--cms-text-muted)] mt-1">Enter your <span class="cms-mono">requestNo</span> (e.g. <span class="cms-mono">ONB-2026-000012</span>).</p>
+    </div>
+
+    <form method="get" class="cms-card p-5 flex flex-col sm:flex-row gap-3">
+        <input name="requestNo" value="@ViewBag.QueryRequestNo" class="cms-input cms-mono flex-1" placeholder="ONB-2026-000012" required />
+        <button type="submit" class="cms-btn-primary shrink-0">Check Status</button>
+    </form>
+
+    @if (ViewBag.ErrorMsg is string err)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
+    }
+
+    @if (Model != null)
+    {
+        <div class="cms-card p-6 space-y-5">
+            <div class="flex items-start justify-between gap-4 border-b pb-4" style="border-color: var(--cms-border);">
+                <div>
+                    <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@Model.RequestNo · @(Model.DesiredSlug).yourcms.com</div>
+                    <h2 class="text-xl font-bold mt-1">@Model.CollegeName</h2>
+                    <div class="text-xs text-[var(--cms-text-muted)] mt-1">@Model.PlanName (@Model.BillingCycle) · Quoted: <strong class="tabular-nums">₹@Model.QuotedAmountInr.ToString("N2")</strong></div>
+                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-semibold"
+                      style="background: @(Model.Status == "Approved" ? "var(--cms-success-soft)" : Model.Status == "Rejected" ? "var(--cms-error-soft)" : "var(--cms-warning-soft)");
+                             color: @(Model.Status == "Approved" ? "var(--cms-success)" : Model.Status == "Rejected" ? "var(--cms-error)" : "var(--cms-warning)");">
+                    @Model.Status
+                </span>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Model.ReviewRemarks))
+            {
+                <div class="text-sm p-3 rounded-lg" style="background: var(--cms-surface-2);">
+                    <strong>Reviewer Remarks:</strong> @Model.ReviewRemarks
+                </div>
+            }
+
+            @if (Model.Status == "Approved" && !string.IsNullOrWhiteSpace(Model.ProvisionedSlug))
+            {
+                <form asp-action="EnterProvisionedCollege" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="slug" value="@Model.ProvisionedSlug" />
+                    <button type="submit" class="cms-btn-primary">Open Provisioned Portal (@Model.ProvisionedSlug) →</button>
+                </form>
+            }
+        </div>
+    }
+</div>

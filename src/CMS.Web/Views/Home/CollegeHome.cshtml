@@ -1,0 +1,37 @@
+@model CMS.Models.Masters.InstitutionProfile?
+@inject ITenantContextAccessor TenantCtx
+@{
+    ViewData["Title"] = Model?.Name ?? "College Portal";
+}
+
+<div class="max-w-4xl mx-auto py-8 space-y-6">
+    @if (ViewBag.ErrorMsg is string err)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (err, (string?)null, Url.Action("CollegeHome")))
+    }
+
+    <div class="cms-card p-8 space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <span class="cms-mono text-xs font-semibold px-2.5 py-1 rounded-full" style="background: var(--cms-primary-soft); color: var(--cms-primary);">
+                    @(TenantCtx.CurrentSlug).yourcms.com
+                </span>
+                <h1 class="text-3xl font-bold mt-3">@(Model?.Name ?? "College Campus Portal")</h1>
+                @if (!string.IsNullOrWhiteSpace(Model?.Address))
+                {
+                    <p class="text-sm mt-1" style="color: var(--cms-text-muted);">@Model.Address</p>
+                }
+                <div class="text-xs mt-2 flex flex-wrap gap-4" style="color: var(--cms-text-muted);">
+                    @if (!string.IsNullOrWhiteSpace(Model?.Email)) { <span>✉ @Model.Email</span> }
+                    @if (!string.IsNullOrWhiteSpace(Model?.Phone)) { <span>☎ @Model.Phone</span> }
+                    @if (!string.IsNullOrWhiteSpace(Model?.Website)) { <span>🌐 @Model.Website</span> }
+                </div>
+            </div>
+            <div class="flex flex-col gap-2 shrink-0">
+                <a asp-controller="Account" asp-action="Login" class="cms-btn-primary">Sign In to Portal</a>
+                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index" class="cms-btn-secondary">Apply Online</a>
+                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Track" class="cms-btn-secondary">Track Application</a>
+            </div>
+        </div>
+    </div>
+</div>

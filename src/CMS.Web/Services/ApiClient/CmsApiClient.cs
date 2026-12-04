@@ -1,0 +1,206 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using CMS.Models.Auth;
+using CMS.Models.Core;
+
+namespace CMS.Web.Services.ApiClient;
+
+public sealed class ApiClientException : Exception
+{
+    public HttpStatusCode StatusCode { get; }
+    public string? ErrorCode { get; }
+    public string? TraceId { get; }
+    public List<ApiError> Errors { get; }
+
+    public ApiClientException(HttpStatusCode statusCode, string message, string? errorCode = null, string? traceId = null, List<ApiError>? errors = null)
+        : base(message)
+    {
+        StatusCode = statusCode;
+        ErrorCode = errorCode;
+        TraceId = traceId;
+        Errors = errors ?? [];
+    }
+}
+
+public interface ICmsApiClient
+{
+    Task<T?> GetAsync<T>(string relativeUrl, CancellationToken ct = default, bool allowAnonymous = false);
+    Task<T?> PostAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default, string? idempotencyKey = null);
+    Task<T?> PutAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default);
+    Task<T?> PatchAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default);
+    Task<T?> DeleteAsync<T>(string relativeUrl, CancellationToken ct = default);
+    Task<byte[]> GetBytesAsync(string relativeUrl, CancellationToken ct = default);
+}
+
+public sealed class CmsApiClient : ICmsApiClient
+{
+    private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
+    private static readonly SemaphoreSlim RefreshLock = new(1, 1);
+
+    private readonly HttpClient _http;
+    private readonly IAuthSessionStore _session;
+    private readonly ITenantContextAccessor _tenant;
+
+    public CmsApiClient(HttpClient http, IAuthSessionStore session, ITenantContextAccessor tenant)
+    {
+        _http = http;
+        _session = session;
+        _tenant = tenant;
+    }
+
+    public Task<T?> GetAsync<T>(string relativeUrl, CancellationToken ct = default, bool allowAnonymous = false)
+        => SendAsync<T>(HttpMethod.Get, relativeUrl, null, ct);
+
+    public Task<T?> PostAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default, string? idempotencyKey = null)
+        => SendAsync<T>(HttpMethod.Post, relativeUrl, body, ct, idempotencyKey);
+
+    public Task<T?> PutAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default)
+        => SendAsync<T>(HttpMethod.Put, relativeUrl, body, ct);
+
+    public Task<T?> PatchAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default)
+        => SendAsync<T>(HttpMethod.Patch, relativeUrl, body, ct);
+
+    public Task<T?> DeleteAsync<T>(string relativeUrl, CancellationToken ct = default)
+        => SendAsync<T>(HttpMethod.Delete, relativeUrl, null, ct);
+
+    public async Task<byte[]> GetBytesAsync(string relativeUrl, CancellationToken ct = default)
+    {
+        await EnsureFreshTokenAsync(ct);
+        using var req = BuildRequest(HttpMethod.Get, relativeUrl, null, null);
+        using var res = await _http.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            var raw = await res.Content.ReadAsStringAsync(ct);
+            throw ParseError(res.StatusCode, raw);
+        }
+        return await res.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    private async Task<T?> SendAsync<T>(HttpMethod method, string relativeUrl, object? body, CancellationToken ct, string? idempotencyKey = null)
+    {
+        await EnsureFreshTokenAsync(ct);
+
+        using var req = BuildRequest(method, relativeUrl, body, idempotencyKey);
+        using var res = await _http.SendAsync(req, ct);
+
+        if (res.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
+        {
+            var refreshed = await TryRefreshAsync(ct);
+            if (refreshed)
+            {
+                using var retryReq = BuildRequest(method, relativeUrl, body, idempotencyKey);
+                using var retryRes = await _http.SendAsync(retryReq, ct);
+                return await HandleResponseAsync<T>(retryRes, ct);
+            }
+        }
+
+        return await HandleResponseAsync<T>(res, ct);
+    }
+
+    private HttpRequestMessage BuildRequest(HttpMethod method, string relativeUrl, object? body, string? idempotencyKey)
+    {
+        var req = new HttpRequestMessage(method, relativeUrl.TrimStart('/'));
+
+        var token = _session.GetAccessToken();
+        if (!string.IsNullOrWhiteSpace(token))
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var slug = _tenant.CurrentSlug;
+        if (!string.IsNullOrWhiteSpace(slug))
+            req.Headers.TryAddWithoutValidation("X-Tenant-Slug", slug);
+
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+            req.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey);
+
+        req.Headers.TryAddWithoutValidation("X-Correlation-Id", Guid.NewGuid().ToString("N"));
+
+        if (body != null)
+        {
+            var json = JsonSerializer.Serialize(body, JsonOpts);
+            req.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        }
+
+        return req;
+    }
+
+    private async Task EnsureFreshTokenAsync(CancellationToken ct)
+    {
+        var exp = _session.GetExpiresAtUtc();
+        if (exp.HasValue && exp.Value <= DateTime.UtcNow.AddSeconds(45) && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
+        {
+            await TryRefreshAsync(ct);
+        }
+    }
+
+    private async Task<bool> TryRefreshAsync(CancellationToken ct)
+    {
+        await RefreshLock.WaitAsync(ct);
+        try
+        {
+            var rt = _session.GetRefreshToken();
+            if (string.IsNullOrWhiteSpace(rt)) return false;
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, "auth/refresh-token");
+            var slug = _tenant.CurrentSlug;
+            if (!string.IsNullOrWhiteSpace(slug))
+                req.Headers.TryAddWithoutValidation("X-Tenant-Slug", slug);
+
+            req.Content = new StringContent(JsonSerializer.Serialize(new RefreshTokenRequest { RefreshToken = rt }, JsonOpts), Encoding.UTF8, "application/json");
+            using var res = await _http.SendAsync(req, ct);
+            if (!res.IsSuccessStatusCode) return false;
+
+            var raw = await res.Content.ReadAsStringAsync(ct);
+            var env = JsonSerializer.Deserialize<ApiResponse<AuthLoginResult>>(raw, JsonOpts);
+            if (env?.Success == true && env.Data?.Tokens != null)
+            {
+                _session.UpdateTokens(env.Data.Tokens);
+                return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            RefreshLock.Release();
+        }
+    }
+
+    private static async Task<T?> HandleResponseAsync<T>(HttpResponseMessage res, CancellationToken ct)
+    {
+        var raw = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode)
+            throw ParseError(res.StatusCode, raw);
+
+        if (string.IsNullOrWhiteSpace(raw))
+            return default;
+
+        var env = JsonSerializer.Deserialize<ApiResponse<T>>(raw, JsonOpts);
+        if (env == null)
+            return default;
+
+        if (!env.Success)
+            throw new ApiClientException(res.StatusCode, env.Message, env.Errors.FirstOrDefault()?.Code, env.TraceId, env.Errors);
+
+        return env.Data;
+    }
+
+    private static ApiClientException ParseError(HttpStatusCode status, string raw)
+    {
+        try
+        {
+            var env = JsonSerializer.Deserialize<ApiResponse<object?>>(raw, JsonOpts);
+            if (env != null && !string.IsNullOrWhiteSpace(env.Message))
+            {
+                return new ApiClientException(status, env.Message, env.Errors.FirstOrDefault()?.Code, env.TraceId, env.Errors);
+            }
+        }
+        catch { }
+
+        return new ApiClientException(status, $"API request failed ({(int)status}).");
+    }
+}

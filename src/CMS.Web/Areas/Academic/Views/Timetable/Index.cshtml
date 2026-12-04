@@ -1,0 +1,30 @@
+@model List<TimetableSlotDto>
+@{
+    ViewData["Title"] = "Timetable";
+    ViewData["Breadcrumb"] = "Academics / Timetable";
+    var periods = (List<Periods>)(ViewBag.Periods ?? new List<Periods>());
+}
+<div class="space-y-5">
+    <h1 class="text-2xl font-bold">Timetable</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <div class="cms-card overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Period</th><th class="px-4 py-3">Course</th><th class="px-4 py-3">Faculty</th><th class="px-4 py-3">Section</th><th class="px-4 py-3">Room</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var t in Model)
+                    {
+                        <tr>
+                            <td class="px-4 py-3 cms-mono text-xs">P@(t.PeriodNo) (@t.StartTime.ToString(@"hh\:mm")–@t.EndTime.ToString(@"hh\:mm"))</td>
+                            <td class="px-4 py-3 font-medium"><span class="cms-mono text-xs font-bold text-[var(--cms-primary)]">@t.CourseCode</span> · @t.CourseName</td>
+                            <td class="px-4 py-3">@t.FacultyName</td>
+                            <td class="px-4 py-3 text-xs">@t.SectionName</td>
+                            <td class="px-4 py-3 cms-mono text-xs">@t.RoomCode</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

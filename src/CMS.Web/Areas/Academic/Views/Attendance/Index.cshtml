@@ -1,0 +1,45 @@
+@{
+    ViewData["Title"] = "Attendance & Shortage";
+    ViewData["Breadcrumb"] = "Academics / Attendance";
+    var shortage = (List<AttendanceShortageRowDto>)(ViewBag.Shortage ?? new List<AttendanceShortageRowDto>());
+    var edits = (List<AttendanceEditRequestViewDto>)(ViewBag.EditRequests ?? new List<AttendanceEditRequestViewDto>());
+}
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">Attendance Shortage (&lt; 75%) &amp; Edit Requests</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <div class="cms-card overflow-hidden">
+        <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">Students Below 75% Threshold (@shortage.Count)</div>
+        <table class="w-full text-left border-collapse text-sm">
+            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-2">Enrolment</th><th class="px-4 py-2">Student</th><th class="px-4 py-2">Classes</th><th class="px-4 py-2 text-right">Effective %</th></tr></thead>
+            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                @foreach (var s in shortage)
+                {
+                    <tr>
+                        <td class="px-4 py-2.5 cms-mono text-xs">@s.EnrolmentNo</td>
+                        <td class="px-4 py-2.5 font-medium">@s.StudentName</td>
+                        <td class="px-4 py-2.5 tabular-nums text-xs">@s.AttendedClasses / @s.TotalClasses</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums font-bold" style="color: var(--cms-error);">@s.EffectivePercent.ToString("0.0")%</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="cms-card p-5 space-y-3">
+        <h2 class="text-base font-semibold">Edit Requests Queue</h2>
+        @foreach (var e in edits)
+        {
+            <div class="p-3 rounded border flex items-center justify-between text-sm" style="border-color: var(--cms-border);">
+                <div><strong>Session #@e.SessionId</strong> — @e.Reason <span class="text-xs text-[var(--cms-text-muted)]">(@e.Status)</span></div>
+                @if (e.Status == "Pending")
+                {
+                    <div class="flex gap-1.5">
+                        <form asp-action="DecideEdit" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@e.RequestId" /><input type="hidden" name="status" value="Approved" /><button class="cms-btn-primary !h-8 !px-2.5 !text-xs">Approve</button></form>
+                        <form asp-action="DecideEdit" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@e.RequestId" /><input type="hidden" name="status" value="Rejected" /><button class="cms-btn-danger !h-8 !px-2.5 !text-xs">Reject</button></form>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>

@@ -1,0 +1,65 @@
+@model OnboardingRequestDto?
+@{
+    ViewData["Title"] = "Review Onboarding Request";
+    var rv = Model?.RowVersion != null ? Convert.ToBase64String(Model.RowVersion) : "";
+}
+<div class="space-y-6">
+    <div class="flex items-center justify-between"><h1 class="text-2xl font-bold">Review Onboarding Request</h1><a asp-action="Index" class="cms-btn-secondary">← Back</a></div>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null)) }
+
+    @if (Model != null)
+    {
+        <div class="cms-card p-6 space-y-5">
+            <div class="flex flex-wrap justify-between gap-4 border-b pb-4" style="border-color: var(--cms-border);">
+                <div>
+                    <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@Model.RequestNo · @(Model.DesiredSlug).yourcms.com</div>
+                    <h2 class="text-xl font-bold mt-1">@Model.CollegeName</h2>
+                    <div class="text-sm text-[var(--cms-text-muted)]">@Model.ContactName · @Model.OfficialEmail · @Model.ContactPhone</div>
+                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-semibold self-start" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@Model.Status</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                <div><span class="text-xs block text-[var(--cms-text-muted)]">Plan &amp; Cycle</span><strong>@Model.PlanName (@Model.BillingCycle)</strong></div>
+                <div><span class="text-xs block text-[var(--cms-text-muted)]">Quoted Amount</span><strong class="tabular-nums">₹@Model.QuotedAmountInr.ToString("N2")</strong></div>
+                <div><span class="text-xs block text-[var(--cms-text-muted)]">Payment / UTR Ref</span><strong class="cms-mono">@(Model.PaymentReference ?? "—")</strong></div>
+            </div>
+
+            @if (Model.Status == "PendingApproval")
+            {
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t" style="border-color: var(--cms-border);">
+                    <form id="approve-form" asp-action="Approve" method="post" class="p-4 rounded-lg border space-y-3" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.OnboardingRequestId" />
+                        <input type="hidden" name="rowVersionBase64" value="@rv" />
+                        <h3 class="font-semibold text-sm">Approve &amp; Provision Tenant</h3>
+                        <div><label class="block text-xs font-semibold mb-1">Admin Username *</label><input name="adminUserName" value="admin.@Model.DesiredSlug" class="cms-input cms-mono" required /></div>
+                        <div><label class="block text-xs font-semibold mb-1">Admin Email *</label><input name="adminEmail" value="@Model.OfficialEmail" type="email" class="cms-input" required /></div>
+                        <div><label class="block text-xs font-semibold mb-1">Admin Temp Password * (min 8 chars, upper+lower+digit)</label><input name="adminTempPassword" value="Temp@Cms2026" class="cms-input cms-mono" required /></div>
+                        <div><label class="block text-xs font-semibold mb-1">Review Remarks</label><input name="reviewRemarks" value="UTR payment verified" class="cms-input" /></div>
+                        <button type="button"
+                                onclick="cmsUI.confirmAction({ title: 'Provision College Tenant', text: 'Atomically create tenant @(Model.DesiredSlug).yourcms.com and initial College Super Admin?', confirmText: 'Approve & Provision', onConfirm: () => document.getElementById('approve-form').submit() })"
+                                class="cms-btn-primary w-full">Approve &amp; Provision</button>
+                    </form>
+
+                    <form id="reject-form" asp-action="Reject" method="post" class="p-4 rounded-lg border space-y-3" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.OnboardingRequestId" />
+                        <input type="hidden" name="rowVersionBase64" value="@rv" />
+                        <h3 class="font-semibold text-sm" style="color: var(--cms-error);">Reject Request</h3>
+                        <div><label class="block text-xs font-semibold mb-1">Rejection Remarks *</label><textarea name="reviewRemarks" rows="3" class="cms-textarea" placeholder="Reason for rejection..." required></textarea></div>
+                        <button type="button"
+                                onclick="cmsUI.confirmAction({ title: 'Reject Onboarding Request', text: 'Reject @Model.RequestNo (@Model.CollegeName)?', confirmText: 'Reject Request', isDanger: true, onConfirm: () => document.getElementById('reject-form').submit() })"
+                                class="cms-btn-danger w-full">Reject Request</button>
+                    </form>
+                </div>
+            }
+            else if (Model.ProvisionedTenantId.HasValue)
+            {
+                <div class="p-4 rounded-lg text-sm" style="background: var(--cms-success-soft); color: var(--cms-success);">
+                    Provisioned Tenant ID: <strong class="cms-mono">#@Model.ProvisionedTenantId</strong> · Slug: <strong class="cms-mono">@Model.ProvisionedSlug</strong>
+                </div>
+            }
+        </div>
+    }
+</div>

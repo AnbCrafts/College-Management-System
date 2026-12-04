@@ -1,0 +1,63 @@
+@model PagedResult<UserListItemDto>
+@{
+    ViewData["Title"] = "Users & RBAC";
+    ViewData["Breadcrumb"] = "Admin / Users & RBAC";
+    var baseUrl = Url.Action("Index", new { search = ViewBag.Search }) ?? "/Admin/Users";
+}
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">Users &amp; Access Control</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <form asp-action="Create" method="post" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+        @Html.AntiForgeryToken()
+        <div><label class="block text-xs font-semibold mb-1">Username *</label><input name="userName" class="cms-input" required /></div>
+        <div><label class="block text-xs font-semibold mb-1">Email *</label><input name="email" type="email" class="cms-input" required /></div>
+        <div><label class="block text-xs font-semibold mb-1">Temp Password *</label><input name="password" type="password" class="cms-input" required /></div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Role</label>
+            <select name="roleId" class="cms-select">
+                <option value="3">RG — Registrar</option>
+                <option value="4">HOD — Head of Dept</option>
+                <option value="5">FAC — Faculty</option>
+                <option value="6">EXC — Exam Controller</option>
+                <option value="7">ACC — Accountant</option>
+                <option value="8">LIB — Librarian</option>
+                <option value="9">WRD — Warden</option>
+            </select>
+        </div>
+        <button type="submit" class="cms-btn-primary">Create User</button>
+    </form>
+
+    <div class="cms-card overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);">
+                        <th class="px-4 py-3">User</th>
+                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var u in Model.Items)
+                    {
+                        <tr>
+                            <td class="px-4 py-3 font-medium">@u.UserName <div class="text-xs text-[var(--cms-text-muted)]">@u.Email</div></td>
+                            <td class="px-4 py-3">
+                                <span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: @(u.IsActive ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(u.IsActive ? "var(--cms-success)" : "var(--cms-error)");">
+                                    @(u.IsActive ? "Active" : "Inactive")
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="unlock" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Unlock</button></form>
+                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="force-password-reset" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Force Reset</button></form>
+                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="@(u.IsActive ? "deactivate" : "activate")" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">@(u.IsActive ? "Deactivate" : "Activate")</button></form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
+    </div>
+</div>

@@ -1,0 +1,72 @@
+@{
+    ViewData["Title"] = "Academic Masters";
+    ViewData["Breadcrumb"] = "Admin / Academic Masters";
+    string tab = ViewBag.Tab ?? "years";
+    var years = (List<AcademicYears>)(ViewBag.Years ?? new List<AcademicYears>());
+    var depts = (List<Departments>)(ViewBag.Depts ?? new List<Departments>());
+    var progs = (List<Programs>)(ViewBag.Programs ?? new List<Programs>());
+    var courses = (List<Courses>)(ViewBag.Courses ?? new List<Courses>());
+}
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">Academic Masters</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <div class="flex flex-wrap gap-2">
+        @foreach (var t in new[] { ("years", "Academic Years"), ("depts", "Departments"), ("programs", "Programs"), ("courses", "Courses") })
+        {
+            <a asp-action="Index" asp-route-tab="@t.Item1" class="px-3 py-1.5 rounded-full text-xs font-semibold border"
+               style="@(tab == t.Item1 ? "background: var(--cms-primary); color: var(--cms-on-primary); border-color: var(--cms-primary);" : "border-color: var(--cms-border);")">@t.Item2</a>
+        }
+    </div>
+
+    <div class="cms-card overflow-hidden">
+        @if (tab == "years")
+        {
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Year</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var y in years)
+                    {
+                        <tr>
+                            <td class="px-4 py-3 font-medium">@y.Name</td>
+                            <td class="px-4 py-3">@(y.IsActive ? "Current Active ✓" : "Inactive")</td>
+                            <td class="px-4 py-3 text-right">
+                                @if (!y.IsActive)
+                                {
+                                    <form asp-action="ActivateYear" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@y.AcademicYearId" /><button class="cms-btn-primary !h-8 !px-3 !text-xs">Activate</button></form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else if (tab == "depts")
+        {
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Department</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var d in depts) { <tr><td class="px-4 py-3 cms-mono text-xs">@d.Code</td><td class="px-4 py-3 font-medium">@d.Name</td></tr> }
+                </tbody>
+            </table>
+        }
+        else if (tab == "programs")
+        {
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Program</th><th class="px-4 py-3 text-right">Semesters</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var p in progs) { <tr><td class="px-4 py-3 cms-mono text-xs">@p.Code</td><td class="px-4 py-3 font-medium">@p.Name</td><td class="px-4 py-3 text-right tabular-nums">@p.DurationSemesters</td></tr> }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Course</th><th class="px-4 py-3 text-right">Credits</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var c in courses) { <tr><td class="px-4 py-3 cms-mono text-xs">@c.Code</td><td class="px-4 py-3 font-medium">@c.Name</td><td class="px-4 py-3 text-right tabular-nums">@c.Credits</td></tr> }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>

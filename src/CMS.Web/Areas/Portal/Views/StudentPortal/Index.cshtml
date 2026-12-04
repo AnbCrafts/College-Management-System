@@ -1,0 +1,36 @@
+@model PortalDashboardDto?
+@{ ViewData["Title"] = "Self-Service Portal"; ViewData["Breadcrumb"] = "Portal / Overview"; }
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">Student &amp; Parent Self-Service Portal</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+    @if (Model != null)
+    {
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="cms-card p-5">
+                <div class="text-xs uppercase text-[var(--cms-text-muted)]">Overall Attendance</div>
+                <div class="text-3xl font-bold tabular-nums mt-1">@Model.OverallAttendancePercent.ToString("0.0")%</div>
+            </div>
+            <div class="cms-card p-5">
+                <div class="text-xs uppercase text-[var(--cms-text-muted)]">Fee Balance Due</div>
+                <div class="text-3xl font-bold tabular-nums mt-1">₹@Model.FeeSummary.TotalBalanceDue.ToString("N2")</div>
+            </div>
+            <div class="cms-card p-5">
+                <div class="text-xs uppercase text-[var(--cms-text-muted)]">Latest Result</div>
+                <div class="text-3xl font-bold tabular-nums mt-1">@(Model.LatestResults.FirstOrDefault()?.Cgpa.ToString("0.00") ?? "—")</div>
+            </div>
+        </div>
+
+        <div class="cms-card p-5 space-y-2">
+            <h2 class="text-base font-semibold">Subject-wise Attendance</h2>
+            @foreach (var c in Model.CourseAttendance)
+            {
+                <div class="flex items-center justify-between text-sm py-1.5 border-b last:border-b-0" style="border-color: var(--cms-border);">
+                    <span><span class="cms-mono text-xs font-semibold">@c.CourseCode</span> · @c.CourseName</span>
+                    <span class="tabular-nums font-semibold" style="color: @(c.AttendancePercent < 75 ? "var(--cms-error)" : "var(--cms-success)")">
+                        @c.AttendedClasses/@c.TotalClasses (@c.AttendancePercent.ToString("0.0")%)
+                    </span>
+                </div>
+            }
+        </div>
+    }
+</div>
