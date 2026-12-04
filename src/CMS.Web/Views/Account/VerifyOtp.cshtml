@@ -1,0 +1,39 @@
+@model CMS.Models.Auth.OtpVerifyRequest
+@{
+    ViewData["Title"] = "2FA OTP Verification";
+}
+<div class="max-w-[400px] mx-auto py-12">
+    <div class="cms-card p-6 sm:p-8 space-y-5">
+        <div class="text-center space-y-1">
+            <h1 class="text-xl font-bold">Two-Factor Verification</h1>
+            <p class="text-xs text-[var(--cms-text-muted)]">Enter the 6-digit OTP sent to @(ViewBag.Destination ?? "your registered contact").</p>
+            @if (ViewBag.DevOtp is string devOtp && !string.IsNullOrWhiteSpace(devOtp))
+            {
+                <div class="mt-2 p-2 rounded text-xs cms-mono font-semibold" style="background: var(--cms-info-soft); color: var(--cms-info);">
+                    Dev OTP Preview: @devOtp
+                </div>
+            }
+        </div>
+
+        @if (ViewBag.ErrorMsg is string err)
+        {
+            @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
+        }
+
+        <form asp-action="VerifyOtp" method="post" class="space-y-4">
+            @Html.AntiForgeryToken()
+            <input asp-for="ChallengeToken" type="hidden" />
+            <div>
+                <label asp-for="Otp" class="block text-xs font-semibold mb-1">6-Digit OTP *</label>
+                <input asp-for="Otp" class="cms-input cms-mono text-center text-lg tracking-widest" maxlength="6" inputmode="numeric" autocomplete="one-time-code" required />
+            </div>
+            <button type="submit" class="cms-btn-primary w-full">Verify &amp; Continue</button>
+        </form>
+
+        <form asp-action="ResendOtp" method="post" class="text-center">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="challengeToken" value="@Model.ChallengeToken" />
+            <button type="submit" class="text-xs text-[var(--cms-primary)] hover:underline">Resend OTP</button>
+        </form>
+    </div>
+</div>

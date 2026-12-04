@@ -1,0 +1,21 @@
+@model (string Message, string? TraceId, string? RetryUrl)
+<div role="alert" class="p-4 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+     style="background: var(--cms-error-soft); border-color: var(--cms-error); color: var(--cms-text);">
+    <div class="flex items-start gap-3">
+        <span class="font-bold text-lg leading-none" style="color: var(--cms-error);">⚠</span>
+        <div>
+            <p class="text-sm font-semibold">@Model.Message</p>
+            @if (!string.IsNullOrWhiteSpace(Model.TraceId))
+            {
+                <div class="flex items-center gap-2 mt-1">
+                    <span class="text-xs cms-mono text-[var(--cms-text-muted)]">traceId: @Model.TraceId</span>
+                    <button type="button" onclick="cmsUI.copyText('@Model.TraceId')" class="text-xs underline text-[var(--cms-primary)]">Copy</button>
+                </div>
+            }
+        </div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.RetryUrl))
+    {
+        <a href="@Model.RetryUrl" class="cms-btn-secondary shrink-0">Retry</a>
+    }
+</div>

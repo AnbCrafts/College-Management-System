@@ -1,0 +1,72 @@
+@model PagedResult<ApplicationListItemDto>
+@{
+    ViewData["Title"] = "Admissions Applications";
+    ViewData["Breadcrumb"] = "Admissions / Applications";
+    string st = ViewBag.Status ?? "";
+    string sr = ViewBag.Search ?? "";
+    var baseUrl = Url.Action("Index", new { status = st, search = sr }) ?? "/Admission/Applications";
+}
+<div class="space-y-5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold">Admissions Applications</h1>
+        <a asp-controller="MeritList" asp-action="Index" class="cms-btn-primary">Merit Lists</a>
+    </div>
+
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <form method="get" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+        <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold mb-1">Search</label>
+            <input name="search" value="@sr" class="cms-input" placeholder="ApplicationNo, name, email..." />
+        </div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Status</label>
+            <select name="status" class="cms-select">
+                <option value="">All Statuses</option>
+                @foreach (var s in new[] { "PaymentPending", "Submitted", "Verified", "Shortlisted", "Admitted", "Rejected" })
+                {
+                    <option value="@s" selected="@(st == s)">@s</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="cms-btn-primary">Filter</button>
+    </form>
+
+    @if (!Model.Items.Any())
+    {
+        @await Html.PartialAsync("_EmptyState", ("No applications found", "Adjust your filters or wait for applicants.", (string?)null, (string?)null))
+    }
+    else
+    {
+        <div class="cms-card overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);">
+                            <th class="px-4 py-3">App No</th>
+                            <th class="px-4 py-3">Applicant</th>
+                            <th class="px-4 py-3">Program</th>
+                            <th class="px-4 py-3 text-right">Marks %</th>
+                            <th class="px-4 py-3">Status</th>
+                            <th class="px-4 py-3 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var a in Model.Items)
+                        {
+                            <tr>
+                                <td class="px-4 py-3 cms-mono text-xs font-semibold">@a.ApplicationNo</td>
+                                <td class="px-4 py-3 font-medium">@a.FirstName @a.LastName <div class="text-xs text-[var(--cms-text-muted)]">@a.Category · @a.Mobile</div></td>
+                                <td class="px-4 py-3">@a.ProgramCode</td>
+                                <td class="px-4 py-3 text-right tabular-nums">@a.PreviousMarksPercent.ToString("0.0")%</td>
+                                <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@a.Status</span></td>
+                                <td class="px-4 py-3 text-right"><a asp-action="Detail" asp-route-id="@a.ApplicationId" class="cms-btn-secondary !h-8 !px-3 !text-xs">Review</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
+        </div>
+    }
+</div>

@@ -1,0 +1,32 @@
+@{
+    ViewData["Title"] = "Notices & Events";
+    ViewData["Breadcrumb"] = "Communication / Notices & Events";
+    var notices = (PagedResult<NoticeDto>)(ViewBag.Notices ?? new PagedResult<NoticeDto>());
+    var events = (List<CampusEventDto>)(ViewBag.Events ?? new List<CampusEventDto>());
+}
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">Campus Notices &amp; Events</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="text-base font-semibold">Notices (@notices.TotalCount)</h2>
+            @foreach (var n in notices.Items)
+            {
+                <div class="p-3 rounded border text-sm" style="border-color: var(--cms-border);">
+                    <div class="font-semibold">@n.Title</div>
+                    <div class="text-xs text-[var(--cms-text-muted)] mt-1">@n.Body</div>
+                </div>
+            }
+        </div>
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="text-base font-semibold">Academic Events (@events.Count)</h2>
+            @foreach (var ev in events)
+            {
+                <div class="p-3 rounded border text-sm flex justify-between" style="border-color: var(--cms-border);">
+                    <div><div class="font-semibold">@ev.Title</div><div class="text-xs text-[var(--cms-text-muted)]">@ev.Audience</div></div>
+                    <span class="text-xs tabular-nums">@ev.StartOn.ToString("dd-MMM-yyyy")</span>
+                </div>
+            }
+        </div>
+    </div>
+</div>

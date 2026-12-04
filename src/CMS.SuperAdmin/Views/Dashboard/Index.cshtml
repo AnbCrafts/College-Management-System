@@ -1,0 +1,82 @@
+@model PlatformDashboardDto
+@using System.Text.Json
+@{ ViewData["Title"] = "Platform Overview"; }
+
+<div class="space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold">Platform Overview</h1>
+            <p class="text-sm text-[var(--cms-text-muted)]">Multi-tenant SaaS health, revenue, and cross-college activity.</p>
+        </div>
+        <a asp-controller="OnboardingQueue" asp-action="Index" class="cms-btn-primary">
+            Onboarding Queue (@Model.PendingOnboardingApprovals Pending)
+        </a>
+    </div>
+
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="cms-card p-5">
+            <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Active Colleges</div>
+            <div class="text-3xl font-bold tabular-nums mt-1" style="color: var(--cms-success);">@Model.ActiveColleges</div>
+            <div class="text-xs text-[var(--cms-text-muted)] mt-1">@Model.SuspendedColleges Suspended</div>
+        </div>
+        <div class="cms-card p-5">
+            <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Pending Onboarding</div>
+            <div class="text-3xl font-bold tabular-nums mt-1" style="color: var(--cms-warning);">@Model.PendingOnboardingApprovals</div>
+            <div class="text-xs text-[var(--cms-text-muted)] mt-1">Awaiting UTR &amp; provisioning</div>
+        </div>
+        <div class="cms-card p-5">
+            <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Platform Revenue</div>
+            <div class="text-2xl font-bold tabular-nums mt-1">₹@Model.TotalPlatformRevenueInr.ToString("N2")</div>
+            <div class="text-xs text-[var(--cms-text-muted)] mt-1">Subscription invoices</div>
+        </div>
+        <div class="cms-card p-5">
+            <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Total Campus Users</div>
+            <div class="text-3xl font-bold tabular-nums mt-1">@Model.TotalStudentsAcrossColleges.ToString("N0")</div>
+            <div class="text-xs text-[var(--cms-text-muted)] mt-1">Students · @Model.TotalStaffAcrossColleges.ToString("N0") Staff</div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 cms-card p-5">
+            <h2 class="text-base font-semibold mb-3">Tenants by Plan</h2>
+            <canvas id="chartPlans" height="200"></canvas>
+        </div>
+
+        <div class="lg:col-span-7 cms-card overflow-hidden">
+            <div class="px-5 py-4 border-b font-semibold text-base" style="border-color: var(--cms-border);">Recent Cross-Tenant Activity</div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);"><th class="px-4 py-2.5">College</th><th class="px-4 py-2.5">Action</th><th class="px-4 py-2.5">Actor</th><th class="px-4 py-2.5">Time</th></tr></thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var a in Model.RecentActivity)
+                        {
+                            <tr>
+                                <td class="px-4 py-2.5 font-medium">@a.CollegeName <span class="cms-mono text-xs text-[var(--cms-text-muted)]">(@a.Slug)</span></td>
+                                <td class="px-4 py-2.5 text-xs"><span class="cms-mono">@a.Entity #@a.EntityId</span> · @a.Action</td>
+                                <td class="px-4 py-2.5 text-xs">@a.CreatedBy</td>
+                                <td class="px-4 py-2.5 text-xs tabular-nums">@a.Timestamp.ToString("dd-MMM HH:mm")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const planDist = @Html.Raw(JsonSerializer.Serialize(Model.TenantsByPlan));
+    if (document.getElementById('chartPlans') && planDist.length) {
+        new Chart(document.getElementById('chartPlans'), {
+            type: 'doughnut',
+            data: {
+                labels: planDist.map(x => x.planName),
+                datasets: [{ data: planDist.map(x => x.tenantCount), backgroundColor: ['#3730A3', '#D97706', '#15803D', '#2563EB'] }]
+            }
+        });
+    }
+</script>
+}

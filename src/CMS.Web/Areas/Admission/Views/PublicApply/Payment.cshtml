@@ -1,0 +1,29 @@
+@{
+    ViewData["Title"] = "Application Fee Payment";
+}
+<div class="max-w-lg mx-auto py-12">
+    <div class="cms-card p-6 sm:p-8 space-y-5">
+        <h1 class="text-xl font-bold">Application Fee Payment</h1>
+        <div class="p-4 rounded-lg border flex items-center justify-between" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+            <div>
+                <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@ViewBag.ApplicationNo</div>
+                <div class="text-sm font-semibold">Application Processing Fee</div>
+            </div>
+            <div class="text-xl font-bold tabular-nums">₹1,200.00</div>
+        </div>
+        @if (ViewBag.ErrorMsg is string err)
+        {
+            @await Html.PartialAsync("_ErrorAlert", (err, (string?)null, (string?)null))
+        }
+        <form asp-action="ConfirmPayment" method="post" class="space-y-4">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@ViewBag.ApplicationId" />
+            <input type="hidden" name="applicationNo" value="@ViewBag.ApplicationNo" />
+            <div>
+                <label class="block text-xs font-semibold mb-1">Payment Reference (optional)</label>
+                <input name="paymentRef" class="cms-input cms-mono" placeholder="UTR / Gateway Ref" />
+            </div>
+            <button type="submit" class="cms-btn-primary w-full">Pay ₹1,200.00 &amp; Submit Application</button>
+        </form>
+    </div>
+</div>

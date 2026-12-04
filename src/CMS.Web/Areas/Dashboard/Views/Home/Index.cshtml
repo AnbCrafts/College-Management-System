@@ -1,0 +1,243 @@
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Dashboard";
+    ViewData["Breadcrumb"] = "Dashboard";
+    var roles = (HashSet<string>)(ViewBag.Roles ?? new HashSet<string>());
+    var admin = ViewBag.AdminDashboard as AdminDashboardDto;
+    var portal = ViewBag.PortalDashboard as PortalDashboardDto;
+    bool Is(params string[] r) => r.Any(roles.Contains);
+}
+
+<div class="space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold">Welcome, @(User.FindFirst("display_name")?.Value ?? User.Identity?.Name)</h1>
+            <p class="text-sm text-[var(--cms-text-muted)]">Role: <span class="cms-mono font-semibold">@string.Join(", ", roles)</span></p>
+        </div>
+    </div>
+
+    @if (ViewBag.ErrorMsg is string err)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index")))
+    }
+
+    @if (portal != null)
+    {
+        <!-- Student / Parent Portal Dashboard -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Enrolment</div>
+                <div class="text-lg font-bold cms-mono mt-1">@(portal.Student?.EnrolmentNo ?? "—")</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">@portal.Student?.ProgramCode · Sem @portal.Student?.CurrentSemesterNo</div>
+            </div>
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Overall Attendance</div>
+                <div class="text-2xl font-bold tabular-nums mt-1" style="color: @(portal.OverallAttendancePercent < 75 ? "var(--cms-error)" : "var(--cms-success)")">
+                    @portal.OverallAttendancePercent.ToString("0.0")%
+                </div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">75% minimum threshold</div>
+            </div>
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Fee Balance Due</div>
+                <div class="text-2xl font-bold tabular-nums mt-1">₹@portal.FeeSummary.TotalBalanceDue.ToString("N2")</div>
+                <a asp-area="Portal" asp-controller="StudentPortal" asp-action="Index" class="text-xs text-[var(--cms-primary)] hover:underline mt-1 inline-block">View &amp; Pay Online →</a>
+            </div>
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Latest Result</div>
+                <div class="text-2xl font-bold tabular-nums mt-1">@(portal.LatestResults.FirstOrDefault()?.Cgpa.ToString("0.00") ?? "—") CGPA</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">@(portal.LatestResults.FirstOrDefault()?.ExamName ?? "No published results")</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="cms-card p-5 space-y-3">
+                <h2 class="text-base font-semibold">Today's Timetable</h2>
+                @if (!portal.TodayTimetable.Any())
+                {
+                    <p class="text-sm text-[var(--cms-text-muted)]">No classes scheduled for today.</p>
+                }
+                else
+                {
+                    <div class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var slot in portal.TodayTimetable)
+                        {
+                            <div class="py-2.5 flex items-center justify-between text-sm">
+                                <div>
+                                    <span class="cms-mono text-xs font-bold text-[var(--cms-primary)]">@slot.CourseCode</span>
+                                    <span class="font-medium ml-1">@slot.CourseName</span>
+                                    <div class="text-xs text-[var(--cms-text-muted)]">@slot.FacultyName · Room @slot.RoomCode</div>
+                                </div>
+                                <span class="cms-mono text-xs tabular-nums">@slot.StartTime.ToString(@"hh\:mm")–@slot.EndTime.ToString(@"hh\:mm")</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="cms-card p-5 space-y-3">
+                <h2 class="text-base font-semibold">Recent Notices</h2>
+                @if (!portal.RecentNotices.Any())
+                {
+                    <p class="text-sm text-[var(--cms-text-muted)]">No recent notices.</p>
+                }
+                else
+                {
+                    <div class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var n in portal.RecentNotices)
+                        {
+                            <div class="py-2.5 flex items-center justify-between text-sm">
+                                <span class="font-medium">@n.Title</span>
+                                <span class="text-xs text-[var(--cms-text-muted)]">@n.PublishOn.ToString("dd-MMM-yyyy")</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else if (admin != null)
+    {
+        <!-- Executive / Admin / Registrar / Finance KPIs -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Active Students</div>
+                <div class="text-3xl font-bold tabular-nums mt-1">@admin.Kpis.ActiveStudents.ToString("N0")</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">@admin.Kpis.ActiveEmployees Active Staff</div>
+            </div>
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Admissions</div>
+                <div class="text-3xl font-bold tabular-nums mt-1">@admin.Kpis.TotalApplications</div>
+                <div class="text-xs text-[var(--cms-success)] mt-1">@admin.Kpis.AdmittedApplications Admitted</div>
+            </div>
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Fees Collected</div>
+                <div class="text-2xl font-bold tabular-nums mt-1">₹@admin.Kpis.TotalFeeCollected.ToString("N2")</div>
+                <div class="text-xs text-[var(--cms-warning)] mt-1">Pending: ₹@admin.Kpis.TotalFeePending.ToString("N2")</div>
+            </div>
+            <div class="cms-card p-5">
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Attendance &amp; Exams</div>
+                <div class="text-2xl font-bold tabular-nums mt-1">@(admin.Kpis.OverallAttendancePercent?.ToString("0.0") ?? "—")%</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">@admin.Kpis.PublishedExams Published Exams · @admin.Kpis.OpenGrievances Grievances</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="cms-card p-5">
+                <h2 class="text-base font-semibold mb-3">Monthly Fee Collection Trend</h2>
+                <canvas id="chartCollection" height="160"></canvas>
+            </div>
+            <div class="cms-card p-5">
+                <h2 class="text-base font-semibold mb-3">Admissions Funnel</h2>
+                <canvas id="chartFunnel" height="160"></canvas>
+            </div>
+        </div>
+
+        <div class="cms-card overflow-hidden">
+            <div class="px-5 py-4 border-b font-semibold text-base" style="border-color: var(--cms-border);">Program Enrolment &amp; Finance</div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);">
+                            <th class="px-4 py-3">Program</th>
+                            <th class="px-4 py-3 text-right">Students</th>
+                            <th class="px-4 py-3 text-right">Collected</th>
+                            <th class="px-4 py-3 text-right">Pending</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var p in admin.ProgramStats)
+                        {
+                            <tr>
+                                <td class="px-4 py-3"><span class="cms-mono text-xs font-semibold">@p.ProgramCode</span> · @p.ProgramName</td>
+                                <td class="px-4 py-3 text-right tabular-nums">@p.ActiveStudents</td>
+                                <td class="px-4 py-3 text-right tabular-nums font-medium">₹@p.FeeCollected.ToString("N2")</td>
+                                <td class="px-4 py-3 text-right tabular-nums">₹@p.FeePending.ToString("N2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    <!-- Role Quick-Launch Grid for HOD, FAC, EXC, LIB, WRD (and others) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        @if (Is("SA", "RG"))
+        {
+            <a asp-area="Admission" asp-controller="Applications" asp-action="Index" class="cms-card p-5 hover:border-[var(--cms-primary)] transition">
+                <div class="font-semibold">Admissions Scrutiny &amp; Merit Lists</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">Verify applications, rank merit, confirm enrolment.</div>
+            </a>
+        }
+        @if (Is("SA", "RG", "HOD"))
+        {
+            <a asp-area="Academic" asp-controller="Students" asp-action="Index" class="cms-card p-5 hover:border-[var(--cms-primary)] transition">
+                <div class="font-semibold">Students 360° &amp; Promotions</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">Search records, review profile updates, run promotion.</div>
+            </a>
+        }
+        @if (Is("SA", "MG", "HOD", "FAC"))
+        {
+            <a asp-area="Academic" asp-controller="Attendance" asp-action="Index" class="cms-card p-5 hover:border-[var(--cms-primary)] transition">
+                <div class="font-semibold">Period Attendance &amp; Shortage</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">Mark P/A/L/OD sessions, review &lt;75% shortage &amp; edits.</div>
+            </a>
+        }
+        @if (Is("SA", "MG", "HOD", "FAC", "EXC"))
+        {
+            <a asp-area="Academic" asp-controller="Exams" asp-action="Index" class="cms-card p-5 hover:border-[var(--cms-primary)] transition">
+                <div class="font-semibold">Exams, Hall Tickets &amp; Results</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">Schedules, marks entry/moderation, SGPA/CGPA &amp; revaluations.</div>
+            </a>
+        }
+        @if (Is("SA", "MG", "ACC"))
+        {
+            <a asp-area="Finance" asp-controller="Fees" asp-action="Index" class="cms-card p-5 hover:border-[var(--cms-primary)] transition">
+                <div class="font-semibold">Fee Counter POS &amp; Tally</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">Collect counter payments, refunds, Tally XML &amp; payroll CSV.</div>
+            </a>
+        }
+        @if (Is("SA", "LIB", "FAC"))
+        {
+            <a asp-area="Campus" asp-controller="Library" asp-action="Index" class="cms-card p-5 hover:border-[var(--cms-primary)] transition">
+                <div class="font-semibold">Library OPAC &amp; Circulation</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">Catalogue, issue/return, fines &amp; reservations.</div>
+            </a>
+        }
+        @if (Is("SA", "WRD", "ACC"))
+        {
+            <a asp-area="Campus" asp-controller="Hostel" asp-action="Index" class="cms-card p-5 hover:border-[var(--cms-primary)] transition">
+                <div class="font-semibold">Hostels, Mess &amp; Transport</div>
+                <div class="text-xs text-[var(--cms-text-muted)] mt-1">Bed allocations, mess billing, routes &amp; vehicles.</div>
+            </a>
+        }
+    </div>
+</div>
+
+@if (admin != null)
+{
+@section Scripts {
+<script>
+    const trendData = @Html.Raw(JsonSerializer.Serialize(admin.MonthlyCollectionTrend));
+    const funnelData = @Html.Raw(JsonSerializer.Serialize(admin.AdmissionsFunnel));
+    if (document.getElementById('chartCollection') && trendData.length) {
+        new Chart(document.getElementById('chartCollection'), {
+            type: 'line',
+            data: {
+                labels: trendData.map(x => x.yearMonth),
+                datasets: [{ label: 'Collected (₹)', data: trendData.map(x => x.totalCollected), borderColor: '#3730A3', tension: 0.3 }]
+            }
+        });
+    }
+    if (document.getElementById('chartFunnel') && funnelData.length) {
+        new Chart(document.getElementById('chartFunnel'), {
+            type: 'bar',
+            data: {
+                labels: funnelData.map(x => x.status),
+                datasets: [{ label: 'Applications', data: funnelData.map(x => x.applicationCount), backgroundColor: '#D97706' }]
+            }
+        });
+    }
+</script>
+}
+}

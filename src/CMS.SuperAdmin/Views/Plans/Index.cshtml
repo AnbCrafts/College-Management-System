@@ -1,0 +1,46 @@
+@model List<SubscriptionPlanDto>
+@{ ViewData["Title"] = "Subscription Plans"; }
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold">Subscription Plans</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <form asp-action="Upsert" method="post" class="cms-card p-5 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+        @Html.AntiForgeryToken()
+        <div><label class="block text-xs font-semibold mb-1">Code *</label><input name="Code" class="cms-input cms-mono uppercase" placeholder="PRO_AI" required /></div>
+        <div><label class="block text-xs font-semibold mb-1">Name *</label><input name="Name" class="cms-input" placeholder="Pro Campus" required /></div>
+        <div><label class="block text-xs font-semibold mb-1">Monthly (₹) *</label><input name="MonthlyPriceInr" type="number" step="0.01" value="9999" class="cms-input tabular-nums" required /></div>
+        <div><label class="block text-xs font-semibold mb-1">Annual (₹) *</label><input name="AnnualPriceInr" type="number" step="0.01" value="99990" class="cms-input tabular-nums" required /></div>
+        <div><label class="block text-xs font-semibold mb-1">Max Students *</label><input name="MaxStudents" type="number" value="5000" class="cms-input tabular-nums" required /></div>
+        <div><label class="block text-xs font-semibold mb-1">Max Staff *</label><input name="MaxStaff" type="number" value="500" class="cms-input tabular-nums" required /></div>
+        <div><label class="block text-xs font-semibold mb-1">Storage (MB) *</label><input name="MaxStorageMb" type="number" value="25600" class="cms-input tabular-nums" required /></div>
+        <input type="hidden" name="EnabledModulesJson" value='["ADM","SIS","FAC","TT","ATT","EXM","FEE","LIB","HST","TRN","COM","POR","RPT"]' />
+        <input type="hidden" name="IsPublic" value="true" />
+        <button type="submit" class="cms-btn-primary">Create Plan</button>
+    </form>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        @foreach (var p in Model)
+        {
+            <div class="cms-card p-5 flex flex-col justify-between gap-4">
+                <div>
+                    <div class="flex items-center justify-between">
+                        <span class="cms-mono text-xs font-bold px-2 py-0.5 rounded" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@p.Code</span>
+                        <span class="text-xs text-[var(--cms-text-muted)]">@(p.IsPublic ? "Public" : "Private")</span>
+                    </div>
+                    <h2 class="text-lg font-bold mt-2">@p.Name</h2>
+                    <div class="text-sm tabular-nums mt-2">
+                        <strong>₹@p.MonthlyPriceInr.ToString("N2")</strong>/mo · <strong>₹@p.AnnualPriceInr.ToString("N2")</strong>/yr
+                    </div>
+                    <div class="text-xs text-[var(--cms-text-muted)] mt-1">@p.MaxStudents.ToString("N0") students · @p.MaxStaff.ToString("N0") staff</div>
+                </div>
+                <form id="del-plan-@p.PlanId" asp-action="Delete" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="planId" value="@p.PlanId" />
+                    <button type="button"
+                            onclick="cmsUI.confirmAction({ title: 'Delete Plan', text: 'Delete subscription plan @p.Code?', confirmText: 'Delete Plan', isDanger: true, onConfirm: () => document.getElementById('del-plan-@p.PlanId').submit() })"
+                            class="cms-btn-danger !h-8 !text-xs w-full">Delete Plan</button>
+                </form>
+            </div>
+        }
+    </div>
+</div>

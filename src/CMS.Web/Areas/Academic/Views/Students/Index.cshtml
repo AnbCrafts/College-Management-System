@@ -1,0 +1,46 @@
+@model PagedResult<StudentListItemDto>
+@{
+    ViewData["Title"] = "Students Directory";
+    ViewData["Breadcrumb"] = "Academics / Students";
+    var baseUrl = Url.Action("Index", new { search = ViewBag.Search }) ?? "/Academic/Students";
+}
+<div class="space-y-5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold">Students Directory</h1>
+        <a asp-controller="Promotions" asp-action="Index" class="cms-btn-primary">Semester Promotions</a>
+    </div>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <form method="get" class="cms-card p-4 flex gap-3">
+        <input name="search" value="@ViewBag.Search" class="cms-input max-w-sm" placeholder="Search enrolment, name, email..." />
+        <button type="submit" class="cms-btn-primary">Search</button>
+    </form>
+
+    @if (!Model.Items.Any())
+    {
+        @await Html.PartialAsync("_EmptyState", ("No students found", "Try adjusting your search query.", (string?)null, (string?)null))
+    }
+    else
+    {
+        <div class="cms-card overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Enrolment / Roll</th><th class="px-4 py-3">Student</th><th class="px-4 py-3">Program · Sem</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var s in Model.Items)
+                        {
+                            <tr>
+                                <td class="px-4 py-3 cms-mono text-xs font-semibold">@s.EnrolmentNo <div class="text-[var(--cms-text-muted)]">@s.RollNo</div></td>
+                                <td class="px-4 py-3 font-medium">@s.FirstName @s.LastName <div class="text-xs text-[var(--cms-text-muted)]">@s.Email</div></td>
+                                <td class="px-4 py-3">@s.ProgramCode · Sem @s.CurrentSemesterNo (@s.SectionName)</td>
+                                <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: var(--cms-success-soft); color: var(--cms-success);">@s.Status</span></td>
+                                <td class="px-4 py-3 text-right"><a asp-action="Detail" asp-route-id="@s.StudentId" class="cms-btn-secondary !h-8 !px-3 !text-xs">360° Profile</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
+        </div>
+    }
+</div>

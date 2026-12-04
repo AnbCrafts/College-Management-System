@@ -1,0 +1,36 @@
+@model PagedResult<LeaveApplicationViewDto>
+@{
+    ViewData["Title"] = "Faculty Leaves";
+    ViewData["Breadcrumb"] = "Academics / Leaves";
+    var baseUrl = Url.Action("Index") ?? "/Academic/Leaves";
+}
+<div class="space-y-5">
+    <h1 class="text-2xl font-bold">Faculty Leave Applications</h1>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+    <div class="cms-card overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Faculty</th><th class="px-4 py-3">Dates</th><th class="px-4 py-3">Reason</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Decision</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var l in Model.Items)
+                    {
+                        <tr>
+                            <td class="px-4 py-3 font-medium">@l.EmployeeName <span class="cms-mono text-xs text-[var(--cms-text-muted)]">(@l.LeaveTypeCode · @l.Days d)</span></td>
+                            <td class="px-4 py-3 text-xs tabular-nums">@l.FromDate.ToString("dd-MMM-yyyy") → @l.ToDate.ToString("dd-MMM-yyyy")</td>
+                            <td class="px-4 py-3 text-xs">@l.Reason</td>
+                            <td class="px-4 py-3 font-semibold text-xs">@l.Status</td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                @if (l.Status == "Pending")
+                                {
+                                    <form asp-action="Decide" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@l.LeaveId" /><input type="hidden" name="status" value="Approved" /><button class="cms-btn-primary !h-8 !px-2.5 !text-xs">Approve</button></form>
+                                    <form asp-action="Decide" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@l.LeaveId" /><input type="hidden" name="status" value="Rejected" /><button class="cms-btn-danger !h-8 !px-2.5 !text-xs">Reject</button></form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
+    </div>
+</div>

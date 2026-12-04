@@ -1,0 +1,428 @@
+@using System.Security.Claims
+@using System.Text.Json
+@using CMS.Models.Auth
+@inject ITenantContextAccessor TenantCtx
+@inject IAuthSessionStore SessionStore
+@{
+    var title = ViewData["Title"]?.ToString() ?? "CMS";
+    var isAuth = User.Identity?.IsAuthenticated == true;
+    var slug = TenantCtx.CurrentSlug;
+    var isRootSaas = TenantCtx.IsRootSaas && !isAuth;
+    var isLanding = ViewData["IsLanding"] is bool b && b;
+
+    var displayName = User.FindFirst("display_name")?.Value ?? User.Identity?.Name ?? "User";
+    var roles = User.Claims.Where(c => c.Type == ClaimTypes.Role).Select(c => c.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var enabledModulesRaw = User.FindFirst("enabled_modules")?.Value ?? "";
+    var enabledModules = enabledModulesRaw.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    bool HasRole(params string[] r) => r.Any(roles.Contains);
+    bool HasMod(string m) => enabledModules.Count == 0 || enabledModules.Contains(m);
+
+    var currentArea = ViewContext.RouteData.Values["area"]?.ToString() ?? "";
+    var currentCtrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+
+    string NavCls(string a, string c)
+    {
+        var act = string.Equals(currentArea, a, StringComparison.OrdinalIgnoreCase) &&
+                  string.Equals(currentCtrl, c, StringComparison.OrdinalIgnoreCase);
+        return act
+            ? "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold border-l-4"
+            : "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium hover:bg-[var(--cms-surface-2)] transition";
+    }
+    string NavSty(string a, string c)
+    {
+        var act = string.Equals(currentArea, a, StringComparison.OrdinalIgnoreCase) &&
+                  string.Equals(currentCtrl, c, StringComparison.OrdinalIgnoreCase);
+        return act
+            ? "background: var(--cms-primary-soft); color: var(--cms-primary); border-color: var(--cms-primary);"
+            : "color: var(--cms-text);";
+    }
+
+    List<LinkedWardDto> wards = [];
+    int? selectedWardId = null;
+    if (isAuth && HasRole("PAR"))
+    {
+        var wj = User.FindFirst("wards_json")?.Value;
+        if (!string.IsNullOrWhiteSpace(wj))
+        {
+            try { wards = JsonSerializer.Deserialize<List<LinkedWardDto>>(wj) ?? []; } catch { }
+        }
+        selectedWardId = SessionStore.GetSelectedWardId();
+    }
+
+    var primaryOverride = ViewData["TenantPrimaryHex"]?.ToString();
+}
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@title — AnbCrafts CMS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/@@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="~/css/theme.css" asp-append-version="true" />
+    @if (!string.IsNullOrWhiteSpace(primaryOverride))
+    {
+        <style>:root { --cms-primary: @primaryOverride; }</style>
+    }
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.26/dist/sweetalert2.all.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body class="min-h-screen flex flex-col antialiased" data-cms-landing="@(isLanding ? "true" : "false")">
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 cms-btn-primary">
+        Skip to main content
+    </a>
+
+    <div id="cms-toast-container" class="cms-toast-container" aria-live="polite"></div>
+
+    @if (isAuth)
+    {
+        <!-- SHELL 3: Authenticated Tenant Workspace Top Bar (64px) -->
+        <header class="sticky top-0 z-40 h-16 border-b px-4 lg:px-6 flex items-center justify-between gap-3"
+                style="background: var(--cms-surface); border-color: var(--cms-border);">
+            <div class="flex items-center gap-3">
+                <button type="button" onclick="cmsUI.toggleSidebar()" aria-label="Toggle navigation drawer"
+                        class="lg:hidden w-9 h-9 rounded-lg border flex items-center justify-center" style="border-color: var(--cms-border);">
+                    <i data-lucide="menu" class="w-4 h-4"></i>
+                </button>
+                <button type="button" onclick="cmsUI.toggleRail()" aria-label="Collapse sidebar"
+                        class="hidden lg:inline-flex w-9 h-9 rounded-lg border items-center justify-center text-xs" style="border-color: var(--cms-border);">
+                    <i data-lucide="panel-left-close" class="w-4 h-4"></i>
+                </button>
+                <a asp-area="Dashboard" asp-controller="Home" asp-action="Index" class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm"
+                          style="background: var(--cms-primary); color: var(--cms-on-primary);">CMS</span>
+                    <div class="leading-tight">
+                        <div class="font-semibold text-sm">@(ViewData["TenantName"] ?? slug?.ToUpperInvariant() ?? "Campus Portal")</div>
+                        <div class="text-xs cms-mono" style="color: var(--cms-text-muted);">@(slug ?? "tenant").yourcms.com</div>
+                    </div>
+                </a>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                @if (HasRole("PAR") && wards.Count > 0)
+                {
+                    <form asp-area="Portal" asp-controller="StudentPortal" asp-action="SwitchWard" method="post" class="hidden sm:flex items-center gap-1.5">
+                        @Html.AntiForgeryToken()
+                        <label for="ward-select" class="text-xs font-medium" style="color: var(--cms-text-muted);">Ward:</label>
+                        <select id="ward-select" name="studentId" onchange="this.form.submit()" class="cms-select !w-auto !py-1 !text-xs">
+                            @foreach (var w in wards)
+                            {
+                                <option value="@w.StudentId" selected="@(selectedWardId == w.StudentId)">
+                                    @w.FirstName @w.LastName (@w.EnrolmentNo)
+                                </option>
+                            }
+                        </select>
+                    </form>
+                }
+
+                <a asp-area="Communication" asp-controller="Notices" asp-action="Index" title="Notifications &amp; Notices"
+                   class="relative w-9 h-9 rounded-lg border flex items-center justify-center text-sm" style="border-color: var(--cms-border);">
+                    <i data-lucide="bell" class="w-4 h-4"></i>
+                    <span id="cms-unread-badge" class="hidden absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold text-white"
+                          style="background: var(--cms-error);">0</span>
+                </a>
+
+                <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle day/night theme"
+                        class="w-9 h-9 rounded-lg border flex items-center justify-center text-sm" style="border-color: var(--cms-border);">
+                    <span id="theme-toggle-icon"><i data-lucide="moon" class="w-4 h-4"></i></span>
+                </button>
+
+                <div class="hidden md:flex flex-col text-right leading-tight pl-2 border-l" style="border-color: var(--cms-border);">
+                    <span class="text-xs font-semibold">@displayName</span>
+                    <span class="text-[11px] cms-mono" style="color: var(--cms-text-muted);">@string.Join(", ", roles)</span>
+                </div>
+
+                <a asp-area="" asp-controller="Account" asp-action="ChangePassword" class="cms-btn-secondary !h-8 !px-2.5 !text-xs hidden sm:inline-flex">Security</a>
+                <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Sign out</button>
+                </form>
+            </div>
+        </header>
+
+        <div class="flex-1 flex relative">
+            <div id="cms-sidebar-backdrop" onclick="cmsUI.toggleSidebar()" class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden"></div>
+
+            <!-- Role + EnabledModules Filtered Sidebar -->
+            <aside id="cms-sidebar"
+                   class="fixed lg:static inset-y-0 left-0 z-30 w-[260px] lg:w-[260px] shrink-0 border-r p-3 overflow-y-auto transform -translate-x-full lg:translate-x-0 transition-all duration-200"
+                   style="background: var(--cms-sidebar-bg); border-color: var(--cms-border);">
+                <nav aria-label="Campus Workspace Navigation" class="space-y-5">
+                    <div class="space-y-1">
+                        <a asp-area="Dashboard" asp-controller="Home" asp-action="Index" class="@NavCls("Dashboard", "Home")" style="@NavSty("Dashboard", "Home")">
+                            <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Dashboard</span>
+                        </a>
+                    </div>
+
+                    @if (HasRole("SA", "MG", "RG") && HasMod("ADM"))
+                    {
+                        <div>
+                            <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Admissions</div>
+                            <div class="space-y-1">
+                                <a asp-area="Admission" asp-controller="Applications" asp-action="Index" class="@NavCls("Admission", "Applications")" style="@NavSty("Admission", "Applications")">
+                                    <i data-lucide="clipboard-list" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Applications</span>
+                                </a>
+                                <a asp-area="Admission" asp-controller="MeritList" asp-action="Index" class="@NavCls("Admission", "MeritList")" style="@NavSty("Admission", "MeritList")">
+                                    <i data-lucide="award" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Merit Lists</span>
+                                </a>
+                            </div>
+                        </div>
+                    }
+
+                    @if (HasRole("SA", "MG", "RG", "HOD", "FAC", "EXC") && (HasMod("SIS") || HasMod("FAC") || HasMod("TT") || HasMod("ATT") || HasMod("EXM")))
+                    {
+                        <div>
+                            <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Academics</div>
+                            <div class="space-y-1">
+                                @if (HasRole("SA", "MG", "RG", "HOD") && HasMod("SIS"))
+                                {
+                                    <a asp-area="Academic" asp-controller="Students" asp-action="Index" class="@NavCls("Academic", "Students")" style="@NavSty("Academic", "Students")">
+                                        <i data-lucide="graduation-cap" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Students 360°</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA", "RG") && HasMod("SIS"))
+                                {
+                                    <a asp-area="Academic" asp-controller="Promotions" asp-action="Index" class="@NavCls("Academic", "Promotions")" style="@NavSty("Academic", "Promotions")">
+                                        <i data-lucide="arrow-up-circle" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Promotions</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA", "RG", "HOD") && HasMod("FAC"))
+                                {
+                                    <a asp-area="Academic" asp-controller="Staff" asp-action="Index" class="@NavCls("Academic", "Staff")" style="@NavSty("Academic", "Staff")">
+                                        <i data-lucide="users" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Faculty &amp; Allocations</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA", "MG", "HOD", "FAC") && HasMod("FAC"))
+                                {
+                                    <a asp-area="Academic" asp-controller="Leaves" asp-action="Index" class="@NavCls("Academic", "Leaves")" style="@NavSty("Academic", "Leaves")">
+                                        <i data-lucide="calendar-days" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Leaves</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA", "RG", "HOD", "FAC") && HasMod("TT"))
+                                {
+                                    <a asp-area="Academic" asp-controller="Timetable" asp-action="Index" class="@NavCls("Academic", "Timetable")" style="@NavSty("Academic", "Timetable")">
+                                        <i data-lucide="clock" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Timetable</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA", "MG", "HOD", "FAC") && HasMod("ATT"))
+                                {
+                                    <a asp-area="Academic" asp-controller="Attendance" asp-action="Index" class="@NavCls("Academic", "Attendance")" style="@NavSty("Academic", "Attendance")">
+                                        <i data-lucide="check-square" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Attendance</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA", "MG", "HOD", "FAC", "EXC") && HasMod("EXM"))
+                                {
+                                    <a asp-area="Academic" asp-controller="Exams" asp-action="Index" class="@NavCls("Academic", "Exams")" style="@NavSty("Academic", "Exams")">
+                                        <i data-lucide="file-check-2" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Exams &amp; Results</span>
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    @if (HasRole("SA", "MG", "ACC") && HasMod("FEE"))
+                    {
+                        <div>
+                            <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Finance</div>
+                            <div class="space-y-1">
+                                <a asp-area="Finance" asp-controller="Fees" asp-action="Index" class="@NavCls("Finance", "Fees")" style="@NavSty("Finance", "Fees")">
+                                    <i data-lucide="credit-card" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Fees, POS &amp; Tally</span>
+                                </a>
+                            </div>
+                        </div>
+                    }
+
+                    @if ((HasRole("SA", "LIB", "FAC") && HasMod("LIB")) || (HasRole("SA", "WRD", "ACC") && (HasMod("HST") || HasMod("TRN"))))
+                    {
+                        <div>
+                            <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Campus Services</div>
+                            <div class="space-y-1">
+                                @if (HasRole("SA", "LIB", "FAC") && HasMod("LIB"))
+                                {
+                                    <a asp-area="Campus" asp-controller="Library" asp-action="Index" class="@NavCls("Campus", "Library")" style="@NavSty("Campus", "Library")">
+                                        <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Library</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA", "WRD", "ACC") && HasMod("HST"))
+                                {
+                                    <a asp-area="Campus" asp-controller="Hostel" asp-action="Index" class="@NavCls("Campus", "Hostel")" style="@NavSty("Campus", "Hostel")">
+                                        <i data-lucide="building-2" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Hostels &amp; Mess</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA", "WRD") && HasMod("TRN"))
+                                {
+                                    <a asp-area="Campus" asp-controller="Transport" asp-action="Index" class="@NavCls("Campus", "Transport")" style="@NavSty("Campus", "Transport")">
+                                        <i data-lucide="bus" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Transport</span>
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    @if (HasRole("STU", "PAR") && HasMod("POR"))
+                    {
+                        <div>
+                            <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Self-Service Portal</div>
+                            <div class="space-y-1">
+                                <a asp-area="Portal" asp-controller="StudentPortal" asp-action="Index" class="@NavCls("Portal", "StudentPortal")" style="@NavSty("Portal", "StudentPortal")">
+                                    <i data-lucide="user-check" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">@(HasRole("PAR") ? "Ward Overview" : "My Academics & Fees")</span>
+                                </a>
+                            </div>
+                        </div>
+                    }
+
+                    @if (HasMod("COM"))
+                    {
+                        <div>
+                            <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Communication</div>
+                            <div class="space-y-1">
+                                <a asp-area="Communication" asp-controller="Notices" asp-action="Index" class="@NavCls("Communication", "Notices")" style="@NavSty("Communication", "Notices")">
+                                    <i data-lucide="megaphone" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Notices &amp; Events</span>
+                                </a>
+                                <a asp-area="Communication" asp-controller="Grievances" asp-action="Index" class="@NavCls("Communication", "Grievances")" style="@NavSty("Communication", "Grievances")">
+                                    <i data-lucide="ticket" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Grievances</span>
+                                </a>
+                            </div>
+                        </div>
+                    }
+
+                    @if (HasRole("SA", "MG", "RG"))
+                    {
+                        <div>
+                            <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Governance</div>
+                            <div class="space-y-1">
+                                @if (HasRole("SA", "RG"))
+                                {
+                                    <a asp-area="Admin" asp-controller="MasterData" asp-action="Index" class="@NavCls("Admin", "MasterData")" style="@NavSty("Admin", "MasterData")">
+                                        <i data-lucide="settings" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Academic Masters</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA"))
+                                {
+                                    <a asp-area="Admin" asp-controller="Users" asp-action="Index" class="@NavCls("Admin", "Users")" style="@NavSty("Admin", "Users")">
+                                        <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Users &amp; RBAC</span>
+                                    </a>
+                                    <a asp-area="Admin" asp-controller="Institution" asp-action="Index" class="@NavCls("Admin", "Institution")" style="@NavSty("Admin", "Institution")">
+                                        <i data-lucide="palette" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Institution Branding</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA", "MG"))
+                                {
+                                    <a asp-area="Admin" asp-controller="Audit" asp-action="Index" class="@NavCls("Admin", "Audit")" style="@NavSty("Admin", "Audit")">
+                                        <i data-lucide="file-text" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Reports &amp; Audit</span>
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    }
+                </nav>
+            </aside>
+
+            <main id="main-content" class="flex-1 min-w-0 p-4 sm:p-6">
+                @if (ViewData["Breadcrumb"] is string crumb && !string.IsNullOrWhiteSpace(crumb))
+                {
+                    <div class="text-xs mb-3 flex items-center gap-1.5" style="color: var(--cms-text-muted);">
+                        <a asp-area="Dashboard" asp-controller="Home" asp-action="Index" class="hover:underline">Workspace</a>
+                        <span>/</span>
+                        <span class="font-medium" style="color: var(--cms-text);">@crumb</span>
+                    </div>
+                }
+                @RenderBody()
+            </main>
+        </div>
+    }
+    else if (isRootSaas)
+    {
+        <!-- SHELL 1: Public SaaS Shell (yourcms.com) -->
+        <header class="sticky top-0 z-40 h-16 border-b px-4 lg:px-8 flex items-center justify-between gap-4"
+                style="background: var(--cms-surface); border-color: var(--cms-border);">
+            <a asp-area="" asp-controller="Home" asp-action="Index" class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm"
+                      style="background: var(--cms-primary); color: var(--cms-on-primary);">CMS</span>
+                <span class="font-bold text-base tracking-tight">AnbCrafts CMS</span>
+            </a>
+            <nav aria-label="Public SaaS Navigation" class="hidden md:flex items-center gap-6 text-sm font-medium">
+                <a href="/#section-plans" class="hover:underline">Plans</a>
+                <a asp-area="" asp-controller="Onboarding" asp-action="Index" class="hover:underline">Onboard College</a>
+                <a asp-area="" asp-controller="Onboarding" asp-action="Track" class="hover:underline">Track Request</a>
+                <a href="/#section-finder" class="hover:underline">Find College</a>
+            </nav>
+            <div class="flex items-center gap-2.5">
+                <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle day/night theme"
+                        class="w-9 h-9 rounded-lg border flex items-center justify-center text-sm" style="border-color: var(--cms-border);">
+                    <span id="theme-toggle-icon"><i data-lucide="moon" class="w-4 h-4"></i></span>
+                </button>
+                <a asp-area="" asp-controller="Account" asp-action="Login" class="cms-btn-secondary !h-9 !px-3 !text-xs">Sign In</a>
+                <a asp-area="" asp-controller="Onboarding" asp-action="Index" class="cms-btn-primary !h-9 !px-3.5 !text-xs">Get Started</a>
+            </div>
+        </header>
+
+        <main id="main-content" class="flex-1">
+            @RenderBody()
+        </main>
+    }
+    else
+    {
+        <!-- SHELL 2: College Public Entry / Auth / Admissions Shell ({slug}.yourcms.com) -->
+        <header class="sticky top-0 z-40 h-16 border-b px-4 lg:px-8 flex items-center justify-between gap-4"
+                style="background: var(--cms-surface); border-color: var(--cms-border);">
+            <a asp-area="" asp-controller="Home" asp-action="CollegeHome" class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm"
+                      style="background: var(--cms-primary); color: var(--cms-on-primary);">CMS</span>
+                <div class="leading-tight">
+                    <div class="font-semibold text-sm">@(ViewData["TenantName"] ?? slug?.ToUpperInvariant() ?? "College Portal")</div>
+                    <div class="text-xs cms-mono" style="color: var(--cms-text-muted);">@(slug).yourcms.com</div>
+                </div>
+            </a>
+            <div class="flex items-center gap-2">
+                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index" class="cms-btn-secondary !h-9 !px-3 !text-xs">Apply</a>
+                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Track" class="cms-btn-secondary !h-9 !px-3 !text-xs">Track</a>
+                <a asp-area="" asp-controller="Home" asp-action="SwitchToSaas" class="text-xs underline px-2" style="color: var(--cms-text-muted);">All Colleges</a>
+                <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle theme"
+                        class="w-9 h-9 rounded-lg border flex items-center justify-center text-sm" style="border-color: var(--cms-border);">
+                    <span id="theme-toggle-icon"><i data-lucide="moon" class="w-4 h-4"></i></span>
+                </button>
+                <a asp-area="" asp-controller="Account" asp-action="Login" class="cms-btn-primary !h-9 !px-3.5 !text-xs">Sign In</a>
+            </div>
+        </header>
+
+        <main id="main-content" class="flex-1 p-4 sm:p-6">
+            @RenderBody()
+        </main>
+    }
+
+    <script src="~/js/cms-ui.js" asp-append-version="true"></script>
+    <script src="~/js/landing-anim.js" asp-append-version="true"></script>
+    @if (isAuth && HasMod("COM"))
+    {
+        <script>
+            fetch('/Communication/Notices/UnreadCount')
+                .then(r => r.ok ? r.json() : null)
+                .then(d => {
+                    const b = document.getElementById('cms-unread-badge');
+                    if (b && d && d.count > 0) {
+                        b.textContent = d.count;
+                        b.classList.remove('hidden');
+                    }
+                }).catch(() => {});
+        </script>
+    }
+    @if (TempData["ToastSuccess"] is string okMsg)
+    {
+        <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(okMsg)), 'success'));</script>
+    }
+    @if (TempData["ToastError"] is string errMsg)
+    {
+        <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(errMsg)), 'error'));</script>
+    }
+    @if (TempData["ToastWarning"] is string warnMsg)
+    {
+        <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(warnMsg)), 'warning'));</script>
+    }
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

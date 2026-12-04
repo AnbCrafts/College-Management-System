@@ -1,0 +1,86 @@
+@model CMS.Models.Platform.OnboardingSubmitRequest
+@using CMS.Models.Platform
+@{
+    ViewData["Title"] = "Onboard Your College";
+    var plans = (List<SubscriptionPlanDto>)(ViewBag.Plans ?? new List<SubscriptionPlanDto>());
+}
+
+<div class="max-w-3xl mx-auto px-4 py-10 space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold">College Onboarding Wizard</h1>
+        <p class="text-sm text-[var(--cms-text-muted)] mt-1">Submit your institution details to provision your dedicated portal.</p>
+    </div>
+
+    @if (ViewBag.ErrorMsg is string err)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
+    }
+
+    <form asp-action="Index" method="post" class="cms-card p-6 space-y-5">
+        @Html.AntiForgeryToken()
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="sm:col-span-2">
+                <label asp-for="CollegeName" class="block text-xs font-semibold mb-1">College / Institution Name *</label>
+                <input asp-for="CollegeName" class="cms-input" placeholder="e.g., MIT Academy of Engineering" required />
+            </div>
+            <div>
+                <label asp-for="DesiredSlug" class="block text-xs font-semibold mb-1">Desired Subdomain Slug *</label>
+                <input asp-for="DesiredSlug" id="slug-input" class="cms-input cms-mono" placeholder="mitaoe" required oninput="document.getElementById('slug-preview').textContent = (this.value || 'slug').toLowerCase() + '.yourcms.com'" />
+                <div class="text-[11px] mt-1 cms-mono text-[var(--cms-primary)]" id="slug-preview">slug.yourcms.com</div>
+            </div>
+            <div>
+                <label asp-for="DesiredCollegeCode" class="block text-xs font-semibold mb-1">College Code *</label>
+                <input asp-for="DesiredCollegeCode" class="cms-input cms-mono uppercase" placeholder="MITAOE" required />
+            </div>
+            <div>
+                <label asp-for="OfficialEmail" class="block text-xs font-semibold mb-1">Official Email *</label>
+                <input asp-for="OfficialEmail" type="email" class="cms-input" placeholder="admin@college.edu.in" required />
+            </div>
+            <div>
+                <label asp-for="ContactName" class="block text-xs font-semibold mb-1">Contact Person *</label>
+                <input asp-for="ContactName" class="cms-input" placeholder="Dr. Rajesh Kulkarni" required />
+            </div>
+            <div>
+                <label asp-for="ContactPhone" class="block text-xs font-semibold mb-1">Contact Phone *</label>
+                <input asp-for="ContactPhone" class="cms-input" placeholder="9876543210" required />
+            </div>
+            <div>
+                <label asp-for="PaymentReference" class="block text-xs font-semibold mb-1">Payment / UTR Reference</label>
+                <input asp-for="PaymentReference" class="cms-input cms-mono" placeholder="UTR20261204001" />
+            </div>
+            <div class="sm:col-span-2">
+                <label asp-for="Address" class="block text-xs font-semibold mb-1">Campus Address *</label>
+                <textarea asp-for="Address" rows="2" class="cms-textarea" required></textarea>
+            </div>
+            <div>
+                <label asp-for="PlanId" class="block text-xs font-semibold mb-1">Subscription Plan *</label>
+                <select asp-for="PlanId" class="cms-select">
+                    @foreach (var p in plans)
+                    {
+                        <option value="@p.PlanId">@p.Name (₹@p.AnnualPriceInr.ToString("N0")/yr)</option>
+                    }
+                    @if (!plans.Any())
+                    {
+                        <option value="1">Starter Campus</option>
+                        <option value="2">Growth Campus</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label asp-for="BillingCycle" class="block text-xs font-semibold mb-1">Billing Cycle *</label>
+                <select asp-for="BillingCycle" class="cms-select">
+                    <option value="Annual">Annual</option>
+                    <option value="Monthly">Monthly</option>
+                </select>
+            </div>
+        </div>
+        <label class="flex items-start gap-2 text-xs text-[var(--cms-text-muted)]">
+            <input type="checkbox" required class="mt-0.5" />
+            <span>I confirm institutional authorization and agree to AnbCrafts CMS terms &amp; DPDP data processing guidelines.</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+            <a asp-action="Track" class="cms-btn-secondary">Track Existing Request</a>
+            <button type="submit" class="cms-btn-primary">Submit Onboarding Request</button>
+        </div>
+    </form>
+</div>
