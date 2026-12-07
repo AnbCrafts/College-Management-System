@@ -20,20 +20,23 @@
 
     var currentArea = ViewContext.RouteData.Values["area"]?.ToString() ?? "";
     var currentCtrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
     var isAccountAuth = !isAuth && string.Equals(currentCtrl, "Account", StringComparison.OrdinalIgnoreCase);
 
-    string NavCls(string a, string c)
+    string NavCls(string a, string c, string? actName = null)
     {
         var act = string.Equals(currentArea, a, StringComparison.OrdinalIgnoreCase) &&
-                  string.Equals(currentCtrl, c, StringComparison.OrdinalIgnoreCase);
+                  string.Equals(currentCtrl, c, StringComparison.OrdinalIgnoreCase) &&
+                  (actName == null || string.Equals(currentAction, actName, StringComparison.OrdinalIgnoreCase));
         return act
-            ? "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold border-l-4"
-            : "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium hover:bg-[var(--cms-surface-2)] transition";
+            ? "cms-nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold border-l-4"
+            : "cms-nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium hover:bg-[var(--cms-surface-2)] transition";
     }
-    string NavSty(string a, string c)
+    string NavSty(string a, string c, string? actName = null)
     {
         var act = string.Equals(currentArea, a, StringComparison.OrdinalIgnoreCase) &&
-                  string.Equals(currentCtrl, c, StringComparison.OrdinalIgnoreCase);
+                  string.Equals(currentCtrl, c, StringComparison.OrdinalIgnoreCase) &&
+                  (actName == null || string.Equals(currentAction, actName, StringComparison.OrdinalIgnoreCase));
         return act
             ? "background: var(--cms-primary-soft); color: var(--cms-primary); border-color: var(--cms-primary);"
             : "color: var(--cms-text);";
@@ -66,11 +69,16 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/@@tailwindcss/browser@4"></script>
     <link rel="stylesheet" href="~/css/theme.css" asp-append-version="true" />
+    @if (isAuth)
+    {
+        <link rel="stylesheet" href="~/css/light-rays.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/css/internal-shell.css" asp-append-version="true" />
+    }
     @if (isRootSaas)
     {
         <link rel="stylesheet" href="~/css/card-nav.css" asp-append-version="true" />
     }
-    @if (isRootSaas || isAccountAuth)
+    @if (!isAuth)
     {
         <link rel="stylesheet" href="~/css/home-cosmic.css" asp-append-version="true" />
     }
@@ -82,8 +90,14 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 </head>
-<body class="min-h-screen flex flex-col antialiased" data-cms-landing="@(isLanding ? "true" : "false")" data-cms-saas-bg="@(((isRootSaas && !isLanding) || isAccountAuth) ? "true" : "false")">
-    @if ((isRootSaas && !isLanding) || isAccountAuth)
+<body class="min-h-screen flex flex-col antialiased" data-cms-landing="@(isLanding ? "true" : "false")" data-cms-saas-bg="@(!isAuth && !isLanding ? "true" : "false")">
+    @if (isAuth)
+    {
+        <div id="lightRaysHost" class="light-rays light-rays-host" aria-hidden="true">
+            <canvas class="light-rays__canvas" aria-hidden="true"></canvas>
+        </div>
+    }
+    @if (!isAuth && !isLanding)
     {
         <div id="sideRaysHost" class="side-rays" style="position: fixed; inset: 0; z-index: 0; pointer-events: none;" aria-hidden="true"></div>
     }
@@ -95,23 +109,25 @@
 
     @if (isAuth)
     {
-        <!-- SHELL 3: Authenticated Tenant Workspace Top Bar (64px) -->
-        <header class="sticky top-0 z-40 h-16 border-b px-4 lg:px-6 flex items-center justify-between gap-3"
-                style="background: var(--cms-surface); border-color: var(--cms-border);">
+        <!-- SHELL 3: Authenticated Tenant Workspace Top Bar (64px) — Blur Glass + PillNav + Magnet -->
+        var shell3Domain = string.IsNullOrWhiteSpace(slug) || string.Equals(slug, "academixone", StringComparison.OrdinalIgnoreCase)
+            ? "academixone.com"
+            : $"{slug}.academixone.com";
+        var rawTenant3 = ViewData["TenantName"]?.ToString();
+        var shell3Title = string.Equals(rawTenant3, "AcademixOne Institute of Technology", StringComparison.OrdinalIgnoreCase)
+            ? "AcademixOne"
+            : (rawTenant3 ?? slug?.ToUpperInvariant() ?? "Campus Portal");
+        <header id="cms-internal-header" class="cms-glass-header sticky top-0 z-40 h-16 border-b px-4 lg:px-6 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-                <button type="button" onclick="cmsUI.toggleSidebar()" aria-label="Toggle navigation drawer"
-                        class="lg:hidden w-9 h-9 rounded-lg border flex items-center justify-center" style="border-color: var(--cms-border);">
-                    <i data-lucide="menu" class="w-4 h-4"></i>
-                </button>
-                <button type="button" onclick="cmsUI.toggleRail()" aria-label="Collapse sidebar"
+                <button type="button" onclick="cmsUI.toggleRail()" aria-label="Pin or collapse sidebar" data-magnet
                         class="hidden lg:inline-flex w-9 h-9 rounded-lg border items-center justify-center text-xs" style="border-color: var(--cms-border);">
                     <i data-lucide="panel-left-close" class="w-4 h-4"></i>
                 </button>
-                <a asp-area="Dashboard" asp-controller="Home" asp-action="Index" class="flex items-center gap-2.5">
+                <a asp-area="Dashboard" asp-controller="Home" asp-action="Index" class="flex items-center gap-2.5" data-magnet>
                     @await Html.PartialAsync("_BrandLogo", 36)
                     <div class="leading-tight">
-                        <div class="font-semibold text-sm">@(ViewData["TenantName"] ?? slug?.ToUpperInvariant() ?? "Campus Portal")</div>
-                        <div class="text-xs cms-mono" style="color: var(--cms-text-muted);">@(slug ?? "tenant").academixone.com &middot; AcademixOne</div>
+                        <div class="font-semibold text-sm">@shell3Title</div>
+                        <div class="text-xs cms-mono" style="color: var(--cms-text-muted);">@(string.Equals(shell3Title, "AcademixOne", StringComparison.OrdinalIgnoreCase) ? shell3Domain : $"{shell3Domain} · AcademixOne")</div>
                     </div>
                 </a>
             </div>
@@ -133,27 +149,28 @@
                     </form>
                 }
 
-                <a asp-area="Communication" asp-controller="Notices" asp-action="Index" title="Notifications &amp; Notices"
+                <a asp-area="Communication" asp-controller="Notices" asp-action="Index" title="Notifications &amp; Notices" data-magnet
                    class="relative w-9 h-9 rounded-lg border flex items-center justify-center text-sm" style="border-color: var(--cms-border);">
                     <i data-lucide="bell" class="w-4 h-4"></i>
                     <span id="cms-unread-badge" class="hidden absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold text-white"
                           style="background: var(--cms-error);">0</span>
                 </a>
 
-                <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle day/night theme"
+                <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle day/night theme" data-magnet
                         class="w-9 h-9 rounded-lg border flex items-center justify-center text-sm" style="border-color: var(--cms-border);">
                     <span id="theme-toggle-icon"><i data-lucide="moon" class="w-4 h-4"></i></span>
                 </button>
 
-                <div class="hidden md:flex flex-col text-right leading-tight pl-2 border-l" style="border-color: var(--cms-border);">
-                    <span class="text-xs font-semibold">@displayName</span>
+                <a asp-area="" asp-controller="Account" asp-action="Profile" title="View My Profile"
+                   class="hidden md:flex flex-col text-right leading-tight pl-2 border-l hover:opacity-80 transition-opacity" style="border-color: var(--cms-border);">
+                    <span class="text-xs font-semibold underline-offset-2 hover:underline">@displayName</span>
                     <span class="text-[11px] cms-mono" style="color: var(--cms-text-muted);">@string.Join(", ", roles)</span>
-                </div>
+                </a>
 
-                <a asp-area="" asp-controller="Account" asp-action="ChangePassword" class="cms-btn-secondary !h-8 !px-2.5 !text-xs hidden sm:inline-flex">Security</a>
+                <a asp-area="" asp-controller="Account" asp-action="ChangePassword" data-magnet class="cms-btn-secondary !h-8 !px-2.5 !text-xs hidden sm:inline-flex">Security</a>
                 <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="inline">
                     @Html.AntiForgeryToken()
-                    <button type="submit" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Sign out</button>
+                    <button type="submit" data-magnet class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Sign out</button>
                 </form>
             </div>
         </header>
@@ -161,10 +178,10 @@
         <div class="flex-1 flex relative">
             <div id="cms-sidebar-backdrop" onclick="cmsUI.toggleSidebar()" class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden"></div>
 
-            <!-- Role + EnabledModules Filtered Sidebar -->
+            <!-- Role + EnabledModules Filtered Hover-Expand Glass Sidebar -->
             <aside id="cms-sidebar"
-                   class="fixed lg:static inset-y-0 left-0 z-30 w-[260px] lg:w-[260px] shrink-0 border-r p-3 overflow-y-auto transform -translate-x-full lg:translate-x-0 transition-all duration-200"
-                   style="background: var(--cms-sidebar-bg); border-color: var(--cms-border);">
+                   class="cms-glass-sidebar fixed lg:static inset-y-0 left-0 z-30 w-[260px] shrink-0 border-r p-3 overflow-y-auto transform -translate-x-full lg:translate-x-0"
+                   style="border-color: var(--cms-border);">
                 <nav aria-label="Campus Workspace Navigation" class="space-y-5">
                     <div class="space-y-1">
                         <a asp-area="Dashboard" asp-controller="Home" asp-action="Index" class="@NavCls("Dashboard", "Home")" style="@NavSty("Dashboard", "Home")">
@@ -202,6 +219,12 @@
                                 {
                                     <a asp-area="Academic" asp-controller="Promotions" asp-action="Index" class="@NavCls("Academic", "Promotions")" style="@NavSty("Academic", "Promotions")">
                                         <i data-lucide="arrow-up-circle" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Promotions</span>
+                                    </a>
+                                }
+                                @if (HasRole("SA", "RG", "MG") && HasMod("POR"))
+                                {
+                                    <a asp-area="Portal" asp-controller="StudentPortal" asp-action="Index" asp-fragment="approval-queue" class="@NavCls("Portal", "StudentPortal", "Index")" style="@NavSty("Portal", "StudentPortal", "Index")">
+                                        <i data-lucide="user-check" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Request Approvals</span>
                                     </a>
                                 }
                                 @if (HasRole("SA", "RG", "HOD") && HasMod("FAC"))
@@ -282,8 +305,17 @@
                         <div>
                             <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Self-Service Portal</div>
                             <div class="space-y-1">
-                                <a asp-area="Portal" asp-controller="StudentPortal" asp-action="Index" class="@NavCls("Portal", "StudentPortal")" style="@NavSty("Portal", "StudentPortal")">
+                                <a asp-area="Portal" asp-controller="StudentPortal" asp-action="Index" class="@NavCls("Portal", "StudentPortal", "Index")" style="@NavSty("Portal", "StudentPortal", "Index")">
                                     <i data-lucide="user-check" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">@(HasRole("PAR") ? "Ward Overview" : "My Academics & Fees")</span>
+                                </a>
+                                <a asp-area="Portal" asp-controller="StudentPortal" asp-action="Academics" class="@NavCls("Portal", "StudentPortal", "Academics")" style="@NavSty("Portal", "StudentPortal", "Academics")">
+                                    <i data-lucide="graduation-cap" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Whole Academic Record</span>
+                                </a>
+                                <a asp-area="Portal" asp-controller="StudentPortal" asp-action="Schedule" class="@NavCls("Portal", "StudentPortal", "Schedule")" style="@NavSty("Portal", "StudentPortal", "Schedule")">
+                                    <i data-lucide="calendar-days" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">My Schedule</span>
+                                </a>
+                                <a asp-area="" asp-controller="Account" asp-action="Profile" class="@NavCls("", "Account", "Profile")" style="@NavSty("", "Account", "Profile")">
+                                    <i data-lucide="user-cog" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Profile &amp; Change Request</span>
                                 </a>
                             </div>
                         </div>
@@ -336,7 +368,7 @@
                 </nav>
             </aside>
 
-            <main id="main-content" class="flex-1 min-w-0 p-4 sm:p-6 flex flex-col">
+            <main id="main-content" class="flex-1 min-w-0 p-4 sm:p-6 flex flex-col relative z-[1]">
                 @if (ViewData["Breadcrumb"] is string crumb && !string.IsNullOrWhiteSpace(crumb))
                 {
                     <div class="text-xs mb-3 flex items-center gap-1.5" style="color: var(--cms-text-muted);">
@@ -353,7 +385,7 @@
                         @await Html.PartialAsync("_BrandLogo", 20)
                         <span>&copy; @DateTime.UtcNow.Year <strong>AcademixOne</strong> &middot; Multi-Tenant Campus ERP</span>
                     </div>
-                    <span class="cms-mono text-[11px]">@(slug ?? "tenant").academixone.com</span>
+                    <span class="cms-mono text-[11px]">@shell3Domain</span>
                 </footer>
             </main>
         </div>
@@ -503,38 +535,47 @@
     }
     else
     {
-        <!-- SHELL 2: College Public Entry / Auth / Admissions Shell ({slug}.academixone.com) -->
-        <header class="sticky top-0 z-40 h-16 border-b px-4 lg:px-8 flex items-center justify-between gap-4"
-                style="background: var(--cms-surface); border-color: var(--cms-border);">
+        <!-- SHELL 2: College Public Entry / Auth / Admissions Shell (academixone.com) -->
+        var shell2Domain = string.IsNullOrWhiteSpace(slug) || string.Equals(slug, "academixone", StringComparison.OrdinalIgnoreCase)
+            ? "academixone.com"
+            : $"{slug}.academixone.com";
+        var rawTenantName = ViewData["TenantName"]?.ToString();
+        var shell2Title = string.Equals(rawTenantName, "AcademixOne Institute of Technology", StringComparison.OrdinalIgnoreCase)
+            ? "AcademixOne"
+            : (rawTenantName ?? slug?.ToUpperInvariant() ?? "College Portal");
+        <div id="sideRaysHost" class="side-rays" style="position: fixed; inset: 0; z-index: 0; pointer-events: none;" aria-hidden="true"></div>
+        <header class="sticky top-3 z-40 mx-3 sm:mx-6 mt-3 h-16 rounded-2xl border px-4 lg:px-6 flex items-center justify-between gap-4 shadow-lg"
+                style="background: var(--cosmic-surface); border-color: var(--cosmic-border-strong); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);">
             <a asp-area="" asp-controller="Home" asp-action="CollegeHome" class="flex items-center gap-2.5">
-                @await Html.PartialAsync("_BrandLogo", 36)
+                @await Html.PartialAsync("_BrandLogo", 34)
                 <div class="leading-tight">
-                    <div class="font-semibold text-sm">@(ViewData["TenantName"] ?? slug?.ToUpperInvariant() ?? "College Portal")</div>
-                    <div class="text-xs cms-mono" style="color: var(--cms-text-muted);">@(string.IsNullOrWhiteSpace(slug) ? "academixone.com" : $"{slug}.academixone.com")</div>
+                    <div class="font-semibold text-sm" style="color: var(--cosmic-text);">@shell2Title</div>
+                    <div class="text-xs cms-mono" style="color: var(--cosmic-text-muted);">@shell2Domain</div>
                 </div>
             </a>
             <div class="flex items-center gap-2">
-                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index" class="cms-btn-secondary !h-9 !px-3 !text-xs">Apply</a>
-                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Track" class="cms-btn-secondary !h-9 !px-3 !text-xs">Track</a>
-                <a asp-area="" asp-controller="Home" asp-action="SwitchToSaas" class="text-xs underline px-2" style="color: var(--cms-text-muted);">All Colleges</a>
+                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index" class="btn-cosmic-ghost !py-1.5 !px-3.5 !text-xs">Apply</a>
+                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Track" class="btn-cosmic-ghost !py-1.5 !px-3.5 !text-xs">Track</a>
+                <a asp-area="" asp-controller="Home" asp-action="SwitchToSaas" class="text-xs underline px-2 hidden sm:inline" style="color: var(--cosmic-text-muted);">All Colleges</a>
                 <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle theme"
-                        class="w-9 h-9 rounded-lg border flex items-center justify-center text-sm" style="border-color: var(--cms-border);">
+                        class="w-9 h-9 rounded-full border flex items-center justify-center text-sm cursor-pointer transition hover:opacity-80"
+                        style="border-color: var(--cosmic-border-strong); color: var(--cosmic-text);">
                     <span id="theme-toggle-icon"><i data-lucide="moon" class="w-4 h-4"></i></span>
                 </button>
-                <a asp-area="" asp-controller="Account" asp-action="Login" class="cms-btn-primary !h-9 !px-3.5 !text-xs">Sign In</a>
+                <a asp-area="" asp-controller="Account" asp-action="Login" class="btn-cosmic-primary !py-2 !px-4 !text-xs">Sign In</a>
             </div>
         </header>
 
         <main id="main-content" class="flex-1 p-4 sm:p-6 relative z-[1]">
             @RenderBody()
         </main>
-        <footer class="border-t px-4 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-2 text-xs"
-                style="background: var(--cms-surface); border-color: var(--cms-border); color: var(--cms-text-muted);">
+        <footer class="relative z-[1] border-t px-4 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-2 text-xs"
+                style="background: var(--cosmic-surface); border-color: var(--cosmic-border-strong); color: var(--cosmic-text-muted); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);">
             <div class="flex items-center gap-2">
                 @await Html.PartialAsync("_BrandLogo", 20)
                 <span>&copy; @DateTime.UtcNow.Year <strong>AcademixOne</strong>. Unified Multi-Tenant Campus ERP.</span>
             </div>
-            <span class="cms-mono text-[11px]">@(string.IsNullOrWhiteSpace(slug) ? "academixone.com" : $"{slug}.academixone.com")</span>
+            <span class="cms-mono text-[11px]">@shell2Domain</span>
         </footer>
     }
 
@@ -548,7 +589,7 @@
     {
         <script src="~/js/home-cosmic.js" asp-append-version="true"></script>
     }
-    @if ((isRootSaas && !isLanding) || isAccountAuth)
+    @if (!isAuth && !isLanding)
     {
         <script type="module">
             import { mountSideRays } from '@Url.Content("~/js/side-rays.js")';
@@ -574,6 +615,50 @@
                 raysCtrl?.update({ lightMode: isLight() });
             });
             themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+        </script>
+    }
+    @if (isAuth)
+    {
+        <script type="module">
+            import { mountLightRays } from '@Url.Content("~/js/light-rays.js")';
+            const getTheme = () => document.documentElement.getAttribute('data-theme') || 'light';
+            const getLightRaysOptions = (theme) => {
+                const isDay = theme === 'light';
+                return {
+                    raysOrigin: 'top-center',
+                    raysColor: isDay ? '#22d3ee' : '#22d3ee',
+                    raysSpeed: 0.9,
+                    lightSpread: isDay ? 0.95 : 0.8,
+                    rayLength: 3.6,
+                    rayDensity: isDay ? 1.15 : 1.0,
+                    raySharpness: isDay ? 0.38 : 0.35,
+                    glow: isDay ? 0.65 : 0.65,
+                    haze: isDay ? 0.28 : 0.25,
+                    atmosphere: isDay ? 0.55 : 0.9,
+                    intensity: isDay ? 2.1 : 1.25,
+                    fadeDistance: 2.5,
+                    saturation: 1.0,
+                    followMouse: true,
+                    mouseInfluence: 0.14,
+                    cursorShadow: true,
+                    clickPulse: true,
+                    lightMode: isDay,
+                    opacity: isDay ? 0.68 : 0.58
+                };
+            };
+            const host = document.getElementById('lightRaysHost');
+            let ctrl = null;
+            if (host) {
+                ctrl = mountLightRays(host, getLightRaysOptions(getTheme()));
+                const themeObserver = new MutationObserver(() => {
+                    ctrl?.update(getLightRaysOptions(getTheme()));
+                });
+                themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+            }
+        </script>
+        <script type="module">
+            import { initMagnets } from '@Url.Content("~/js/magnet.js")';
+            initMagnets('#cms-internal-header [data-magnet]', { padding: 28, magnetStrength: 6.5, maxOffset: 4, scale: 1.015 });
         </script>
     }
     @if (isAuth && HasMod("COM"))

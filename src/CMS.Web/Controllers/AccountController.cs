@@ -70,7 +70,11 @@ public sealed class AccountController : Controller
         ViewBag.IsDev = _env.IsDevelopment();
 
         if (!string.IsNullOrWhiteSpace(model.CollegeCode))
+        {
+            if (string.Equals(model.CollegeCode.Trim(), "anbcrafts", StringComparison.OrdinalIgnoreCase))
+                model.CollegeCode = DevDefaultCollegeCode;
             _tenant.SetSlugCookie(model.CollegeCode);
+        }
 
         try
         {
@@ -126,19 +130,14 @@ public sealed class AccountController : Controller
             ? collegeCode.Trim()
             : (_tenant.CurrentSlug ?? DevDefaultCollegeCode);
 
+        if (string.Equals(effectiveCode, "anbcrafts", StringComparison.OrdinalIgnoreCase))
+            effectiveCode = DevDefaultCollegeCode;
+
         _tenant.SetSlugCookie(effectiveCode);
 
         try
         {
-            var res = await _api.PostAsync<AuthLoginResult>(
-                "auth/login",
-                new LoginRequest
-                {
-                    UserName = roleOption.UserName,
-                    Password = DevSeedPassword,
-                    CollegeCode = effectiveCode
-                },
-                ct);
+            var res = await PostDevQuickLoginAsync(roleOption.UserName, effectiveCode, ct);
 
             if (res == null)
             {
@@ -180,6 +179,42 @@ public sealed class AccountController : Controller
 
             return await CompleteSignInAsync(res, effectiveCode, returnUrl);
         }
+        catch (ApiClientException ex) when (ex.StatusCode == HttpStatusCode.NotFound && !string.Equals(effectiveCode, DevDefaultCollegeCode, StringComparison.OrdinalIgnoreCase))
+        {
+            // Fallback to the default seeded demo tenant if an outdated slug was submitted
+            effectiveCode = DevDefaultCollegeCode;
+            _tenant.SetSlugCookie(effectiveCode);
+            try
+            {
+                var fallbackRes = await PostDevQuickLoginAsync(roleOption.UserName, effectiveCode, ct);
+                if (fallbackRes != null)
+                {
+                    if (fallbackRes.RequiresTwoFactor && !string.IsNullOrWhiteSpace(fallbackRes.ChallengeToken) && !string.IsNullOrWhiteSpace(fallbackRes.DevOtpPreview))
+                    {
+                        fallbackRes = await _api.PostAsync<AuthLoginResult>("auth/verify-otp", new OtpVerifyRequest
+                        {
+                            ChallengeToken = fallbackRes.ChallengeToken,
+                            Otp = fallbackRes.DevOtpPreview
+                        }, ct);
+                    }
+                    if (fallbackRes != null)
+                        return await CompleteSignInAsync(fallbackRes, effectiveCode, returnUrl);
+                }
+            }
+            catch (ApiClientException retryEx)
+            {
+                ViewBag.ErrorMsg = $"Quick-login failed for {roleOption.RoleCode} ({roleOption.UserName}): {retryEx.Message}";
+                ViewBag.TraceId = retryEx.TraceId;
+                ViewBag.ReturnUrl = returnUrl;
+                ViewBag.IsDev = true;
+                return View(nameof(Login), new LoginRequest { CollegeCode = effectiveCode, UserName = roleOption.UserName });
+            }
+            ViewBag.ErrorMsg = $"Quick-login failed for {roleOption.RoleCode} ({roleOption.UserName}): {ex.Message}";
+            ViewBag.TraceId = ex.TraceId;
+            ViewBag.ReturnUrl = returnUrl;
+            ViewBag.IsDev = true;
+            return View(nameof(Login), new LoginRequest { CollegeCode = effectiveCode, UserName = roleOption.UserName });
+        }
         catch (ApiClientException ex)
         {
             ViewBag.ErrorMsg = ex.StatusCode == HttpStatusCode.Locked
@@ -191,6 +226,17 @@ public sealed class AccountController : Controller
             return View(nameof(Login), new LoginRequest { CollegeCode = effectiveCode, UserName = roleOption.UserName });
         }
     }
+
+    private Task<AuthLoginResult?> PostDevQuickLoginAsync(string userName, string collegeCode, CancellationToken ct) =>
+        _api.PostAsync<AuthLoginResult>(
+            "auth/login",
+            new LoginRequest
+            {
+                UserName = userName,
+                Password = DevSeedPassword,
+                CollegeCode = collegeCode
+            },
+            ct);
 
     private async Task<IActionResult> CompleteSignInAsync(AuthLoginResult res, string? collegeCode, string? returnUrl)
     {
@@ -343,6 +389,96 @@ public sealed class AccountController : Controller
 
     [HttpGet]
     public IActionResult AccessDenied() => View();
+
+    [HttpGet]
+    [Authorize]
+    public async Task<IActionResult> Profile(CancellationToken ct)
+    {
+        AuthenticatedUserDto? me = null;
+        try
+        {
+            me = await _api.GetAsync<AuthenticatedUserDto>("auth/me", ct);
+            if (me != null && (User.IsInRole("STU") || User.IsInRole("PAR") || string.Equals(me.LinkedEntityType, "Student", StringComparison.OrdinalIgnoreCase)))
+            {
+                var studentId = _session.GetSelectedWardId() ?? me.LinkedEntityId;
+                var qDash = studentId.HasValue ? $"portal/dashboard?studentId={studentId.Value}" : "portal/dashboard";
+                var qUpd = studentId.HasValue ? $"portal/profile-updates?studentId={studentId.Value}" : "portal/profile-updates";
+                try { ViewBag.StudentDashboard = await _api.GetAsync<CMS.Models.Portal.PortalDashboardDto>(qDash, ct); } catch { }
+                try { ViewBag.ProfileUpdates = await _api.GetAsync<List<CMS.Models.Portal.ProfileUpdateRequestDto>>(qUpd, ct) ?? []; } catch { }
+                if (studentId.HasValue)
+                {
+                    try { ViewBag.Student360 = await _api.GetAsync<CMS.Models.Students.Student360Dto>($"students/{studentId.Value}", ct); } catch { }
+                }
+                ViewBag.SelectedWardId = studentId;
+            }
+        }
+        catch (ApiClientException ex)
+        {
+            ViewBag.ErrorMsg = ex.Message;
+            ViewBag.TraceId = ex.TraceId;
+        }
+        return View(me);
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,STU,PAR")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RequestPhotoUpdate(int? studentId, IFormFile? photoFile, string? reason, CancellationToken ct)
+    {
+        if (photoFile is not { Length: > 0 })
+        {
+            TempData["ToastError"] = "Please select an image file (PNG, JPG, or WebP).";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        try
+        {
+            var uploaded = await _api.PostFileAsync<UploadedFileDto>("files/upload?category=document", photoFile, ct);
+            if (uploaded == null || string.IsNullOrWhiteSpace(uploaded.StorageKey))
+            {
+                TempData["ToastError"] = "Photo upload failed.";
+                return RedirectToAction(nameof(Profile));
+            }
+
+            await _api.PostAsync<object?>("portal/profile-updates", new
+            {
+                studentId = studentId ?? _session.GetSelectedWardId(),
+                fieldName = "PhotoPath",
+                newValue = uploaded.StorageKey,
+                reason = string.IsNullOrWhiteSpace(reason) ? "Profile photo update" : reason
+            }, ct);
+            TempData["ToastSuccess"] = "Profile photo uploaded and change request submitted to College Admin.";
+        }
+        catch (ApiClientException ex)
+        {
+            TempData["ToastError"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Profile));
+    }
+
+    [HttpGet]
+    [Authorize]
+    public async Task<IActionResult> FilePreview(string key, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return NotFound();
+        try
+        {
+            var bytes = await _api.GetBytesAsync($"files/{key.TrimStart('/')}", ct);
+            var ext = Path.GetExtension(key).ToLowerInvariant();
+            var contentType = ext switch
+            {
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".pdf" => "application/pdf",
+                _ => "image/jpeg"
+            };
+            return File(bytes, contentType);
+        }
+        catch
+        {
+            return NotFound();
+        }
+    }
 
     [HttpGet]
     [Authorize]

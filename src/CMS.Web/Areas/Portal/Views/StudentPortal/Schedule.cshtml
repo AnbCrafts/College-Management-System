@@ -1,0 +1,62 @@
+@model List<CMS.Models.Timetable.TimetableSlotDto>
+@{
+    ViewData["Title"] = "My Schedule";
+    ViewData["Breadcrumb"] = "Portal / My Schedule";
+    string DayName(byte d) => d switch { 1 => "Monday", 2 => "Tuesday", 3 => "Wednesday", 4 => "Thursday", 5 => "Friday", 6 => "Saturday", 7 => "Sunday", _ => $"Day {d}" };
+    var grouped = Model.OrderBy(s => s.DayOfWeek).ThenBy(s => s.PeriodNo).GroupBy(s => s.DayOfWeek).ToList();
+}
+
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold">My Weekly Schedule</h1>
+            <p class="text-sm text-[var(--cms-text-muted)]">Your assigned class timetable, periods, faculty, and rooms.</p>
+        </div>
+        <div class="flex gap-2">
+            <a asp-action="Academics" class="cms-btn-secondary text-xs">Whole Academic Record</a>
+            <a asp-area="" asp-controller="Account" asp-action="Profile" class="cms-btn-secondary text-xs">My Profile</a>
+        </div>
+    </div>
+
+    @if (ViewBag.ErrorMsg is string err)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Schedule")))
+    }
+
+    @if (!grouped.Any())
+    {
+        <div class="cms-card p-6 text-sm text-[var(--cms-text-muted)]">No timetable slots are currently scheduled for your account.</div>
+    }
+    else
+    {
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            @foreach (var day in grouped)
+            {
+                <div class="cms-card overflow-hidden">
+                    <div class="px-5 py-3 border-b font-semibold text-sm flex items-center justify-between" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                        <span>@DayName(day.Key)</span>
+                        <span class="text-xs text-[var(--cms-text-muted)]">@day.Count() classes</span>
+                    </div>
+                    <div class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var s in day)
+                        {
+                            <div class="px-5 py-3 flex items-center justify-between gap-3 text-sm">
+                                <div>
+                                    <div>
+                                        <span class="cms-mono text-xs font-bold" style="color: var(--cms-primary);">@s.CourseCode</span>
+                                        <span class="font-semibold ml-1">@s.CourseName</span>
+                                    </div>
+                                    <div class="text-xs text-[var(--cms-text-muted)] mt-0.5">@s.FacultyName · @s.ProgramCode Sem @s.SemesterNo @s.SectionName · Room @s.RoomCode</div>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <div class="cms-mono text-xs font-semibold">P@(s.PeriodNo)</div>
+                                    <div class="cms-mono text-[11px] tabular-nums text-[var(--cms-text-muted)]">@s.StartTime.ToString(@"hh\:mm")–@s.EndTime.ToString(@"hh\:mm")</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>

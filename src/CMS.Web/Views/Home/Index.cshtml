@@ -696,12 +696,12 @@
             <div class="max-w-lg">
                 <h2 class="text-xl font-bold" style="color: var(--cosmic-text);">Already onboarded? Find your college portal</h2>
                 <p class="text-sm mt-1.5" style="color: var(--cosmic-text-muted);">
-                    Enter your college slug (e.g., <span class="cms-mono">anbcrafts</span>) or college code (<span class="cms-mono">ANBCRAFTS</span>) to enter your branded campus portal.
+                    Enter your college slug (e.g., <span class="cms-mono">academixone</span>) or college code (<span class="cms-mono">ACADEMIXONE</span>) to enter your branded campus portal.
                 </p>
             </div>
             <form asp-action="ResolveCollege" method="post" class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
                 @Html.AntiForgeryToken()
-                <input name="query" class="cms-input sm:w-64 !rounded-full !px-4" placeholder="e.g. anbcrafts or ANBCRAFTS" required />
+                <input name="query" class="cms-input sm:w-64 !rounded-full !px-4" placeholder="e.g. academixone or ACADEMIXONE" required />
                 <button type="submit" class="btn-cosmic-primary shrink-0">Open College Portal</button>
             </form>
         </div>

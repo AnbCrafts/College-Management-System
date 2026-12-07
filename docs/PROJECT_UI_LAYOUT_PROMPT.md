@@ -1,4 +1,4 @@
-# AnbCrafts CMS — Complete Project Specification & UI Layout Generation Prompt
+# AcademixOne CMS — Complete Project Specification & UI Layout Generation Prompt
 
 > **How to Use This Document:**  
 > Feed this file as the **master specification prompt** to a UI architect, frontend engineer, or layout-generation AI tool to produce complete wireframes, route maps, navigation trees, component layouts, and responsive screen designs for both frontends (`CMS.Web` + External SuperAdmin UI).  
@@ -10,8 +10,8 @@
 
 ## 1. Project Target, Vision & Core Focus
 
-### 1.1 What Is AnbCrafts CMS?
-AnbCrafts CMS is a **Multi-Tenant SaaS College Management System (ERP)** built on **1 shared backend REST API (`CMS.Api`, `.NET 10 LTS`, pure Stored Procedures + SQL Server Row-Level Security)** serving **2 independent web applications**:
+### 1.1 What Is AcademixOne CMS?
+AcademixOne CMS is a **Multi-Tenant SaaS College Management System (ERP)** built on **1 shared backend REST API (`CMS.Api`, `.NET 10 LTS`, pure Stored Procedures + SQL Server Row-Level Security)** serving **2 independent web applications**:
 
 1. **Application A — SaaS Landing & Multi-Tenant College Portal (`CMS.Web`):**
    - **Root Domain (`yourcms.com`):** Public SaaS marketing landing page, subscription plan comparison, self-service college purchase/onboarding request form, onboarding request status tracker, and college slug/code workspace finder.
@@ -209,7 +209,7 @@ Every role gets its own **Home Dashboard** plus dedicated **Operational Panels /
 
 - **Panel 1: Hero & Interactive Product Showcase**
   - *Content:* Headline + value proposition for Indian colleges, primary CTAs (`Start Onboarding` -> Onboarding Wizard, `Find Your College` -> Slug lookup modal/bar), **Animation #2** (3D Dashboard Unfold + live SVG MIS chart draw).
-- **Panel 2: Why AnbCrafts CMS (Chaos -> Unified Platform)**
+- **Panel 2: Why AcademixOne CMS (Chaos -> Unified Platform)**
   - *Content:* **Animation #3** transitioning fragmented spreadsheets/paper receipts/registers into a unified 14-module SaaS grid; feature cards for Admissions, Fees, Exams, Attendance, Hostel/Transport, Library, Portals.
 - **Panel 3: Student 360° Lifecycle Storyline**
   - *Content:* **Animation #1** tracing a student's journey from Admission -> Enrolment -> Attendance -> Exam Results -> Fee Receipt -> Convocation.

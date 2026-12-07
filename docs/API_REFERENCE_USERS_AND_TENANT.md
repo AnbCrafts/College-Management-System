@@ -52,7 +52,7 @@ How `TenantResolutionMiddleware` identifies the college (`TenantId`) on every re
 |---|---|
 | `/health/*` & `/api/v1/public/*` | No tenant header required. |
 | **Authenticated** `/api/v1/*` calls | Resolved automatically from JWT claims (`tid` + live status/expiry lookup in DB). If a mismatched `X-Tenant-Slug` header is also supplied, returns **`403 TENANT_MISMATCH`**. If the tenant is `Suspended`, `Expired`, or missing, **even existing valid JWTs immediately receive `403 TENANT_INACTIVE` / `SUBSCRIPTION_EXPIRED`**. |
-| **Anonymous** tenant `/api/v1/*` calls (`auth/login`, `auth/forgot-password`, `institution-profile`, `masters/academic-years`, `masters/programs`, `admissions/*` public routes, `fees/payments/webhook/*`) | Send **`X-Tenant-Slug`** header (e.g. `anbcrafts`), or **`X-College-Code`** header, or `?tenantSlug=` / `?collegeCode=` query param, or call via subdomain (`https://anbcrafts.yourcms.com` / `http://anbcrafts.localhost`). `POST /api/v1/auth/login` accepts either **CollegeCode or Slug** inside `collegeCode`; token-based auth calls (`verify-otp`, `resend-otp`, `refresh-token`, `reset-password`) resolve tenant scope from the token if the header is omitted. |
+| **Anonymous** tenant `/api/v1/*` calls (`auth/login`, `auth/forgot-password`, `institution-profile`, `masters/academic-years`, `masters/programs`, `admissions/*` public routes, `fees/payments/webhook/*`) | Send **`X-Tenant-Slug`** header (e.g. `academixone`), or **`X-College-Code`** header, or `?tenantSlug=` / `?collegeCode=` query param, or call via subdomain (`https://academixone.yourcms.com` / `http://academixone.localhost`). `POST /api/v1/auth/login` accepts either **CollegeCode or Slug** inside `collegeCode`; token-based auth calls (`verify-otp`, `resend-otp`, `refresh-token`, `reset-password`) resolve tenant scope from the token if the header is omitted. |
 
 ### 0.3 Standard Headers & Role Codes
 
@@ -313,9 +313,9 @@ Used on the root landing page (`yourcms.com`) before a college signs in.
   "message": "College tenant resolved.",
   "data": {
     "tenantId": 1,
-    "slug": "anbcrafts",
-    "collegeCode": "ANBCRAFTS",
-    "name": "AnbCrafts Institute of Technology",
+    "slug": "academixone",
+    "collegeCode": "ACADEMIXONE",
+    "name": "AcademixOne Institute of Technology",
     "status": "Active",
     "planId": 3,
     "planCode": "ENTERPRISE",
@@ -345,7 +345,7 @@ Used on the root landing page (`yourcms.com`) before a college signs in.
 {
   "userName": "registrar",
   "password": "Cms@12345",
-  "collegeCode": "ANBCRAFTS"
+  "collegeCode": "ACADEMIXONE"
 }
 ```
 *(Note: `collegeCode` is optional if `X-Tenant-Slug`, `X-College-Code`, or subdomain already identifies the tenant.)*
@@ -368,7 +368,7 @@ Used on the root landing page (`yourcms.com`) before a college signs in.
     "user": {
       "userId": 3,
       "tenantId": 1,
-      "tenantSlug": "anbcrafts",
+      "tenantSlug": "academixone",
       "isPlatformAdmin": false,
       "userName": "registrar",
       "email": "registrar@cms.edu.in",
@@ -542,7 +542,7 @@ Used on the root landing page (`yourcms.com`) before a college signs in.
 ```json
 {
   "userName": "fac.priya",
-  "email": "priya@anbcrafts.edu",
+  "email": "priya@academixone.edu",
   "temporaryPassword": "Temp@Password123",
   "twoFactorEnabled": false,
   "linkedEntityType": "Employee",
@@ -645,12 +645,12 @@ Used on the root landing page (`yourcms.com`) before a college signs in.
   - **Request Body (`InstitutionProfileUpdateRequest`):**
 ```json
 {
-  "name": "AnbCrafts Institute of Technology",
+  "name": "AcademixOne Institute of Technology",
   "address": "Tech Park Campus, Pune",
   "logoPath": "/uploads/logo.png",
-  "email": "info@anbcrafts.edu",
+  "email": "info@academixone.edu",
   "phone": "020-25551234",
-  "website": "https://anbcrafts.edu",
+  "website": "https://academixone.edu",
   "primaryColorHex": "#3730A3",
   "settings": "{\"allowOnlineFee\":true}",
   "rowVersion": "AAAAAAAAB9E="
@@ -662,9 +662,9 @@ Used on the root landing page (`yourcms.com`) before a college signs in.
 ```json
 {
   "tenantId": 1,
-  "slug": "anbcrafts",
-  "collegeCode": "ANBCRAFTS",
-  "collegeName": "AnbCrafts Institute of Technology",
+  "slug": "academixone",
+  "collegeCode": "ACADEMIXONE",
+  "collegeName": "AcademixOne Institute of Technology",
   "tenantStatus": "Active",
   "planId": 2,
   "planCode": "GROWTH",

@@ -216,7 +216,7 @@ public sealed class MultiTenantOnboardingAndRlsTests : IClassFixture<CmsApiFacto
         Assert.NotNull(listUsersEnv?.Data);
         Assert.DoesNotContain(listUsersEnv.Data.Items, u => u.UserName is "hod.cse" or "stu.demo" or "super.admin");
 
-        using var spoofHeaderReq = CreateAuthedRequest(HttpMethod.Get, "/api/v1/users", activeJwt, "anbcrafts");
+        using var spoofHeaderReq = CreateAuthedRequest(HttpMethod.Get, "/api/v1/users", activeJwt, "academixone");
         var spoofResp = await client.SendAsync(spoofHeaderReq, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, spoofResp.StatusCode);
 

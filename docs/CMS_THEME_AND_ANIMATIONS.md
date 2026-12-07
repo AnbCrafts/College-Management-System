@@ -1,4 +1,4 @@
-# AnbCrafts CMS — Final Theme & Landing Page Scroll Animations
+# AcademixOne CMS — Final Theme & Landing Page Scroll Animations
 
 > **Scope Rule:**
 > - The **Day** and **Night** themes apply **globally** across the entire platform (`CMS.Web/wwwroot/css/theme.css`).

@@ -2,36 +2,127 @@
 @inject ITenantContextAccessor TenantCtx
 @{
     ViewData["Title"] = Model?.Name ?? "College Portal";
+    var slug = TenantCtx.CurrentSlug;
+    var tenantDomain = string.IsNullOrWhiteSpace(slug) || string.Equals(slug, "academixone", StringComparison.OrdinalIgnoreCase)
+        ? "academixone.com"
+        : $"{slug}.academixone.com";
+    var displayName = string.Equals(Model?.Name, "AcademixOne Institute of Technology", StringComparison.OrdinalIgnoreCase)
+        ? "AcademixOne"
+        : (Model?.Name ?? "College Campus Portal");
 }
 
-<div class="max-w-4xl mx-auto py-8 space-y-6">
+<div class="max-w-5xl mx-auto py-8 sm:py-12 space-y-6">
     @if (ViewBag.ErrorMsg is string err)
     {
         @await Html.PartialAsync("_ErrorAlert", (err, (string?)null, Url.Action("CollegeHome")))
     }
 
-    <div class="cms-card p-8 space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-                <span class="cms-mono text-xs font-semibold px-2.5 py-1 rounded-full" style="background: var(--cms-primary-soft); color: var(--cms-primary);">
-                    @(TenantCtx.CurrentSlug).academixone.com
-                </span>
-                <h1 class="text-3xl font-bold mt-3">@(Model?.Name ?? "College Campus Portal")</h1>
+    <!-- Hero Campus Glass Card -->
+    <div class="cosmic-glass-card relative overflow-hidden p-7 sm:p-10">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-8">
+            <div class="space-y-4 max-w-2xl">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border"
+                          style="border-color: var(--cosmic-border-strong); color: var(--cosmic-text);">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        Campus Portal Active
+                    </span>
+                    <span class="cms-mono text-xs font-semibold px-3 py-1 rounded-full bg-sky-500/15 text-sky-400 border border-sky-400/25">
+                        @tenantDomain
+                    </span>
+                </div>
+
+                <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight" style="color: var(--cosmic-text);">
+                    @displayName
+                </h1>
+
                 @if (!string.IsNullOrWhiteSpace(Model?.Address))
                 {
-                    <p class="text-sm mt-1" style="color: var(--cms-text-muted);">@Model.Address</p>
+                    <p class="text-sm flex items-start gap-2" style="color: var(--cosmic-text-muted);">
+                        <i data-lucide="map-pin" class="w-4 h-4 mt-0.5 shrink-0 text-sky-400"></i>
+                        <span>@Model.Address</span>
+                    </p>
                 }
-                <div class="text-xs mt-2 flex flex-wrap gap-4" style="color: var(--cms-text-muted);">
-                    @if (!string.IsNullOrWhiteSpace(Model?.Email)) { <span>✉ @Model.Email</span> }
-                    @if (!string.IsNullOrWhiteSpace(Model?.Phone)) { <span>☎ @Model.Phone</span> }
-                    @if (!string.IsNullOrWhiteSpace(Model?.Website)) { <span>🌐 @Model.Website</span> }
+
+                <div class="text-xs flex flex-wrap gap-5 pt-1" style="color: var(--cosmic-text-muted);">
+                    @if (!string.IsNullOrWhiteSpace(Model?.Email))
+                    {
+                        <span class="inline-flex items-center gap-1.5">
+                            <i data-lucide="mail" class="w-3.5 h-3.5 text-sky-400"></i>
+                            @Model.Email
+                        </span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model?.Phone))
+                    {
+                        <span class="inline-flex items-center gap-1.5">
+                            <i data-lucide="phone" class="w-3.5 h-3.5 text-emerald-400"></i>
+                            @Model.Phone
+                        </span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model?.Website))
+                    {
+                        <span class="inline-flex items-center gap-1.5">
+                            <i data-lucide="globe" class="w-3.5 h-3.5 text-blue-400"></i>
+                            @Model.Website
+                        </span>
+                    }
                 </div>
             </div>
-            <div class="flex flex-col gap-2 shrink-0">
-                <a asp-controller="Account" asp-action="Login" class="cms-btn-primary">Sign In to Portal</a>
-                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index" class="cms-btn-secondary">Apply Online</a>
-                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Track" class="cms-btn-secondary">Track Application</a>
+
+            <div class="flex flex-col gap-3 shrink-0 w-full md:w-56">
+                <a asp-controller="Account" asp-action="Login" class="btn-cosmic-primary justify-center">
+                    <span>Sign In to Portal</span>
+                    <span>&rarr;</span>
+                </a>
+                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index" class="btn-cosmic-ghost justify-center">
+                    Apply Online
+                </a>
+                <a asp-area="Admission" asp-controller="PublicApply" asp-action="Track" class="btn-cosmic-ghost justify-center">
+                    Track Application
+                </a>
             </div>
         </div>
+    </div>
+
+    <!-- Quick Access Feature Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index"
+           class="cosmic-glass-card p-6 space-y-3 hover:border-sky-400/50 transition group block">
+            <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center text-sky-400">
+                <i data-lucide="user-plus" class="w-5 h-5"></i>
+            </div>
+            <h2 class="text-base font-bold group-hover:text-sky-400 transition" style="color: var(--cosmic-text);">
+                Online Admissions
+            </h2>
+            <p class="text-xs leading-relaxed" style="color: var(--cosmic-text-muted);">
+                Submit new student applications, upload academic documents, and receive an instant application ID.
+            </p>
+        </a>
+
+        <a asp-area="Admission" asp-controller="PublicApply" asp-action="Track"
+           class="cosmic-glass-card p-6 space-y-3 hover:border-emerald-400/50 transition group block">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center text-emerald-400">
+                <i data-lucide="search-check" class="w-5 h-5"></i>
+            </div>
+            <h2 class="text-base font-bold group-hover:text-emerald-400 transition" style="color: var(--cosmic-text);">
+                Track Application
+            </h2>
+            <p class="text-xs leading-relaxed" style="color: var(--cosmic-text-muted);">
+                Check real-time verification, merit list status, and fee challan updates using your tracking number.
+            </p>
+        </a>
+
+        <a asp-controller="Account" asp-action="Login"
+           class="cosmic-glass-card p-6 space-y-3 hover:border-blue-400/50 transition group block">
+            <div class="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-400/25 flex items-center justify-center text-blue-400">
+                <i data-lucide="shield-check" class="w-5 h-5"></i>
+            </div>
+            <h2 class="text-base font-bold group-hover:text-blue-400 transition" style="color: var(--cosmic-text);">
+                Unified Campus Login
+            </h2>
+            <p class="text-xs leading-relaxed" style="color: var(--cosmic-text-muted);">
+                Role-scoped access for Students, Faculty, Parents, Accounts, Exam Cell, and College Admins.
+            </p>
+        </a>
     </div>
 </div>

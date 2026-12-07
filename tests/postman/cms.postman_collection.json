@@ -22,11 +22,11 @@
                      },
                      {
                          "key":  "tenantSlug",
-                         "value":  "anbcrafts"
+                         "value":  "academixone"
                      },
                      {
                          "key":  "collegeCode",
-                         "value":  "ANBCRAFTS"
+                         "value":  "ACADEMIXONE"
                      },
                      {
                          "key":  "platformUserName",
@@ -2537,7 +2537,7 @@
                                                               },
                                                       "body":  {
                                                                    "mode":  "raw",
-                                                                   "raw":  "{\r\n    \"name\":  \"AnbCrafts Institute of Technology\",\r\n    \"address\":  \"Tech Park Campus, Pune\",\r\n    \"logoPath\":  \"/uploads/logo.png\",\r\n    \"email\":  \"info@anbcrafts.edu.in\",\r\n    \"phone\":  \"020-25551234\",\r\n    \"website\":  \"https://anbcrafts.edu.in\",\r\n    \"primaryColorHex\":  \"#3730A3\",\r\n    \"settings\":  \"{}\",\r\n    \"rowVersion\":  \"{{institutionRowVersion}}\"\r\n}",
+                                                                   "raw":  "{\r\n    \"name\":  \"AcademixOne Institute of Technology\",\r\n    \"address\":  \"Tech Park Campus, Pune\",\r\n    \"logoPath\":  \"/uploads/logo.png\",\r\n    \"email\":  \"info@academixone.edu.in\",\r\n    \"phone\":  \"020-25551234\",\r\n    \"website\":  \"https://academixone.edu.in\",\r\n    \"primaryColorHex\":  \"#3730A3\",\r\n    \"settings\":  \"{}\",\r\n    \"rowVersion\":  \"{{institutionRowVersion}}\"\r\n}",
                                                                    "options":  {
                                                                                    "raw":  {
                                                                                                "language":  "json"

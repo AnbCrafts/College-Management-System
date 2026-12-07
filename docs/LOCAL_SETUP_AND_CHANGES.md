@@ -16,7 +16,7 @@ This document is the authoritative handoff guide for **any AI coding tool (Antig
 - **Database (`DB/` — 16 SQL Scripts, 114 Stored Procedures):**
   - `DB/CMS_tables.sql` (schema with `TenantId`, scoped unique indexes, `CMS.Plans`, `CMS.Tenants`, `CMS.TenantOnboardingRequests`, `CMS.TenantSubscriptions`, `CMS.TenantInvoices`, `CMS.TenantSequences`, `CMS.TenantIntegrations`, `CMS.PlatformUsers`, and SQL Server RLS `CMS.TenantIsolationPolicy`)
   - `DB/CMS_Procedures_*.sql` (`14` SP files, including `DB/CMS_Procedures_plt.sql`)
-  - `DB/CMS_sample_data.sql` (SaaS `Plans`, `PlatformUsers`, Tenant `1` `anbcrafts`, `11` sample college users)
+  - `DB/CMS_sample_data.sql` (SaaS `Plans`, `PlatformUsers`, Tenant `1` `academixone`, `11` sample college users)
 
 ---
 
@@ -54,7 +54,7 @@ This document is the authoritative handoff guide for **any AI coding tool (Antig
   - Public routes (`public/plans`, `public/tenants/resolve`, `public/onboarding-requests` submit + track).
   - Platform SuperAdmin login (`platform.admin`), dashboard, atomic college provisioning, and `409 Conflict` on duplicate approval.
   - Cross-tenant isolation (new tenant cannot read Tenant `1` records -> `404`; can independently create scoped codes like `CSE` -> `201`), privilege boundary (`403` when tenant calls `/api/v1/platform/*`).
-  - Suspended tenant lockout: suspending a tenant immediately returns `403` for **both** already-issued active JWTs and new logins, while Tenant `1` (`anbcrafts`) Day 1–4 endpoints + portal/admin dashboards continue working cleanly (`200`).
+  - Suspended tenant lockout: suspending a tenant immediately returns `403` for **both** already-issued active JWTs and new logins, while Tenant `1` (`academixone`) Day 1–4 endpoints + portal/admin dashboards continue working cleanly (`200`).
 
 ---
 
@@ -69,7 +69,7 @@ This document is the authoritative handoff guide for **any AI coding tool (Antig
    3. `DB/CMS_sample_data.sql`
 3. **Replace Placeholder Password Hashes (Both Tenant & Platform Users):**
    `CMS_sample_data.sql` seeds placeholder hashes (`DEV_SEED_HASH_PLACEHOLDER`) in **two** tables:
-   - `CMS.Users` (`admin`, `principal`, `registrar`, `hod.cse`, `fac.arjun`, `exam.ctrl`, `acc.neha`, `lib.karan`, `warden.ravi`, `stu.ananya`, `par.rajesh` — Tenant `1`, slug `anbcrafts`)
+   - `CMS.Users` (`admin`, `principal`, `registrar`, `hod.cse`, `fac.arjun`, `exam.ctrl`, `acc.neha`, `lib.karan`, `warden.ravi`, `stu.ananya`, `par.rajesh` — Tenant `1`, slug `academixone`)
    - `CMS.PlatformUsers` (`platform.admin`, role `PSA`)
    Replace `PasswordHash` with a valid `PBKDF2-SHA256$600000$<base64-salt>$<base64-subkey>` hash (e.g., for `Cms@12345`) via `sqlcmd -I` before testing logins locally.
 4. **Build, Test & Run API:**
