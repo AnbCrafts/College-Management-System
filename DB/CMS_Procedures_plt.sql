@@ -638,7 +638,7 @@ BEGIN
         )
         VALUES (
             @ProvisionedTenantId, @CollegeName, @Address, @OfficialEmail, @ContactPhone, '#3730A3',
-            N'{"attendanceThresholdPercent":75.00,"attendanceEditWindowHours":24,"maxUploadSizeBytes":2097152,"dateFormat":"dd-MMM-yyyy","currencyCode":"INR","twoFactorRequiredRoles":["SuperAdmin","Accountant","ExamController"],"lockoutMaxAttempts":5,"lockoutDurationMinutes":15,"passwordMinLength":10,"passwordHistoryCount":5,"hallTicketRequireClearDues":true,"hallTicketRequireMinAttendance":true}',
+            N'{"attendanceThresholdPercent":75.00,"attendanceEditWindowHours":24,"maxUploadSizeBytes":10485760,"dateFormat":"dd-MMM-yyyy","currencyCode":"INR","twoFactorRequiredRoles":["SA","ACC","EXC"],"lockoutMaxAttempts":5,"lockoutDurationMinutes":15,"passwordMinLength":10,"passwordHistoryCount":5,"hallTicketRequireClearDues":true,"hallTicketRequireMinAttendance":true}',
             @ActingUserName, @CorrelationId, N'Provisioned institution profile'
         );
 
@@ -666,6 +666,54 @@ BEGIN
         SELECT @ProvisionedTenantId, @SaRoleId, p.PermissionId, @ActingUserName, @CorrelationId, N'College Admin full permission grant'
         FROM CMS.Permissions p
         WHERE p.isDeleted = 0;
+
+        -- Grant baseline domain permissions to the remaining provisioned college roles
+        ;WITH RolePermMap (RoleCode, PermCode) AS (
+            SELECT 'MG',  N'reports.view' UNION ALL
+            SELECT 'MG',  N'reports.regulatory' UNION ALL
+            SELECT 'MG',  N'audit.view' UNION ALL
+            SELECT 'MG',  N'students.view' UNION ALL
+            SELECT 'MG',  N'leaves.approve' UNION ALL
+            SELECT 'MG',  N'attendance.condone' UNION ALL
+            SELECT 'MG',  N'fees.refund' UNION ALL
+            SELECT 'RG',  N'master.manage' UNION ALL
+            SELECT 'RG',  N'admissions.review' UNION ALL
+            SELECT 'RG',  N'admissions.merit' UNION ALL
+            SELECT 'RG',  N'students.view' UNION ALL
+            SELECT 'RG',  N'students.promote' UNION ALL
+            SELECT 'RG',  N'students.certificates' UNION ALL
+            SELECT 'RG',  N'notices.publish' UNION ALL
+            SELECT 'HOD', N'students.view' UNION ALL
+            SELECT 'HOD', N'faculty.manage' UNION ALL
+            SELECT 'HOD', N'leaves.approve' UNION ALL
+            SELECT 'HOD', N'timetable.manage' UNION ALL
+            SELECT 'HOD', N'attendance.approve-edit' UNION ALL
+            SELECT 'HOD', N'attendance.condone' UNION ALL
+            SELECT 'HOD', N'reports.view' UNION ALL
+            SELECT 'FAC', N'students.view' UNION ALL
+            SELECT 'FAC', N'attendance.mark' UNION ALL
+            SELECT 'FAC', N'marks.enter' UNION ALL
+            SELECT 'EXC', N'exams.schedule' UNION ALL
+            SELECT 'EXC', N'marks.approve' UNION ALL
+            SELECT 'EXC', N'results.process' UNION ALL
+            SELECT 'EXC', N'results.publish' UNION ALL
+            SELECT 'ACC', N'fees.collect' UNION ALL
+            SELECT 'ACC', N'fees.refund' UNION ALL
+            SELECT 'ACC', N'reports.view' UNION ALL
+            SELECT 'ACC', N'reports.regulatory' UNION ALL
+            SELECT 'LIB', N'library.issue' UNION ALL
+            SELECT 'WRD', N'hostel.manage' UNION ALL
+            SELECT 'WRD', N'transport.manage'
+        )
+        INSERT INTO CMS.RolePermissions (TenantId, RoleId, PermissionId, createdBy, correlationId, logs)
+        SELECT @ProvisionedTenantId, r.RoleId, p.PermissionId, @ActingUserName, @CorrelationId, N'Provisioned baseline role permission'
+        FROM RolePermMap m
+        JOIN CMS.Roles r ON r.TenantId = @ProvisionedTenantId AND r.RoleCode = m.RoleCode AND r.isDeleted = 0
+        JOIN CMS.Permissions p ON p.Code = m.PermCode AND p.isDeleted = 0
+        WHERE NOT EXISTS (
+            SELECT 1 FROM CMS.RolePermissions rp
+            WHERE rp.TenantId = @ProvisionedTenantId AND rp.RoleId = r.RoleId AND rp.PermissionId = p.PermissionId
+        );
 
         -- 6. Seed initial active AcademicYear, Semesters, and default CBCS-10PT GradeScheme
         INSERT INTO CMS.AcademicYears (TenantId, Name, StartDate, EndDate, IsActive, createdBy, correlationId, logs)
@@ -696,6 +744,39 @@ BEGIN
             (@ProvisionedTenantId, @GradeSchemeId, N'B',  50.00,  59.99,  6.00, 1, N'Above Average', @ActingUserName, @CorrelationId, N'Default band'),
             (@ProvisionedTenantId, @GradeSchemeId, N'C',  40.00,  49.99,  5.00, 1, N'Pass',          @ActingUserName, @CorrelationId, N'Default band'),
             (@ProvisionedTenantId, @GradeSchemeId, N'F',   0.00,  39.99,  0.00, 0, N'Fail',          @ActingUserName, @CorrelationId, N'Default band');
+
+        -- 6b. Seed operational master baselines (FeeHeads, LeaveTypes, ExamTypes, MessageTemplates)
+        INSERT INTO CMS.FeeHeads (TenantId, Code, Name, HeadType, createdBy, correlationId, logs)
+        VALUES
+            (@ProvisionedTenantId, N'TUITION',      N'Tuition Fee',         'Tuition',   @ActingUserName, @CorrelationId, N'Provisioned baseline fee head'),
+            (@ProvisionedTenantId, N'EXAM',         N'Examination Fee',     'Exam',      @ActingUserName, @CorrelationId, N'Provisioned baseline fee head'),
+            (@ProvisionedTenantId, N'HOSTEL',       N'Hostel & Mess Fee',   'Hostel',    @ActingUserName, @CorrelationId, N'Provisioned baseline fee head'),
+            (@ProvisionedTenantId, N'TRANSPORT',    N'Bus Transport Fee',   'Transport', @ActingUserName, @CorrelationId, N'Provisioned baseline fee head'),
+            (@ProvisionedTenantId, N'LIBRARY-FINE', N'Library Overdue Fine','Library',   @ActingUserName, @CorrelationId, N'Provisioned baseline fee head');
+
+        INSERT INTO CMS.LeaveTypes (TenantId, Code, Name, AnnualQuota, createdBy, correlationId, logs)
+        VALUES
+            (@ProvisionedTenantId, N'CL', N'Casual Leave', 12.0, @ActingUserName, @CorrelationId, N'Provisioned baseline leave type'),
+            (@ProvisionedTenantId, N'SL', N'Sick Leave',   10.0, @ActingUserName, @CorrelationId, N'Provisioned baseline leave type'),
+            (@ProvisionedTenantId, N'EL', N'Earned Leave', 15.0, @ActingUserName, @CorrelationId, N'Provisioned baseline leave type');
+
+        INSERT INTO CMS.ExamTypes (TenantId, Name, Category, WeightagePercent, createdBy, correlationId, logs)
+        VALUES
+            (@ProvisionedTenantId, N'Internal Assessment', 'Internal',    30.00, @ActingUserName, @CorrelationId, N'Provisioned baseline exam type'),
+            (@ProvisionedTenantId, N'End Semester Exam',   'SemesterEnd', 70.00, @ActingUserName, @CorrelationId, N'Provisioned baseline exam type');
+
+        INSERT INTO CMS.MessageTemplates (TenantId, Code, Channel, Subject, Body, DltTemplateId, createdBy, correlationId, logs)
+        VALUES
+            (@ProvisionedTenantId, N'ATT_SHORTAGE',     'Email', N'Attendance Shortage Alert',           N'Dear {StudentName}, your attendance in {CourseName} is {Percent}%, below the required 75%.', NULL,               @ActingUserName, @CorrelationId, N'Provisioned template'),
+            (@ProvisionedTenantId, N'ATT_SHORTAGE',     'Sms',   NULL,                                  N'CMS Alert: Your attendance in {CourseName} is {Percent}% (below 75%).',                     N'DLT_TMPL_ATT_001', @ActingUserName, @CorrelationId, N'Provisioned template'),
+            (@ProvisionedTenantId, N'FEE_DUE',          'Email', N'Fee Payment Reminder',               N'Dear {StudentName}, fee demand of INR {Amount} is due on {DueDate}.',                         NULL,               @ActingUserName, @CorrelationId, N'Provisioned template'),
+            (@ProvisionedTenantId, N'FEE_DUE',          'InApp', N'Fee Due Reminder',                   N'Fee demand of INR {Amount} is due on {DueDate}.',                                           NULL,               @ActingUserName, @CorrelationId, N'Provisioned template'),
+            (@ProvisionedTenantId, N'FEE_DUE',          'Sms',   NULL,                                  N'CMS Fee Reminder: INR {Amount} due on {DueDate}.',                                          N'DLT_TMPL_FEE_001', @ActingUserName, @CorrelationId, N'Provisioned template'),
+            (@ProvisionedTenantId, N'FEE_RECEIPT',      'Email', N'Fee Payment Receipt {ReceiptNo}',    N'Thank you. Received INR {Amount} via {Mode}. Receipt No: {ReceiptNo}.',                     NULL,               @ActingUserName, @CorrelationId, N'Provisioned template'),
+            (@ProvisionedTenantId, N'OTP',              'Email', N'Your CMS Verification OTP',          N'Your one-time verification code is {Otp}. Valid for {Minutes} minutes.',                    NULL,               @ActingUserName, @CorrelationId, N'Provisioned template'),
+            (@ProvisionedTenantId, N'OTP',              'Sms',   NULL,                                  N'Your CMS OTP is {Otp}. Valid for {Minutes} min. Do not share.',                             N'DLT_TMPL_OTP_001', @ActingUserName, @CorrelationId, N'Provisioned template'),
+            (@ProvisionedTenantId, N'APP_STATUS',       'Email', N'Application {ApplicationNo} Update', N'Your application {ApplicationNo} status is now {Status}.',                                    NULL,               @ActingUserName, @CorrelationId, N'Provisioned template'),
+            (@ProvisionedTenantId, N'RESULT_PUBLISHED', 'InApp', N'Semester Results Published',         N'Results for {ExamName} have been published. SGPA: {Sgpa}.',                                 NULL,               @ActingUserName, @CorrelationId, N'Provisioned template');
 
         -- 7. Create College Admin User
         INSERT INTO CMS.Users (
@@ -914,6 +995,11 @@ BEGIN
 
         EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
 
+        IF @NewPlanId IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM CMS.Plans WHERE PlanId = @NewPlanId AND isDeleted = 0 AND active = 1
+        )
+            THROW 50004, 'PLT_INVALID_PLAN: Target subscription plan was not found.', 1;
+
         UPDATE CMS.Tenants
         SET
             [Status]           = COALESCE(@NewStatus, [Status]),
@@ -930,10 +1016,51 @@ BEGIN
         IF @@ROWCOUNT = 0
             THROW 50009, 'Tenant not found or concurrency conflict.', 1;
 
+        IF @NewPlanId IS NOT NULL OR @SubscriptionEndsOn IS NOT NULL
+        BEGIN
+            DECLARE @LatestSubId BIGINT;
+            SELECT TOP (1) @LatestSubId = ts.SubscriptionId
+            FROM CMS.TenantSubscriptions ts
+            WHERE ts.TenantId = @TenantId AND ts.isDeleted = 0 AND ts.[Status] = 'Active'
+            ORDER BY ts.EndsOn DESC, ts.SubscriptionId DESC;
+
+            IF @LatestSubId IS NOT NULL
+            BEGIN
+                UPDATE CMS.TenantSubscriptions
+                SET
+                    PlanId        = COALESCE(@NewPlanId, PlanId),
+                    EndsOn        = COALESCE(@SubscriptionEndsOn, EndsOn),
+                    updatedBy     = @ActingUserName,
+                    updatedAt     = SYSUTCDATETIME(),
+                    correlationId = @CorrelationId,
+                    logs          = COALESCE(@Reason, N'Subscription synced via SuperAdmin tenant update')
+                WHERE SubscriptionId = @LatestSubId;
+            END
+            ELSE IF @NewPlanId IS NOT NULL
+            BEGIN
+                DECLARE @PlanAnnualPrice DECIMAL(12,2) = (SELECT TOP (1) AnnualPriceInr FROM CMS.Plans WHERE PlanId = @NewPlanId);
+                DECLARE @TenantStartsOn DATE = (SELECT TOP (1) SubscriptionStartsOn FROM CMS.Tenants WHERE TenantId = @TenantId);
+                DECLARE @TenantEndsOn DATE = (SELECT TOP (1) SubscriptionEndsOn FROM CMS.Tenants WHERE TenantId = @TenantId);
+
+                INSERT INTO CMS.TenantSubscriptions (
+                    TenantId, PlanId, BillingCycle, AmountInr, StartsOn, EndsOn, [Status],
+                    createdBy, correlationId, logs
+                )
+                VALUES (
+                    @TenantId, @NewPlanId, 'Annual', COALESCE(@PlanAnnualPrice, 0.00),
+                    COALESCE(@TenantStartsOn, CAST(SYSUTCDATETIME() AS DATE)),
+                    COALESCE(@SubscriptionEndsOn, @TenantEndsOn, DATEADD(YEAR, 1, CAST(SYSUTCDATETIME() AS DATE))),
+                    'Active', @ActingUserName, @CorrelationId,
+                    COALESCE(@Reason, N'Subscription created via SuperAdmin plan change')
+                );
+            END
+        END
+
         INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], NewValue, UserId, correlationId, createdBy, logs)
         VALUES (
             @TenantId, N'Tenants', CAST(@TenantId AS NVARCHAR(50)), 'Update',
-            N'{"status":"' + COALESCE(@NewStatus, N'') + N'"}',
+            N'{"status":"' + COALESCE(@NewStatus, N'') + N'","planId":' + COALESCE(CAST(@NewPlanId AS NVARCHAR(20)), N'null')
+                + N',"subscriptionEndsOn":' + CASE WHEN @SubscriptionEndsOn IS NULL THEN N'null' ELSE N'"' + CONVERT(NVARCHAR(10), @SubscriptionEndsOn, 23) + N'"' END + N'}',
             @PlatformUserId, @CorrelationId, @ActingUserName, COALESCE(@Reason, N'Platform status update')
         );
 
@@ -1295,5 +1422,95 @@ BEGIN
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
         THROW;
     END CATCH
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Tenant_GetUsage
+      Purpose        : Returns live plan subscription limits and active counts
+                       for the current college tenant.
+   2. Parameters     :
+      - @TenantId | INT NULL | INPUT | Owning college TenantId (NULL=SESSION_CONTEXT/1)
+   3. Created On     : 2026-12-07 11:35:00 IST
+      Created By     : anb
+   4. Related Tables Used :
+      - CMS.Tenants (Read)
+      - CMS.Plans (Read)
+      - CMS.Students (Read)
+      - CMS.Employees (Read)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Tenant_GetUsage
+    @TenantId INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
+
+    SELECT TOP (1)
+        t.TenantId,
+        t.Slug,
+        t.CollegeCode,
+        t.Name AS CollegeName,
+        t.[Status] AS TenantStatus,
+        t.PlanId,
+        p.Code AS PlanCode,
+        p.Name AS PlanName,
+        t.SubscriptionStartsOn,
+        t.SubscriptionEndsOn,
+        p.EnabledModulesJson,
+        (SELECT COUNT(1) FROM CMS.Students s  WHERE s.TenantId = t.TenantId AND s.[Status] = 'Active' AND s.isDeleted = 0) AS ActiveStudents,
+        p.MaxStudents,
+        (SELECT COUNT(1) FROM CMS.Employees e WHERE e.TenantId = t.TenantId AND e.[Status] = 'Active' AND e.isDeleted = 0) AS ActiveStaff,
+        p.MaxStaff,
+        p.MaxStorageMb
+    FROM CMS.Tenants t
+    JOIN CMS.Plans p ON p.PlanId = t.PlanId AND p.isDeleted = 0
+    WHERE t.TenantId = @TenantId
+      AND t.isDeleted = 0;
+END
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_PLT_Payment_ListPendingForReconcile
+      Purpose        : Returns stale pending online payment orders (>10 min,
+                       <=24h) across all tenants for active gateway polling.
+   2. Parameters     :
+      - @MaxRows | INT = 20 | INPUT | Maximum orders per reconciliation poll
+   3. Created On     : 2026-12-07 11:42:00 IST
+      Created By     : anb
+   4. Related Tables Used :
+      - CMS.Payments (Read)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Payment_ListPendingForReconcile
+    @MaxRows INT = 20
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = NULL;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @MinAge DATETIME2(0) = DATEADD(MINUTE, -10, @Now);
+    DECLARE @MaxAge DATETIME2(0) = DATEADD(HOUR, -24, @Now);
+
+    SELECT TOP (@MaxRows)
+        p.PaymentId,
+        p.TenantId,
+        p.GatewayOrderId,
+        p.TotalAmount
+    FROM CMS.Payments p
+    WHERE p.Mode = 'Online'
+      AND p.[Status] = 'Pending'
+      AND p.GatewayOrderId IS NOT NULL
+      AND p.createdAt <= @MinAge
+      AND p.createdAt >= @MaxAge
+      AND p.isDeleted = 0
+    ORDER BY p.createdAt ASC, p.PaymentId ASC;
 END
 GO

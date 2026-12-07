@@ -9,5 +9,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/CMS.Tests.Unit/CMS.Tests.Unit.csproj" />
+    <Project Path="tests/CMS.Tests.Integration/CMS.Tests.Integration.csproj" />
   </Folder>
 </Solution>

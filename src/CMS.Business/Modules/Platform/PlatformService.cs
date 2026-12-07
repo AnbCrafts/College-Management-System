@@ -1,3 +1,4 @@
+using CMS.Business.Abstractions;
 using CMS.Business.Security;
 using CMS.DataAccess.Repositories;
 using CMS.Models.Auth;
@@ -24,6 +25,7 @@ public interface IPlatformService
     Task<PagedResult<TenantSummaryDto>> ListTenantsAsync(string? search, string? status, int? planId, int pageNo, int pageSize, CancellationToken ct = default);
     Task UpdateTenantStatusAsync(int tenantId, TenantUpdateStatusRequest request, int platformUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<TenantResolutionDto?> ResolveTenantAsync(string? slug, string? collegeCode, int? tenantId, CancellationToken ct = default);
+    Task<TenantPlanUsageDto> GetCurrentTenantUsageAsync(CancellationToken ct = default);
     Task<PlatformDashboardDto> GetDashboardAsync(CancellationToken ct = default);
 }
 
@@ -33,6 +35,7 @@ public sealed class PlatformService : IPlatformService
     private readonly IPasswordHasher _hasher;
     private readonly IJwtTokenService _jwt;
     private readonly ITenantContext _tenantContext;
+    private readonly IFileStorage? _fileStorage;
     private readonly IMemoryCache? _cache;
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(20);
 
@@ -41,13 +44,15 @@ public sealed class PlatformService : IPlatformService
         IPasswordHasher hasher,
         IJwtTokenService jwt,
         ITenantContext tenantContext,
-        IMemoryCache? cache = null)
+        IMemoryCache? cache = null,
+        IFileStorage? fileStorage = null)
     {
         _repo = repo;
         _hasher = hasher;
         _jwt = jwt;
         _tenantContext = tenantContext;
         _cache = cache;
+        _fileStorage = fileStorage;
     }
 
     public async Task<PlatformAuthResult> LoginPlatformAsync(PlatformLoginRequest request, CancellationToken ct = default)
@@ -330,6 +335,19 @@ public sealed class PlatformService : IPlatformService
             cts.Cancel();
             cts.Dispose();
         }
+    }
+
+    public async Task<TenantPlanUsageDto> GetCurrentTenantUsageAsync(CancellationToken ct = default)
+    {
+        var tenantId = _tenantContext.TenantId;
+        if (tenantId <= 0)
+            throw DomainException.Forbidden("Active college tenant context is required.", "TENANT_REQUIRED");
+
+        var usage = await _repo.GetTenantUsageAsync(tenantId, ct)
+            ?? throw DomainException.NotFound($"College tenant #{tenantId} was not found.");
+
+        usage.UsedStorageBytes = _fileStorage?.GetTenantUsedBytes(tenantId) ?? 0;
+        return usage;
     }
 
     public Task<PlatformDashboardDto> GetDashboardAsync(CancellationToken ct = default)

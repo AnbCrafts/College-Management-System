@@ -1,4 +1,5 @@
 using CMS.Business.Abstractions;
+using CMS.Business.Integrations;
 using CMS.Business.Modules.Admissions;
 using CMS.Business.Modules.Attendance;
 using CMS.Business.Modules.Auth;
@@ -28,6 +29,8 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddCmsPlatformServices(this IServiceCollection services)
     {
         services.AddMemoryCache();
+        services.AddHttpClient("CmsSms").AddStandardResilienceHandler();
+        services.AddHttpClient("CmsRazorpay").AddStandardResilienceHandler();
 
         // Multi-tenant per-request execution context
         services.AddScoped<ITenantContext, TenantContext>();
@@ -56,8 +59,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddSingleton<IFileStorage, LocalTenantFileStorage>();
         services.AddSingleton<IMalwareScanner, BasicSignatureMalwareScanner>();
-        services.AddScoped<IPaymentGateway, FakePaymentGateway>();
-        services.AddScoped<INotificationSender, FakeNotificationSender>();
+        services.AddScoped<IPaymentGateway, RazorpayPaymentGateway>();
+        services.AddScoped<INotificationSender, ConfigurableNotificationSender>();
         services.AddScoped<IPlatformService, PlatformService>();
         services.AddScoped<IFileStorageService, FileStorageService>();
 

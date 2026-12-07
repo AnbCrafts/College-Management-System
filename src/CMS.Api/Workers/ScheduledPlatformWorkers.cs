@@ -1,3 +1,6 @@
+using System.Text.Json;
+using CMS.Business.Abstractions;
+using CMS.Business.Integrations;
 using CMS.DataAccess.Repositories;
 using CMS.Models.Core;
 
@@ -102,12 +105,105 @@ public sealed class FeeReminderAndLateFeeWorker : ScheduledMaintenanceWorkerBase
 }
 
 /// <summary>
-/// Expires abandoned pending online checkouts older than 24h using SQL sp_getapplock lease coordination.
+/// Actively polls configured live payment gateways for stale pending orders before expiring abandoned checkouts (>24h).
 /// </summary>
-public sealed class PaymentReconciliationWorker : ScheduledMaintenanceWorkerBase
+public sealed class PaymentReconciliationWorker : BackgroundService
 {
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<PaymentReconciliationWorker> _logger;
+    private readonly string _workerId = WorkerInstanceIdentity.Create("PayRec");
+
     public PaymentReconciliationWorker(IServiceScopeFactory scopeFactory, ILogger<PaymentReconciliationWorker> logger)
-        : base(scopeFactory, logger, "PayRec", "ExpireAbandonedPayments", TimeSpan.FromSeconds(45), TimeSpan.FromMinutes(15))
     {
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(45), stoppingToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await RunCycleAsync(stoppingToken);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "PaymentReconciliationWorker cycle failed; will retry next schedule.");
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromMinutes(15), stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task RunCycleAsync(CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var tenantCtx = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        var platformRepo = scope.ServiceProvider.GetRequiredService<IPlatformRepository>();
+        var feesRepo = scope.ServiceProvider.GetRequiredService<IFeesRepository>();
+        var gateway = scope.ServiceProvider.GetRequiredService<IPaymentGateway>();
+
+        if (gateway is RazorpayPaymentGateway razorpay && razorpay.IsLiveConfigured)
+        {
+            tenantCtx.SetPlatformMode();
+            var staleOrders = await platformRepo.ListPendingPaymentsForReconcileAsync(20, ct);
+            foreach (var item in staleOrders)
+            {
+                try
+                {
+                    var verified = await gateway.QueryPaymentStatusAsync(item.GatewayOrderId, ct);
+                    if (verified.IsVerified && string.Equals(verified.Status, "Paid", StringComparison.OrdinalIgnoreCase))
+                    {
+                        tenantCtx.SetTenant(item.TenantId);
+                        var rawPayload = JsonSerializer.Serialize(new
+                        {
+                            source = "PaymentReconciliationWorker",
+                            orderId = item.GatewayOrderId,
+                            txnId = verified.GatewayTransactionId,
+                            amount = verified.Amount
+                        });
+                        await feesRepo.ProcessWebhookAsync(
+                            gateway.ProviderName,
+                            $"POLL:{item.GatewayOrderId}",
+                            rawPayload,
+                            signatureValid: true,
+                            item.GatewayOrderId,
+                            verified.GatewayTransactionId,
+                            "Captured",
+                            _workerId,
+                            Guid.NewGuid(),
+                            ct);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Active payment poll failed for OrderId={OrderId} TenantId={TenantId}", item.GatewayOrderId, item.TenantId);
+                }
+            }
+        }
+
+        tenantCtx.SetPlatformMode();
+        var (lockedByOther, affected) = await platformRepo.RunScheduledMaintenanceAsync("ExpireAbandonedPayments", _workerId, ct);
+        if (lockedByOther)
+            _logger.LogDebug("PaymentReconciliationWorker skipped expire step: lock held by another API instance.");
+        else if (affected > 0)
+            _logger.LogInformation("PaymentReconciliationWorker expired {Affected} abandoned payment(s).", affected);
     }
 }
