@@ -40,6 +40,15 @@ public sealed class PlatformController : ControllerBase
             ApiResponse<OnboardingSubmitResult>.Ok(result, "College onboarding request submitted for verification.", HttpContext.GetTraceId()));
     }
 
+    [HttpGet("public/onboarding-requests/lookup")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<OnboardingRequestDto>>> LookupOnboardingStatus(
+        [FromQuery] string collegeName, [FromQuery] string collegeCode, CancellationToken ct) =>
+        Ok(ApiResponse<OnboardingRequestDto>.Ok(
+            await _platform.LookupOnboardingAsync(collegeName, collegeCode, ct),
+            "Onboarding request status loaded.",
+            HttpContext.GetTraceId()));
+
     [HttpGet("public/onboarding-requests/{requestNo}")]
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<OnboardingRequestDto>>> GetOnboardingStatus(string requestNo, CancellationToken ct) =>
@@ -47,6 +56,35 @@ public sealed class PlatformController : ControllerBase
             await _platform.GetOnboardingByNoAsync(requestNo, ct),
             "Onboarding request status loaded.",
             HttpContext.GetTraceId()));
+
+    [HttpPost("public/onboarding-requests/{id:long}/refresh-checkout")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<OnboardingVerifyResult>>> RefreshCheckout(
+        long id, [FromQuery] string? webBaseUrl, CancellationToken ct) =>
+        Ok(ApiResponse<OnboardingVerifyResult>.Ok(
+            await _platform.RefreshPublicCheckoutAsync(id, webBaseUrl, ct),
+            "Stripe checkout session refreshed.",
+            HttpContext.GetTraceId()));
+
+    [HttpPost("public/onboarding-requests/stripe/complete")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<OnboardingPaymentReceiptDto>>> CompleteStripePayment(
+        [FromBody] OnboardingStripeCompleteRequest request, CancellationToken ct) =>
+        Ok(ApiResponse<OnboardingPaymentReceiptDto>.Ok(
+            await _platform.CompleteStripePaymentAsync(request.SessionId, consumeCredentialsForDisplay: true, HttpContext.GetCorrelationId(), ct),
+            "Payment verified and college tenant provisioned.",
+            HttpContext.GetTraceId()));
+
+    [HttpPost("public/onboarding-requests/stripe-webhook")]
+    [AllowAnonymous]
+    public async Task<IActionResult> StripeWebhook(CancellationToken ct)
+    {
+        using var reader = new StreamReader(Request.Body);
+        var rawPayload = await reader.ReadToEndAsync(ct);
+        var sigHeader = Request.Headers["Stripe-Signature"].FirstOrDefault();
+        await _platform.HandleStripeWebhookAsync(rawPayload, sigHeader, HttpContext.GetCorrelationId(), ct);
+        return Ok(new { received = true });
+    }
 
     [HttpGet("public/tenants/resolve")]
     [AllowAnonymous]
@@ -146,6 +184,15 @@ public sealed class PlatformController : ControllerBase
         Ok(ApiResponse<OnboardingRequestDto>.Ok(
             await _platform.GetOnboardingByIdAsync(id, ct),
             "Onboarding request loaded.",
+            HttpContext.GetTraceId()));
+
+    [HttpPost("platform/onboarding-requests/{id:long}/verify")]
+    [Authorize(Policy = "PlatformAdmin")]
+    public async Task<ActionResult<ApiResponse<OnboardingVerifyResult>>> VerifyForPayment(
+        long id, [FromBody] OnboardingVerifyRequest request, CancellationToken ct) =>
+        Ok(ApiResponse<OnboardingVerifyResult>.Ok(
+            await _platform.VerifyOnboardingForPaymentAsync(id, request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct),
+            "Onboarding request verified and Stripe payment link issued.",
             HttpContext.GetTraceId()));
 
     [HttpPost("platform/onboarding-requests/{id:long}/approve")]

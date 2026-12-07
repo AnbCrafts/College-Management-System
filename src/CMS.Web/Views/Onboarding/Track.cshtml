@@ -1,17 +1,28 @@
 @model CMS.Models.Platform.OnboardingRequestDto?
 @{
     ViewData["Title"] = "Track Onboarding Request";
+    string qName = ViewBag.QueryCollegeName ?? "";
+    string qCode = ViewBag.QueryCollegeCode ?? "";
 }
 
 <div class="max-w-2xl mx-auto px-4 py-10 space-y-6">
     <div>
-        <h1 class="text-2xl font-bold">Track College Onboarding Request</h1>
-        <p class="text-sm text-[var(--cms-text-muted)] mt-1">Enter your <span class="cms-mono">requestNo</span> (e.g. <span class="cms-mono">ONB-2026-000012</span>).</p>
+        <h1 class="text-2xl font-bold">Track College Onboarding Status</h1>
+        <p class="text-sm text-[var(--cms-text-muted)] mt-1">Enter your exact <strong>College Name</strong> and <strong>College Code</strong> submitted during onboarding.</p>
     </div>
 
-    <form method="get" class="cms-card p-5 flex flex-col sm:flex-row gap-3">
-        <input name="requestNo" value="@ViewBag.QueryRequestNo" class="cms-input cms-mono flex-1" placeholder="ONB-2026-000012" required />
-        <button type="submit" class="cms-btn-primary shrink-0">Check Status</button>
+    <form method="get" class="cms-card p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+        <div class="sm:col-span-6">
+            <label class="block text-xs font-semibold mb-1">College Name *</label>
+            <input name="collegeName" value="@qName" class="cms-input" placeholder="e.g. ABC College of Engineering" required />
+        </div>
+        <div class="sm:col-span-3">
+            <label class="block text-xs font-semibold mb-1">College Code *</label>
+            <input name="collegeCode" value="@qCode" class="cms-input cms-mono uppercase" placeholder="e.g. ABCCOE" required />
+        </div>
+        <div class="sm:col-span-3">
+            <button type="submit" class="cms-btn-primary w-full">Check Status</button>
+        </div>
     </form>
 
     @if (ViewBag.ErrorMsg is string err)
@@ -21,34 +32,67 @@
 
     @if (Model != null)
     {
+        var isApproved = Model.Status == "Approved";
+        var isPayPending = Model.Status == "PaymentPending";
+        var isRejected = Model.Status == "Rejected";
+        var badgeBg = isApproved ? "var(--cms-success-soft)" : isPayPending ? "var(--cms-primary-soft)" : isRejected ? "var(--cms-error-soft)" : "var(--cms-warning-soft)";
+        var badgeFg = isApproved ? "var(--cms-success)" : isPayPending ? "var(--cms-primary)" : isRejected ? "var(--cms-error)" : "var(--cms-warning)";
+        var statusLabel = isPayPending ? "Verified · Payment Pending" : isApproved ? "Active · Paid" : Model.Status;
+
         <div class="cms-card p-6 space-y-5">
             <div class="flex items-start justify-between gap-4 border-b pb-4" style="border-color: var(--cms-border);">
                 <div>
-                    <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@Model.RequestNo · @(Model.DesiredSlug).academixone.com</div>
+                    <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@Model.RequestNo · @Model.DesiredCollegeCode · @(Model.DesiredSlug).academixone.com</div>
                     <h2 class="text-xl font-bold mt-1">@Model.CollegeName</h2>
-                    <div class="text-xs text-[var(--cms-text-muted)] mt-1">@Model.PlanName (@Model.BillingCycle) · Quoted: <strong class="tabular-nums">₹@Model.QuotedAmountInr.ToString("N2")</strong></div>
+                    <div class="text-xs text-[var(--cms-text-muted)] mt-1">@Model.PlanName (@Model.BillingCycle) · Amount: <strong class="tabular-nums">&#8377;@Model.QuotedAmountInr.ToString("N2")</strong></div>
                 </div>
-                <span class="px-3 py-1 rounded-full text-xs font-semibold"
-                      style="background: @(Model.Status == "Approved" ? "var(--cms-success-soft)" : Model.Status == "Rejected" ? "var(--cms-error-soft)" : "var(--cms-warning-soft)");
-                             color: @(Model.Status == "Approved" ? "var(--cms-success)" : Model.Status == "Rejected" ? "var(--cms-error)" : "var(--cms-warning)");">
-                    @Model.Status
+                <span class="px-3 py-1 rounded-full text-xs font-semibold shrink-0" style="background: @badgeBg; color: @badgeFg;">
+                    @statusLabel
                 </span>
             </div>
 
             @if (!string.IsNullOrWhiteSpace(Model.ReviewRemarks))
             {
                 <div class="text-sm p-3 rounded-lg" style="background: var(--cms-surface-2);">
-                    <strong>Reviewer Remarks:</strong> @Model.ReviewRemarks
+                    <strong>Verification Notes:</strong> @Model.ReviewRemarks
                 </div>
             }
 
-            @if (Model.Status == "Approved" && !string.IsNullOrWhiteSpace(Model.ProvisionedSlug))
+            @if (isPayPending)
             {
-                <form asp-action="EnterProvisionedCollege" method="post">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="slug" value="@Model.ProvisionedSlug" />
-                    <button type="submit" class="cms-btn-primary">Open Provisioned Portal (@Model.ProvisionedSlug) →</button>
-                </form>
+                <div class="p-4 rounded-lg border space-y-3" style="background: var(--cms-primary-soft); border-color: var(--cms-primary);">
+                    <div class="text-sm font-semibold">Your institution inquiry is verified!</div>
+                    <p class="text-xs text-[var(--cms-text-muted)]">Complete the subscription payment via Stripe Checkout to immediately receive your payment invoice and College Admin login credentials.</p>
+                    <form asp-action="ProceedToPay" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="onboardingRequestId" value="@Model.OnboardingRequestId" />
+                        <input type="hidden" name="collegeName" value="@Model.CollegeName" />
+                        <input type="hidden" name="collegeCode" value="@Model.DesiredCollegeCode" />
+                        <button type="submit" class="cms-btn-primary">Pay &#8377;@Model.QuotedAmountInr.ToString("N2") via Stripe &rarr;</button>
+                    </form>
+                </div>
+            }
+            else if (Model.Status == "PendingApproval")
+            {
+                <div class="text-xs text-[var(--cms-text-muted)]">
+                    Your application is awaiting verification by the Platform SuperAdmin. Once verified, a Stripe payment link will appear right here.
+                </div>
+            }
+            else if (isApproved && !string.IsNullOrWhiteSpace(Model.ProvisionedSlug))
+            {
+                <div class="p-4 rounded-lg border space-y-3" style="background: var(--cms-success-soft); border-color: var(--cms-success);">
+                    <div class="text-sm font-semibold" style="color: var(--cms-success);">Payment Confirmed &amp; Workspace Provisioned</div>
+                    @if (!string.IsNullOrWhiteSpace(Model.PaymentReference))
+                    {
+                        <div class="text-xs cms-mono">Payment Ref: @Model.PaymentReference</div>
+                    }
+                    <div class="text-xs text-[var(--cms-text-muted)]">Use the credentials emailed to <strong>@Model.OfficialEmail</strong> (or Forgot Password) to sign into your college portal.</div>
+                    <form asp-action="EnterProvisionedCollege" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="slug" value="@Model.ProvisionedSlug" />
+                        <button type="submit" class="cms-btn-primary">Open Provisioned Portal (@Model.ProvisionedSlug) &rarr;</button>
+                    </form>
+                </div>
             }
         </div>
     }

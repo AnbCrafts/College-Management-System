@@ -16,7 +16,9 @@ public static class StoredProcedures
     public const string PltPlanCrud = "CMS.usp_PLT_Plan_CRUD";
     public const string PltOnboardingSubmit = "CMS.usp_PLT_Onboarding_Submit";
     public const string PltOnboardingQuery = "CMS.usp_PLT_Onboarding_Query";
+    public const string PltOnboardingVerifyForPayment = "CMS.usp_PLT_Onboarding_VerifyForPayment";
     public const string PltOnboardingApproveAndProvision = "CMS.usp_PLT_Onboarding_ApproveAndProvision";
+    public const string PltOnboardingCompletePaymentAndProvision = "CMS.usp_PLT_Onboarding_CompletePaymentAndProvision";
     public const string PltOnboardingReject = "CMS.usp_PLT_Onboarding_Reject";
     public const string PltTenantListAndActivity = "CMS.usp_PLT_Tenant_ListAndActivity";
     public const string PltTenantUpdateStatus = "CMS.usp_PLT_Tenant_UpdateStatus";

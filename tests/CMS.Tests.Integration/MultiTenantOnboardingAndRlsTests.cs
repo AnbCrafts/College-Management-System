@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using CMS.Business.Abstractions;
 using CMS.Business.Modules.Files;
 using CMS.DataAccess.Core;
 using CMS.Models.Auth;
@@ -373,6 +374,145 @@ X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
             var suspendedResp = await client.SendAsync(suspendedCall, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Forbidden, suspendedResp.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task Stripe_Verify_Lookup_Pay_Invoice_And_OneTimeCredentials_Flow()
+    {
+        using var testFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.AddScoped<IStripeOnboardingGateway, DeterministicStripeTestGateway>();
+            });
+        });
+
+        using var client = testFactory.CreateClient();
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        var slug = $"stcol-{suffix}";
+        var code = $"ST{suffix.ToUpperInvariant()}";
+        var collegeName = $"Stripe Test College {suffix}";
+
+        var plansResp = await client.GetFromJsonAsync<ApiResponse<List<SubscriptionPlanDto>>>(
+            "/api/v1/public/plans", JsonOptions, TestContext.Current.CancellationToken);
+        var growthPlan = Assert.Single(plansResp!.Data!, p => p.Code == "GROWTH");
+
+        // 1. Submit inquiry WITHOUT PaymentReference or file upload
+        var submitHttp = await client.PostAsJsonAsync(
+            "/api/v1/public/onboarding-requests",
+            new OnboardingSubmitRequest
+            {
+                CollegeName = collegeName,
+                DesiredSlug = slug,
+                DesiredCollegeCode = code,
+                OfficialEmail = $"admin+{suffix}@stripecollege.edu.in",
+                ContactName = "Dr. Stripe Dean",
+                ContactPhone = "9876543210",
+                Address = "200 Gateway Road, Pune",
+                PlanId = growthPlan.PlanId,
+                BillingCycle = "Monthly"
+            },
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, submitHttp.StatusCode);
+
+        var submitEnv = await submitHttp.Content.ReadFromJsonAsync<ApiResponse<OnboardingSubmitResult>>(
+            JsonOptions, TestContext.Current.CancellationToken);
+        var requestId = submitEnv!.Data!.OnboardingRequestId;
+        _createdOnboardingIds.Add(requestId);
+
+        // 2. Track by CollegeName + CollegeCode -> PendingApproval
+        var lookupUrl = $"/api/v1/public/onboarding-requests/lookup?collegeName={Uri.EscapeDataString(collegeName)}&collegeCode={Uri.EscapeDataString(code)}";
+        var pendingLookup = await client.GetFromJsonAsync<ApiResponse<OnboardingRequestDto>>(
+            lookupUrl, JsonOptions, TestContext.Current.CancellationToken);
+        Assert.Equal("PendingApproval", pendingLookup!.Data!.Status);
+
+        // 3. SuperAdmin verifies -> transitions to PaymentPending with checkout URL
+        var psaToken = await _factory.MintPlatformAdminTokenAsync();
+        using var verifyMsg = CreateAuthedRequest(
+            HttpMethod.Post,
+            $"/api/v1/platform/onboarding-requests/{requestId}/verify",
+            psaToken,
+            null,
+            new OnboardingVerifyRequest { ReviewRemarks = "Verified college registration" });
+        var verifyResp = await client.SendAsync(verifyMsg, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, verifyResp.StatusCode);
+
+        var verifyEnv = await verifyResp.Content.ReadFromJsonAsync<ApiResponse<OnboardingVerifyResult>>(
+            JsonOptions, TestContext.Current.CancellationToken);
+        Assert.Equal("PaymentPending", verifyEnv!.Data!.Status);
+        Assert.False(string.IsNullOrWhiteSpace(verifyEnv.Data.StripeSessionId));
+        Assert.Contains(verifyEnv.Data.StripeSessionId, verifyEnv.Data.PaymentCheckoutUrl);
+
+        var verifiedLookup = await client.GetFromJsonAsync<ApiResponse<OnboardingRequestDto>>(
+            lookupUrl, JsonOptions, TestContext.Current.CancellationToken);
+        Assert.Equal("PaymentPending", verifiedLookup!.Data!.Status);
+        Assert.Equal(verifyEnv.Data.PaymentCheckoutUrl, verifiedLookup.Data.PaymentCheckoutUrl);
+
+        // 4. Complete Stripe checkout payment -> provisions tenant + returns invoice & one-time TempPassword
+        var completeResp = await client.PostAsJsonAsync(
+            "/api/v1/public/onboarding-requests/stripe/complete",
+            new OnboardingStripeCompleteRequest { SessionId = verifyEnv.Data.StripeSessionId },
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, completeResp.StatusCode);
+
+        var receiptEnv = await completeResp.Content.ReadFromJsonAsync<ApiResponse<OnboardingPaymentReceiptDto>>(
+            JsonOptions, TestContext.Current.CancellationToken);
+        var receipt = receiptEnv!.Data!;
+        Assert.True(receipt.ProvisionedTenantId > 1);
+        _createdTenantIds.Add(receipt.ProvisionedTenantId);
+        Assert.False(string.IsNullOrWhiteSpace(receipt.InvoiceNo));
+        Assert.Equal("admin", receipt.AdminUserName);
+        Assert.False(string.IsNullOrWhiteSpace(receipt.TempPassword));
+        Assert.False(receipt.AlreadyProvisioned);
+
+        // 5. Repeat call (browser refresh / webhook race) is idempotent and does NOT re-expose TempPassword
+        var repeatResp = await client.PostAsJsonAsync(
+            "/api/v1/public/onboarding-requests/stripe/complete",
+            new OnboardingStripeCompleteRequest { SessionId = verifyEnv.Data.StripeSessionId },
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, repeatResp.StatusCode);
+        var repeatEnv = await repeatResp.Content.ReadFromJsonAsync<ApiResponse<OnboardingPaymentReceiptDto>>(
+            JsonOptions, TestContext.Current.CancellationToken);
+        Assert.True(repeatEnv!.Data!.AlreadyProvisioned);
+        Assert.Null(repeatEnv.Data.TempPassword);
+        Assert.Equal(receipt.ProvisionedTenantId, repeatEnv.Data.ProvisionedTenantId);
+
+        // 6. Newly auto-generated College Admin signs in with popped TempPassword -> MustChangePassword is true
+        var loginResp = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest
+        {
+            CollegeCode = code,
+            UserName = receipt.AdminUserName,
+            Password = receipt.TempPassword!
+        }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
+
+        var loginEnv = await loginResp.Content.ReadFromJsonAsync<ApiResponse<AuthLoginResult>>(
+            JsonOptions, TestContext.Current.CancellationToken);
+        Assert.True(loginEnv!.Data!.User!.MustChangePassword);
+    }
+
+    private sealed class DeterministicStripeTestGateway : IStripeOnboardingGateway
+    {
+        public bool IsConfigured => false;
+
+        public Task<StripeCheckoutSessionResult> CreateCheckoutSessionAsync(
+            long onboardingRequestId, string requestNo, string collegeName, string collegeCode,
+            string slug, string officialEmail, string planName, string billingCycle,
+            decimal amountInr, string successUrl, string cancelUrl, CancellationToken ct = default)
+        {
+            var sid = $"cs_sandbox_{onboardingRequestId}_{Guid.NewGuid():N}"[..36];
+            var url = successUrl.Replace("{CHECKOUT_SESSION_ID}", Uri.EscapeDataString(sid), StringComparison.Ordinal);
+            return Task.FromResult(new StripeCheckoutSessionResult(sid, url, IsSandbox: true));
+        }
+
+        public Task<StripeSessionVerificationResult> VerifyCheckoutSessionAsync(string sessionId, CancellationToken ct = default)
+        {
+            var parts = sessionId.Split('_', StringSplitOptions.RemoveEmptyEntries);
+            var reqId = parts.Length >= 3 && long.TryParse(parts[2], out var id) ? id : 0;
+            return Task.FromResult(new StripeSessionVerificationResult(reqId > 0, sessionId, $"pi_test_{reqId}", reqId, 0m));
+        }
+
+        public bool VerifyWebhookSignature(string rawPayload, string? stripeSignatureHeader) => true;
     }
 
     private static HttpRequestMessage CreateAuthedRequest(

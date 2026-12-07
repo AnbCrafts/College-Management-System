@@ -369,11 +369,11 @@ BEGIN
             THROW 50001, 'Selected subscription plan is invalid or inactive.', 1;
 
         IF EXISTS (SELECT 1 FROM CMS.Tenants WHERE Slug = @SlugNorm AND isDeleted = 0)
-           OR EXISTS (SELECT 1 FROM CMS.TenantOnboardingRequests WHERE DesiredSlug = @SlugNorm AND [Status] = 'PendingApproval' AND isDeleted = 0)
+           OR EXISTS (SELECT 1 FROM CMS.TenantOnboardingRequests WHERE DesiredSlug = @SlugNorm AND [Status] IN ('PendingApproval','PaymentPending') AND isDeleted = 0)
             THROW 50002, 'Desired college subdomain slug is already taken or pending approval.', 1;
 
         IF EXISTS (SELECT 1 FROM CMS.Tenants WHERE CollegeCode = @CodeNorm AND isDeleted = 0)
-           OR EXISTS (SELECT 1 FROM CMS.TenantOnboardingRequests WHERE DesiredCollegeCode = @CodeNorm AND [Status] = 'PendingApproval' AND isDeleted = 0)
+           OR EXISTS (SELECT 1 FROM CMS.TenantOnboardingRequests WHERE DesiredCollegeCode = @CodeNorm AND [Status] IN ('PendingApproval','PaymentPending') AND isDeleted = 0)
             THROW 50002, 'Desired college code is already taken or pending approval.', 1;
 
         DECLARE @NextSeq BIGINT = COALESCE((SELECT MAX(OnboardingRequestId) FROM CMS.TenantOnboardingRequests), 0) + 1;
@@ -429,6 +429,8 @@ CREATE OR ALTER PROCEDURE CMS.usp_PLT_Onboarding_Query
     @Action              VARCHAR(15) = 'List',
     @OnboardingRequestId BIGINT = NULL,
     @RequestNo           NVARCHAR(30) = NULL,
+    @CollegeName         NVARCHAR(200) = NULL,
+    @CollegeCode         NVARCHAR(20) = NULL,
     @Status              VARCHAR(20) = NULL,
     @Search              NVARCHAR(100) = NULL,
     @PageNo              INT = 1,
@@ -439,21 +441,26 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF @Action IN ('GetByNo', 'GetById')
+    IF @Action IN ('GetByNo', 'GetById', 'Lookup')
     BEGIN
-        SELECT
+        DECLARE @NameNorm NVARCHAR(200) = NULLIF(LOWER(LTRIM(RTRIM(@CollegeName))), N'');
+        DECLARE @CodeNorm NVARCHAR(20) = NULLIF(UPPER(LTRIM(RTRIM(@CollegeCode))), N'');
+
+        SELECT TOP (1)
             r.OnboardingRequestId, r.RequestNo, r.CollegeName, r.DesiredSlug, r.DesiredCollegeCode,
             r.OfficialEmail, r.ContactName, r.ContactPhone, r.Address,
             r.PlanId, p.Code AS PlanCode, p.Name AS PlanName, r.BillingCycle, r.QuotedAmountInr,
-            r.PaymentReference, r.PaymentProofPath, r.[Status],
-            r.ReviewedByPlatformUserId, r.ReviewedOn, r.ReviewRemarks,
+            r.PaymentReference, r.PaymentProofPath, r.StripeSessionId, r.PaymentCheckoutUrl, r.PaidOn,
+            r.[Status], r.ReviewedByPlatformUserId, r.ReviewedOn, r.ReviewRemarks,
             r.ProvisionedTenantId, t.Slug AS ProvisionedSlug, r.createdAt, r.rowVersion
         FROM CMS.TenantOnboardingRequests r
         JOIN CMS.Plans p ON p.PlanId = r.PlanId
         LEFT JOIN CMS.Tenants t ON t.TenantId = r.ProvisionedTenantId
         WHERE r.isDeleted = 0
           AND ((@Action = 'GetById' AND r.OnboardingRequestId = @OnboardingRequestId)
-               OR (@Action = 'GetByNo' AND r.RequestNo = @RequestNo));
+               OR (@Action = 'GetByNo' AND r.RequestNo = @RequestNo)
+               OR (@Action = 'Lookup' AND r.DesiredCollegeCode = @CodeNorm AND LOWER(LTRIM(RTRIM(r.CollegeName))) = @NameNorm))
+        ORDER BY r.OnboardingRequestId DESC;
         RETURN;
     END
 
@@ -469,8 +476,8 @@ BEGIN
     SELECT
         r.OnboardingRequestId, r.RequestNo, r.CollegeName, r.DesiredSlug, r.DesiredCollegeCode,
         r.OfficialEmail, r.ContactName, r.ContactPhone, r.PlanId, p.Code AS PlanCode, p.Name AS PlanName,
-        r.BillingCycle, r.QuotedAmountInr, r.PaymentReference, r.[Status],
-        r.ReviewedOn, r.ProvisionedTenantId, r.createdAt, r.rowVersion
+        r.BillingCycle, r.QuotedAmountInr, r.PaymentReference, r.StripeSessionId, r.PaymentCheckoutUrl, r.PaidOn,
+        r.[Status], r.ReviewedOn, r.ProvisionedTenantId, r.createdAt, r.rowVersion
     FROM CMS.TenantOnboardingRequests r
     JOIN CMS.Plans p ON p.PlanId = r.PlanId
     WHERE r.isDeleted = 0
@@ -481,6 +488,42 @@ BEGIN
            OR r.DesiredCollegeCode LIKE N'%' + @Search + N'%')
     ORDER BY r.createdAt DESC, r.OnboardingRequestId DESC
     OFFSET ((@PageNo - 1) * @PageSize) ROWS FETCH NEXT @PageSize ROWS ONLY;
+END
+GO
+
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Onboarding_VerifyForPayment
+    @OnboardingRequestId BIGINT,
+    @StripeSessionId     NVARCHAR(200),
+    @PaymentCheckoutUrl  NVARCHAR(1000),
+    @ReviewRemarks       NVARCHAR(500) = N'Verified by platform admin. Payment link issued.',
+    @RowVer              BINARY(8) = NULL,
+    @PlatformUserId      INT,
+    @ActingUserName      NVARCHAR(100) = N'platform.admin',
+    @CorrelationId       UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    UPDATE CMS.TenantOnboardingRequests
+    SET
+        [Status]                 = 'PaymentPending',
+        StripeSessionId          = @StripeSessionId,
+        PaymentCheckoutUrl       = @PaymentCheckoutUrl,
+        ReviewedByPlatformUserId = @PlatformUserId,
+        ReviewedOn               = SYSUTCDATETIME(),
+        ReviewRemarks            = COALESCE(NULLIF(LTRIM(RTRIM(@ReviewRemarks)), N''), N'Verified by platform admin. Payment link issued.'),
+        updatedBy                = @ActingUserName,
+        updatedAt                = SYSUTCDATETIME(),
+        correlationId            = @CorrelationId,
+        logs                     = N'Verified and payment link issued'
+    WHERE OnboardingRequestId = @OnboardingRequestId
+      AND [Status] IN ('PendingApproval','PaymentPending')
+      AND isDeleted = 0
+      AND (@RowVer IS NULL OR rowVersion = @RowVer);
+
+    IF @@ROWCOUNT = 0
+        THROW 50009, 'Onboarding request not found, already approved/rejected, or concurrency conflict.', 1;
 END
 GO
 
@@ -530,7 +573,10 @@ CREATE OR ALTER PROCEDURE CMS.usp_PLT_Onboarding_ApproveAndProvision
     @PlatformUserId      INT,
     @ActingUserName      NVARCHAR(100) = N'platform.admin',
     @CorrelationId       UNIQUEIDENTIFIER = NULL,
-    @ProvisionedTenantId INT OUTPUT
+    @ProvisionedTenantId INT OUTPUT,
+    @PaidPaymentRef      NVARCHAR(120) = NULL,
+    @PaidStripeSessionId NVARCHAR(200) = NULL,
+    @OutInvoiceNo        NVARCHAR(40) = NULL OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -539,7 +585,8 @@ BEGIN
     DECLARE @CollegeName NVARCHAR(200), @Slug NVARCHAR(60), @CollegeCode NVARCHAR(20),
             @OfficialEmail NVARCHAR(200), @ContactPhone NVARCHAR(30), @Address NVARCHAR(500),
             @PlanId INT, @BillingCycle VARCHAR(15), @Amount DECIMAL(12,2),
-            @PayRef NVARCHAR(120), @CurrentStatus VARCHAR(20);
+            @PayRef NVARCHAR(120), @CurrentStatus VARCHAR(20),
+            @ExistingReviewedBy INT;
 
     DECLARE @StartsOn DATE = CAST(SYSUTCDATETIME() AS DATE);
     DECLARE @EndsOn DATE;
@@ -566,15 +613,16 @@ BEGIN
             @PlanId = PlanId,
             @BillingCycle = BillingCycle,
             @Amount = QuotedAmountInr,
-            @PayRef = PaymentReference,
-            @CurrentStatus = [Status]
+            @PayRef = COALESCE(@PaidPaymentRef, PaymentReference),
+            @CurrentStatus = [Status],
+            @ExistingReviewedBy = ReviewedByPlatformUserId
         FROM CMS.TenantOnboardingRequests WITH (UPDLOCK, HOLDLOCK)
         WHERE OnboardingRequestId = @OnboardingRequestId AND isDeleted = 0;
 
         IF @CurrentStatus IS NULL
             THROW 50001, 'Onboarding request not found.', 1;
 
-        IF @CurrentStatus <> 'PendingApproval'
+        IF @CurrentStatus NOT IN ('PendingApproval','PaymentPending')
             THROW 50002, 'Onboarding request has already been processed.', 1;
 
         IF @RowVer IS NOT NULL AND NOT EXISTS (
@@ -614,6 +662,7 @@ BEGIN
         SET @SubscriptionId = SCOPE_IDENTITY();
 
         SET @InvoiceNo = N'INV-' + @CollegeCode + N'-' + RIGHT(N'000000' + CAST(@SubscriptionId AS NVARCHAR(20)), 6);
+        SET @OutInvoiceNo = @InvoiceNo;
         INSERT INTO CMS.TenantInvoices (
             TenantId, SubscriptionId, InvoiceNo, AmountInr, PaymentStatus, PaymentRef, PaidOn,
             createdBy, correlationId, logs
@@ -796,8 +845,11 @@ BEGIN
         UPDATE CMS.TenantOnboardingRequests
         SET
             [Status]                 = 'Approved',
-            ReviewedByPlatformUserId = @PlatformUserId,
-            ReviewedOn               = SYSUTCDATETIME(),
+            PaymentReference         = COALESCE(@PaidPaymentRef, PaymentReference),
+            StripeSessionId          = COALESCE(@PaidStripeSessionId, StripeSessionId),
+            PaidOn                   = CASE WHEN @PaidPaymentRef IS NOT NULL THEN SYSUTCDATETIME() ELSE PaidOn END,
+            ReviewedByPlatformUserId = COALESCE(@PlatformUserId, @ExistingReviewedBy),
+            ReviewedOn               = COALESCE(ReviewedOn, SYSUTCDATETIME()),
             ReviewRemarks            = @ReviewRemarks,
             ProvisionedTenantId      = @ProvisionedTenantId,
             updatedBy                = @ActingUserName,
@@ -825,6 +877,83 @@ BEGIN
             N'{"slug":"' + REPLACE(@Slug, N'"', N'\"') + N'","planId":' + CAST(@PlanId AS NVARCHAR(20)) + N'}',
             @PlatformUserId, @CorrelationId, @ActingUserName, N'Platform SuperAdmin provisioned college tenant'
         );
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+GO
+
+CREATE OR ALTER PROCEDURE CMS.usp_PLT_Onboarding_CompletePaymentAndProvision
+    @OnboardingRequestId BIGINT,
+    @StripeSessionId     NVARCHAR(200),
+    @PaymentRef          NVARCHAR(120),
+    @AdminUserName       NVARCHAR(100),
+    @AdminEmail          NVARCHAR(200),
+    @AdminPasswordHash   NVARCHAR(255),
+    @CorrelationId       UNIQUEIDENTIFIER = NULL,
+    @ProvisionedTenantId INT OUTPUT,
+    @InvoiceNo           NVARCHAR(40) OUTPUT,
+    @AlreadyProvisioned  BIT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    SET @AlreadyProvisioned = 0;
+
+    DECLARE @ExistingTenantId INT, @Status VARCHAR(20), @ReviewerId INT;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+
+        SELECT
+            @Status = [Status],
+            @ExistingTenantId = ProvisionedTenantId,
+            @ReviewerId = ReviewedByPlatformUserId
+        FROM CMS.TenantOnboardingRequests WITH (UPDLOCK, HOLDLOCK)
+        WHERE OnboardingRequestId = @OnboardingRequestId AND isDeleted = 0;
+
+        IF @Status IS NULL
+            THROW 50001, 'Onboarding request not found.', 1;
+
+        IF @Status = 'Approved' AND @ExistingTenantId IS NOT NULL
+        BEGIN
+            SET @ProvisionedTenantId = @ExistingTenantId;
+            SET @AlreadyProvisioned = 1;
+            SELECT TOP (1) @InvoiceNo = InvoiceNo
+            FROM CMS.TenantInvoices
+            WHERE TenantId = @ExistingTenantId AND isDeleted = 0
+            ORDER BY InvoiceId DESC;
+            COMMIT TRANSACTION;
+            RETURN;
+        END
+
+        IF @Status = 'Rejected'
+            THROW 50002, 'Rejected onboarding request cannot be paid.', 1;
+
+        IF @ReviewerId IS NULL
+            SELECT TOP (1) @ReviewerId = PlatformUserId FROM CMS.PlatformUsers WHERE isDeleted = 0 ORDER BY PlatformUserId;
+
+        EXEC CMS.usp_PLT_Onboarding_ApproveAndProvision
+            @OnboardingRequestId = @OnboardingRequestId,
+            @AdminUserName       = @AdminUserName,
+            @AdminEmail          = @AdminEmail,
+            @AdminPasswordHash   = @AdminPasswordHash,
+            @ReviewRemarks       = N'Stripe subscription payment confirmed and tenant auto-provisioned.',
+            @RowVer              = NULL,
+            @PlatformUserId      = @ReviewerId,
+            @ActingUserName      = N'STRIPE',
+            @CorrelationId       = @CorrelationId,
+            @ProvisionedTenantId = @ProvisionedTenantId OUTPUT,
+            @PaidPaymentRef      = @PaymentRef,
+            @PaidStripeSessionId = @StripeSessionId,
+            @OutInvoiceNo        = @InvoiceNo OUTPUT;
 
         COMMIT TRANSACTION;
     END TRY
@@ -876,7 +1005,7 @@ BEGIN
         correlationId            = @CorrelationId,
         logs                     = N'Onboarding request rejected'
     WHERE OnboardingRequestId = @OnboardingRequestId
-      AND [Status] = 'PendingApproval'
+      AND [Status] IN ('PendingApproval','PaymentPending')
       AND isDeleted = 0
       AND (@RowVer IS NULL OR rowVersion = @RowVer);
 

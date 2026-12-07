@@ -15,7 +15,7 @@
             <label class="block text-xs font-semibold mb-1">Status</label>
             <select name="status" class="cms-select">
                 <option value="">All</option>
-                @foreach (var s in new[] { "PendingApproval", "Approved", "Rejected" })
+                @foreach (var s in new[] { "PendingApproval", "PaymentPending", "Approved", "Rejected" })
                 {
                     <option value="@s" selected="@(st == s)">@s</option>
                 }
@@ -44,8 +44,8 @@
                                 <td class="px-4 py-3 text-right tabular-nums">₹@r.QuotedAmountInr.ToString("N2")</td>
                                 <td class="px-4 py-3">
                                     <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
-                                          style="background: @(r.Status == "Approved" ? "var(--cms-success-soft)" : r.Status == "Rejected" ? "var(--cms-error-soft)" : "var(--cms-warning-soft)");
-                                                 color: @(r.Status == "Approved" ? "var(--cms-success)" : r.Status == "Rejected" ? "var(--cms-error)" : "var(--cms-warning)");">
+                                          style="background: @(r.Status == "Approved" ? "var(--cms-success-soft)" : r.Status == "PaymentPending" ? "var(--cms-primary-soft)" : r.Status == "Rejected" ? "var(--cms-error-soft)" : "var(--cms-warning-soft)");
+                                                 color: @(r.Status == "Approved" ? "var(--cms-success)" : r.Status == "PaymentPending" ? "var(--cms-primary)" : r.Status == "Rejected" ? "var(--cms-error)" : "var(--cms-warning)");">
                                         @r.Status
                                     </span>
                                 </td>

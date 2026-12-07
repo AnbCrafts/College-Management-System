@@ -1,0 +1,99 @@
+@model CMS.Models.Platform.OnboardingPaymentReceiptDto?
+@{
+    ViewData["Title"] = "Payment Confirmed & Workspace Ready";
+}
+
+<div class="max-w-3xl mx-auto px-4 py-10 space-y-6">
+    @if (ViewBag.ErrorMsg is string err)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Track")))
+    }
+
+    @if (Model != null)
+    {
+        <div class="cms-card p-6 sm:p-8 space-y-6">
+            <div class="flex flex-wrap items-start justify-between gap-4 border-b pb-5" style="border-color: var(--cms-border);">
+                <div>
+                    <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold mb-2" style="background: var(--cms-success-soft); color: var(--cms-success);">
+                        Payment Successful &amp; Tenant Provisioned
+                    </span>
+                    <h1 class="text-2xl font-bold">Welcome, @Model.CollegeName!</h1>
+                    <p class="text-sm text-[var(--cms-text-muted)] mt-1">
+                        Payment invoice has been emailed to your institutional address and the Platform SuperAdmin.
+                    </p>
+                </div>
+                <div class="text-right text-xs">
+                    <div class="text-[var(--cms-text-muted)]">Invoice No</div>
+                    <div class="cms-mono font-bold text-sm">@Model.InvoiceNo</div>
+                </div>
+            </div>
+
+            <!-- Invoice Summary -->
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 p-4 rounded-xl border text-xs" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                <div>
+                    <div class="text-[var(--cms-text-muted)]">Plan &amp; Cycle</div>
+                    <div class="font-semibold mt-0.5">@Model.PlanName (@Model.BillingCycle)</div>
+                </div>
+                <div>
+                    <div class="text-[var(--cms-text-muted)]">Amount Paid</div>
+                    <div class="font-bold tabular-nums mt-0.5">&#8377;@Model.AmountInr.ToString("N2")</div>
+                </div>
+                <div>
+                    <div class="text-[var(--cms-text-muted)]">Stripe Payment Ref</div>
+                    <div class="cms-mono font-semibold mt-0.5 truncate" title="@Model.PaymentRef">@Model.PaymentRef</div>
+                </div>
+                <div>
+                    <div class="text-[var(--cms-text-muted)]">Paid On (UTC)</div>
+                    <div class="tabular-nums mt-0.5">@Model.PaidOnUtc.ToString("dd-MMM-yyyy HH:mm")</div>
+                </div>
+            </div>
+
+            <!-- One-Time College Super Admin Credentials -->
+            <div class="p-5 rounded-xl border space-y-4" style="background: var(--cms-primary-soft); border-color: var(--cms-primary);">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-base font-bold">College Super Admin Credentials</h2>
+                    <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded" style="background: var(--cms-surface);">One-Time Reveal</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div class="p-3 rounded-lg flex items-center justify-between gap-2" style="background: var(--cms-surface);">
+                        <div>
+                            <div class="text-[var(--cms-text-muted)]">College Code / Slug</div>
+                            <div class="cms-mono font-bold mt-0.5">@Model.CollegeCode · @Model.Slug</div>
+                        </div>
+                        <button type="button" onclick="navigator.clipboard?.writeText('@Model.CollegeCode')" class="cms-btn-secondary !h-7 !px-2 !text-[11px]">Copy</button>
+                    </div>
+                    <div class="p-3 rounded-lg flex items-center justify-between gap-2" style="background: var(--cms-surface);">
+                        <div>
+                            <div class="text-[var(--cms-text-muted)]">Admin Username</div>
+                            <div class="cms-mono font-bold mt-0.5">@Model.AdminUserName</div>
+                        </div>
+                        <button type="button" onclick="navigator.clipboard?.writeText('@Model.AdminUserName')" class="cms-btn-secondary !h-7 !px-2 !text-[11px]">Copy</button>
+                    </div>
+                    <div class="p-3 rounded-lg sm:col-span-2 flex items-center justify-between gap-2" style="background: var(--cms-surface);">
+                        <div>
+                            <div class="text-[var(--cms-text-muted)]">Temporary Password (change required on first login)</div>
+                            @if (!string.IsNullOrEmpty(Model.TempPassword))
+                            {
+                                <div class="cms-mono font-bold text-sm mt-0.5">@Model.TempPassword</div>
+                            }
+                            else
+                            {
+                                <div class="text-[var(--cms-text-muted)] mt-0.5">Already displayed once or emailed. Use Forgot Password on sign-in if needed.</div>
+                            }
+                        </div>
+                        @if (!string.IsNullOrEmpty(Model.TempPassword))
+                        {
+                            <button type="button" onclick="navigator.clipboard?.writeText('@Model.TempPassword')" class="cms-btn-secondary !h-7 !px-2.5 !text-[11px]">Copy Password</button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <a asp-action="Track" asp-route-collegeName="@Model.CollegeName" asp-route-collegeCode="@Model.CollegeCode" class="cms-btn-secondary">View Status</a>
+                <a asp-controller="Account" asp-action="Login" class="cms-btn-primary">Sign In to @Model.CollegeCode Portal &rarr;</a>
+            </div>
+        </div>
+    }
+</div>

@@ -17,7 +17,10 @@ public interface IPlatformRepository
     Task<OnboardingSubmitResult> SubmitOnboardingAsync(OnboardingSubmitRequest request, Guid? correlationId, CancellationToken ct = default);
     Task<PagedResult<OnboardingRequestDto>> QueryOnboardingAsync(string? status, string? search, int pageNo, int pageSize, CancellationToken ct = default);
     Task<OnboardingRequestDto?> GetOnboardingByNoAsync(string requestNo, CancellationToken ct = default);
+    Task<OnboardingRequestDto?> LookupOnboardingAsync(string collegeName, string collegeCode, CancellationToken ct = default);
     Task<OnboardingRequestDto?> GetOnboardingByIdAsync(long onboardingRequestId, CancellationToken ct = default);
+    Task VerifyOnboardingForPaymentAsync(long onboardingRequestId, string stripeSessionId, string checkoutUrl, string? reviewRemarks, byte[]? rowVersion, int platformUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<(int TenantId, string InvoiceNo, bool AlreadyProvisioned)> CompletePaymentAndProvisionAsync(long onboardingRequestId, string stripeSessionId, string paymentRef, string adminUserName, string adminEmail, string adminPasswordHash, Guid? correlationId, CancellationToken ct = default);
     Task<int> ApproveAndProvisionOnboardingAsync(long onboardingRequestId, OnboardingApproveRequest request, string adminPasswordHash, int platformUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task RejectOnboardingAsync(long onboardingRequestId, OnboardingRejectRequest request, int platformUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<PagedResult<TenantSummaryDto>> ListTenantsAsync(string? search, string? status, int? planId, int pageNo, int pageSize, CancellationToken ct = default);
@@ -264,6 +267,27 @@ public sealed class PlatformRepository : IPlatformRepository
         return item;
     }
 
+    public async Task<OnboardingRequestDto?> LookupOnboardingAsync(string collegeName, string collegeCode, CancellationToken ct = default)
+    {
+        OnboardingRequestDto? item = null;
+
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.PltOnboardingQuery,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "Lookup"),
+                SqlHelper.Param("@CollegeName", SqlDbType.NVarChar, collegeName),
+                SqlHelper.Param("@CollegeCode", SqlDbType.NVarChar, collegeCode)
+            ],
+            async (reader, token) =>
+            {
+                if (await reader.ReadAsync(token))
+                    item = MapOnboardingRequest(reader);
+            },
+            ct);
+
+        return item;
+    }
+
     public async Task<OnboardingRequestDto?> GetOnboardingByIdAsync(long onboardingRequestId, CancellationToken ct = default)
     {
         OnboardingRequestDto? item = null;
@@ -282,6 +306,67 @@ public sealed class PlatformRepository : IPlatformRepository
             ct);
 
         return item;
+    }
+
+    public Task VerifyOnboardingForPaymentAsync(
+        long onboardingRequestId,
+        string stripeSessionId,
+        string checkoutUrl,
+        string? reviewRemarks,
+        byte[]? rowVersion,
+        int platformUserId,
+        string actingUserName,
+        Guid? correlationId,
+        CancellationToken ct = default) =>
+        _sql.ExecuteNonQueryAsync(
+            StoredProcedures.PltOnboardingVerifyForPayment,
+            [
+                SqlHelper.Param("@OnboardingRequestId", SqlDbType.BigInt, onboardingRequestId),
+                SqlHelper.Param("@StripeSessionId", SqlDbType.NVarChar, stripeSessionId),
+                SqlHelper.Param("@PaymentCheckoutUrl", SqlDbType.NVarChar, checkoutUrl),
+                SqlHelper.Param("@ReviewRemarks", SqlDbType.NVarChar, reviewRemarks),
+                SqlHelper.Param("@RowVer", SqlDbType.Binary, rowVersion),
+                SqlHelper.Param("@PlatformUserId", SqlDbType.Int, platformUserId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+
+    public async Task<(int TenantId, string InvoiceNo, bool AlreadyProvisioned)> CompletePaymentAndProvisionAsync(
+        long onboardingRequestId,
+        string stripeSessionId,
+        string paymentRef,
+        string adminUserName,
+        string adminEmail,
+        string adminPasswordHash,
+        Guid? correlationId,
+        CancellationToken ct = default)
+    {
+        var outTenantId = SqlHelper.OutputParam("@ProvisionedTenantId", SqlDbType.Int);
+        var outInvoiceNo = SqlHelper.OutputParam("@InvoiceNo", SqlDbType.NVarChar, 40);
+        var outAlready = SqlHelper.OutputParam("@AlreadyProvisioned", SqlDbType.Bit);
+
+        await _sql.ExecuteNonQueryAsync(
+            StoredProcedures.PltOnboardingCompletePaymentAndProvision,
+            [
+                SqlHelper.Param("@OnboardingRequestId", SqlDbType.BigInt, onboardingRequestId),
+                SqlHelper.Param("@StripeSessionId", SqlDbType.NVarChar, stripeSessionId),
+                SqlHelper.Param("@PaymentRef", SqlDbType.NVarChar, paymentRef),
+                SqlHelper.Param("@AdminUserName", SqlDbType.NVarChar, adminUserName),
+                SqlHelper.Param("@AdminEmail", SqlDbType.NVarChar, adminEmail),
+                SqlHelper.Param("@AdminPasswordHash", SqlDbType.NVarChar, adminPasswordHash),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId),
+                outTenantId,
+                outInvoiceNo,
+                outAlready
+            ],
+            ct);
+
+        return (
+            outTenantId.Value is null or DBNull ? 0 : (int)outTenantId.Value,
+            outInvoiceNo.Value is null or DBNull ? string.Empty : (string)outInvoiceNo.Value,
+            outAlready.Value is bool b && b
+        );
     }
 
     public async Task<int> ApproveAndProvisionOnboardingAsync(
@@ -550,6 +635,9 @@ public sealed class PlatformRepository : IPlatformRepository
         QuotedAmountInr = reader.GetDecimal("QuotedAmountInr"),
         PaymentReference = reader.GetNullableString("PaymentReference"),
         PaymentProofPath = reader.HasColumn("PaymentProofPath") ? reader.GetNullableString("PaymentProofPath") : null,
+        StripeSessionId = reader.HasColumn("StripeSessionId") ? reader.GetNullableString("StripeSessionId") : null,
+        PaymentCheckoutUrl = reader.HasColumn("PaymentCheckoutUrl") ? reader.GetNullableString("PaymentCheckoutUrl") : null,
+        PaidOn = reader.HasColumn("PaidOn") ? reader.GetNullableDateTime("PaidOn") : null,
         Status = reader.GetString("Status"),
         ReviewedByPlatformUserId = reader.HasColumn("ReviewedByPlatformUserId") ? reader.GetNullableInt32("ReviewedByPlatformUserId") : null,
         ReviewedOn = reader.GetNullableDateTime("ReviewedOn"),

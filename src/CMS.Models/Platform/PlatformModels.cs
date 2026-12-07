@@ -93,6 +93,9 @@ public sealed class OnboardingRequestDto
     public decimal QuotedAmountInr { get; set; }
     public string? PaymentReference { get; set; }
     public string? PaymentProofPath { get; set; }
+    public string? StripeSessionId { get; set; }
+    public string? PaymentCheckoutUrl { get; set; }
+    public DateTime? PaidOn { get; set; }
     public string Status { get; set; } = string.Empty;
     public int? ReviewedByPlatformUserId { get; set; }
     public DateTime? ReviewedOn { get; set; }

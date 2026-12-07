@@ -380,6 +380,9 @@ BEGIN
         QuotedAmountInr          DECIMAL(12,2) NOT NULL,
         PaymentReference         NVARCHAR(120) NULL,
         PaymentProofPath         NVARCHAR(500) NULL,
+        StripeSessionId          NVARCHAR(200) NULL,
+        PaymentCheckoutUrl       NVARCHAR(1000) NULL,
+        PaidOn                   DATETIME2(0) NULL,
         [Status]                 VARCHAR(20) NOT NULL CONSTRAINT DF_TenantOnboardingRequests_Status DEFAULT 'PendingApproval',
         ReviewedByPlatformUserId INT NULL,
         ReviewedOn               DATETIME2(0) NULL,
@@ -400,8 +403,23 @@ BEGIN
         CONSTRAINT FK_TenantOnboardingRequests_Tenants_ProvisionedTenantId FOREIGN KEY (ProvisionedTenantId) REFERENCES CMS.Tenants(TenantId),
         CONSTRAINT CK_TenantOnboardingRequests_BillingCycle CHECK (BillingCycle IN ('Monthly','Annual')),
         CONSTRAINT CK_TenantOnboardingRequests_QuotedAmount CHECK (QuotedAmountInr >= 0),
-        CONSTRAINT CK_TenantOnboardingRequests_Status CHECK ([Status] IN ('PendingApproval','Approved','Rejected'))
+        CONSTRAINT CK_TenantOnboardingRequests_Status CHECK ([Status] IN ('PendingApproval','PaymentPending','Approved','Rejected'))
     );
+END
+GO
+IF COL_LENGTH(N'CMS.TenantOnboardingRequests', N'StripeSessionId') IS NULL
+    ALTER TABLE CMS.TenantOnboardingRequests ADD StripeSessionId NVARCHAR(200) NULL;
+GO
+IF COL_LENGTH(N'CMS.TenantOnboardingRequests', N'PaymentCheckoutUrl') IS NULL
+    ALTER TABLE CMS.TenantOnboardingRequests ADD PaymentCheckoutUrl NVARCHAR(1000) NULL;
+GO
+IF COL_LENGTH(N'CMS.TenantOnboardingRequests', N'PaidOn') IS NULL
+    ALTER TABLE CMS.TenantOnboardingRequests ADD PaidOn DATETIME2(0) NULL;
+GO
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_TenantOnboardingRequests_Status' AND parent_object_id = OBJECT_ID(N'CMS.TenantOnboardingRequests'))
+BEGIN
+    ALTER TABLE CMS.TenantOnboardingRequests DROP CONSTRAINT CK_TenantOnboardingRequests_Status;
+    ALTER TABLE CMS.TenantOnboardingRequests ADD CONSTRAINT CK_TenantOnboardingRequests_Status CHECK ([Status] IN ('PendingApproval','PaymentPending','Approved','Rejected'));
 END
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_TenantOnboardingRequests_RequestNo' AND object_id = OBJECT_ID(N'CMS.TenantOnboardingRequests'))

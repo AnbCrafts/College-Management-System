@@ -82,6 +82,45 @@ public sealed class OnboardingRejectRequest
     public byte[]? RowVersion { get; set; }
 }
 
+public sealed class OnboardingVerifyRequest
+{
+    public string? ReviewRemarks { get; set; }
+    public string? WebBaseUrl { get; set; }
+    public byte[]? RowVersion { get; set; }
+}
+
+public sealed class OnboardingVerifyResult
+{
+    public long OnboardingRequestId { get; set; }
+    public string Status { get; set; } = "PaymentPending";
+    public string StripeSessionId { get; set; } = string.Empty;
+    public string PaymentCheckoutUrl { get; set; } = string.Empty;
+}
+
+public sealed class OnboardingStripeCompleteRequest
+{
+    public string SessionId { get; set; } = string.Empty;
+}
+
+public sealed class OnboardingPaymentReceiptDto
+{
+    public long OnboardingRequestId { get; set; }
+    public int ProvisionedTenantId { get; set; }
+    public string CollegeName { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string CollegeCode { get; set; } = string.Empty;
+    public string PlanName { get; set; } = string.Empty;
+    public string BillingCycle { get; set; } = string.Empty;
+    public decimal AmountInr { get; set; }
+    public string InvoiceNo { get; set; } = string.Empty;
+    public string PaymentRef { get; set; } = string.Empty;
+    public DateTime PaidOnUtc { get; set; }
+    public string AdminUserName { get; set; } = string.Empty;
+    public string? TempPassword { get; set; }
+    public string PortalUrl { get; set; } = string.Empty;
+    public bool AlreadyProvisioned { get; set; }
+}
+
 public sealed class TenantUpdateStatusRequest
 {
     public string? NewStatus { get; set; }

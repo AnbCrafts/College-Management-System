@@ -31,6 +31,7 @@ public static class ServiceCollectionExtensions
         services.AddMemoryCache();
         services.AddHttpClient("CmsSms").AddStandardResilienceHandler();
         services.AddHttpClient("CmsRazorpay").AddStandardResilienceHandler();
+        services.AddHttpClient("CmsStripe").AddStandardResilienceHandler();
 
         // Multi-tenant per-request execution context
         services.AddScoped<ITenantContext, TenantContext>();
@@ -60,6 +61,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IFileStorage, LocalTenantFileStorage>();
         services.AddSingleton<IMalwareScanner, BasicSignatureMalwareScanner>();
         services.AddScoped<IPaymentGateway, RazorpayPaymentGateway>();
+        services.AddScoped<IStripeOnboardingGateway, StripeOnboardingGateway>();
         services.AddScoped<INotificationSender, ConfigurableNotificationSender>();
         services.AddScoped<IPlatformService, PlatformService>();
         services.AddScoped<IFileStorageService, FileStorageService>();

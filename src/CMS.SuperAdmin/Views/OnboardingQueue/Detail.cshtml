@@ -22,24 +22,27 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
                 <div><span class="text-xs block text-[var(--cms-text-muted)]">Plan &amp; Cycle</span><strong>@Model.PlanName (@Model.BillingCycle)</strong></div>
                 <div><span class="text-xs block text-[var(--cms-text-muted)]">Quoted Amount</span><strong class="tabular-nums">₹@Model.QuotedAmountInr.ToString("N2")</strong></div>
-                <div><span class="text-xs block text-[var(--cms-text-muted)]">Payment / UTR Ref</span><strong class="cms-mono">@(Model.PaymentReference ?? "—")</strong></div>
+                <div><span class="text-xs block text-[var(--cms-text-muted)]">Payment Ref</span><strong class="cms-mono">@(Model.PaymentReference ?? (Model.Status == "PaymentPending" ? "Awaiting Stripe Payment" : "Pending Verification"))</strong></div>
             </div>
 
             @if (Model.Status == "PendingApproval")
             {
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t" style="border-color: var(--cms-border);">
-                    <form id="approve-form" asp-action="Approve" method="post" class="p-4 rounded-lg border space-y-3" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                    <form id="verify-form" asp-action="Verify" method="post" class="p-4 rounded-lg border space-y-3" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@Model.OnboardingRequestId" />
                         <input type="hidden" name="rowVersionBase64" value="@rv" />
-                        <h3 class="font-semibold text-sm">Approve &amp; Provision Tenant</h3>
-                        <div><label class="block text-xs font-semibold mb-1">Admin Username *</label><input name="adminUserName" value="admin.@Model.DesiredSlug" class="cms-input cms-mono" required /></div>
-                        <div><label class="block text-xs font-semibold mb-1">Admin Email *</label><input name="adminEmail" value="@Model.OfficialEmail" type="email" class="cms-input" required /></div>
-                        <div><label class="block text-xs font-semibold mb-1">Admin Temp Password * (min 8 chars, upper+lower+digit)</label><input name="adminTempPassword" value="Temp@Cms2026" class="cms-input cms-mono" required /></div>
-                        <div><label class="block text-xs font-semibold mb-1">Review Remarks</label><input name="reviewRemarks" value="UTR payment verified" class="cms-input" /></div>
+                        <h3 class="font-semibold text-sm">Verify College &amp; Issue Stripe Payment Link</h3>
+                        <p class="text-xs text-[var(--cms-text-muted)]">
+                            Approves the institution inquiry, creates a Stripe Checkout session for <strong>₹@Model.QuotedAmountInr.ToString("N2")</strong>, and unlocks payment on the Track page &amp; via email.
+                        </p>
+                        <div>
+                            <label class="block text-xs font-semibold mb-1">Verification Remarks</label>
+                            <input name="reviewRemarks" value="Institution details verified. Please complete Stripe subscription payment." class="cms-input" />
+                        </div>
                         <button type="button"
-                                onclick="cmsUI.confirmAction({ title: 'Provision College Tenant', text: 'Atomically create tenant @(Model.DesiredSlug).academixone.com and initial College Super Admin?', confirmText: 'Approve & Provision', onConfirm: () => document.getElementById('approve-form').submit() })"
-                                class="cms-btn-primary w-full">Approve &amp; Provision</button>
+                                onclick="cmsUI.confirmAction({ title: 'Verify & Issue Payment Link', text: 'Mark @Model.CollegeName (@Model.DesiredCollegeCode) verified and create Stripe Checkout URL?', confirmText: 'Verify & Send Payment Link', onConfirm: () => document.getElementById('verify-form').submit() })"
+                                class="cms-btn-primary w-full">Verify &amp; Issue Stripe Payment Link</button>
                     </form>
 
                     <form id="reject-form" asp-action="Reject" method="post" class="p-4 rounded-lg border space-y-3" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
@@ -53,12 +56,61 @@
                                 class="cms-btn-danger w-full">Reject Request</button>
                     </form>
                 </div>
+
+                <details class="pt-3 border-t text-xs" style="border-color: var(--cms-border);">
+                    <summary class="cursor-pointer font-semibold text-[var(--cms-text-muted)]">Manual Offline Approval Override (Skip Stripe)</summary>
+                    <form id="approve-form" asp-action="Approve" method="post" class="mt-3 p-4 rounded-lg border space-y-3 max-w-lg" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.OnboardingRequestId" />
+                        <input type="hidden" name="rowVersionBase64" value="@rv" />
+                        <div><label class="block text-xs font-semibold mb-1">Admin Username *</label><input name="adminUserName" value="admin" class="cms-input cms-mono" required /></div>
+                        <div><label class="block text-xs font-semibold mb-1">Admin Email *</label><input name="adminEmail" value="@Model.OfficialEmail" type="email" class="cms-input" required /></div>
+                        <div><label class="block text-xs font-semibold mb-1">Admin Temp Password *</label><input name="adminTempPassword" value="Temp@Cms2026" class="cms-input cms-mono" required /></div>
+                        <div><label class="block text-xs font-semibold mb-1">Review Remarks</label><input name="reviewRemarks" value="Manually approved by SuperAdmin" class="cms-input" /></div>
+                        <button type="submit" class="cms-btn-secondary w-full">Manual Provision Without Stripe</button>
+                    </form>
+                </details>
+            }
+            else if (Model.Status == "PaymentPending")
+            {
+                var payUrl = TempData["VerifiedCheckoutUrl"] as string ?? Model.PaymentCheckoutUrl ?? "";
+                <div class="p-5 rounded-lg border space-y-4" style="background: var(--cms-primary-soft); border-color: var(--cms-primary);">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="font-semibold text-sm">Verified — Awaiting College Stripe Payment</h3>
+                        <span class="cms-mono text-xs">@Model.StripeSessionId</span>
+                    </div>
+                    @if (!string.IsNullOrEmpty(payUrl))
+                    {
+                        <div class="p-3 rounded flex items-center justify-between gap-2 text-xs" style="background: var(--cms-surface);">
+                            <span class="cms-mono truncate" title="@payUrl">@payUrl</span>
+                            <button type="button" onclick="navigator.clipboard?.writeText('@payUrl')" class="cms-btn-secondary !h-7 !px-2.5 !text-[11px] shrink-0">Copy URL</button>
+                        </div>
+                    }
+                    <div class="flex flex-wrap gap-3">
+                        <form asp-action="Verify" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.OnboardingRequestId" />
+                            <input type="hidden" name="rowVersionBase64" value="@rv" />
+                            <input type="hidden" name="reviewRemarks" value="@Model.ReviewRemarks" />
+                            <button type="submit" class="cms-btn-secondary !h-8 !text-xs">Re-issue Checkout Session</button>
+                        </form>
+                        <form id="reject-pending-form" asp-action="Reject" method="post" class="flex items-center gap-2">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.OnboardingRequestId" />
+                            <input type="hidden" name="rowVersionBase64" value="@rv" />
+                            <input type="hidden" name="reviewRemarks" value="Cancelled prior to payment completion" />
+                            <button type="button"
+                                    onclick="cmsUI.confirmAction({ title: 'Cancel Payment Request', text: 'Reject @Model.RequestNo?', confirmText: 'Reject Request', isDanger: true, onConfirm: () => document.getElementById('reject-pending-form').submit() })"
+                                    class="cms-btn-danger !h-8 !text-xs">Reject Request</button>
+                        </form>
+                    </div>
+                </div>
             }
             else if (Model.Status == "Approved" || Model.ProvisionedTenantId.HasValue)
             {
                 var slug = Model.ProvisionedSlug ?? Model.DesiredSlug;
                 var portalUrl = $"https://{slug}.academixone.com/Account/Login";
-                var adminUser = TempData["ProvisionedAdminUser"] as string ?? $"admin.{slug}";
+                var adminUser = TempData["ProvisionedAdminUser"] as string ?? "admin";
                 var tempPwd = TempData["ProvisionedTempPassword"] as string;
                 <div class="p-5 rounded-lg border space-y-4" style="background: var(--cms-success-soft); border-color: var(--cms-success);">
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -93,7 +145,7 @@
                                 }
                                 else
                                 {
-                                    <div class="text-[var(--cms-text-muted)] mt-0.5">Shown once at approval time (ask College Admin to use Forgot Password if lost).</div>
+                                    <div class="text-[var(--cms-text-muted)] mt-0.5">Revealed once to payer after Stripe checkout &amp; emailed to @Model.OfficialEmail.</div>
                                 }
                             </div>
                             @if (!string.IsNullOrEmpty(tempPwd))
@@ -102,7 +154,7 @@
                             }
                         </div>
                     </div>
-                    <div class="text-xs font-medium" style="color: var(--cms-warning);">Security note: Instruct the College Super Admin to rotate this temporary password on first sign-in.</div>
+                    <div class="text-xs font-medium" style="color: var(--cms-warning);">Security note: College Super Admin must rotate their temporary password on first sign-in.</div>
                 </div>
             }
         </div>

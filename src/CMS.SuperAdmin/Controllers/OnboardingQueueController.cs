@@ -37,6 +37,25 @@ public sealed class OnboardingQueueController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Verify(long id, string? reviewRemarks, string? rowVersionBase64, CancellationToken ct)
+    {
+        try
+        {
+            byte[]? rv = string.IsNullOrWhiteSpace(rowVersionBase64) ? null : Convert.FromBase64String(rowVersionBase64);
+            var res = await _api.PostAsync<OnboardingVerifyResult>($"platform/onboarding-requests/{id}/verify", new OnboardingVerifyRequest
+            {
+                ReviewRemarks = reviewRemarks,
+                RowVersion = rv
+            }, ct);
+            TempData["ToastSuccess"] = $"Verified request #{id} and issued Stripe Checkout link.";
+            TempData["VerifiedCheckoutUrl"] = res?.PaymentCheckoutUrl;
+        }
+        catch (PlatformApiException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Detail), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(long id, string adminUserName, string adminEmail, string adminTempPassword, string? reviewRemarks, string? rowVersionBase64, CancellationToken ct)
     {
         try

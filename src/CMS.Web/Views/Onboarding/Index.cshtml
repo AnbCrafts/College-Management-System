@@ -16,7 +16,7 @@
         @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
     }
 
-    <form asp-action="Index" method="post" enctype="multipart/form-data" class="cms-card p-6 space-y-5">
+    <form asp-action="Index" method="post" class="cms-card p-6 space-y-5">
         @Html.AntiForgeryToken()
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2">
@@ -44,10 +44,6 @@
                 <label asp-for="ContactPhone" class="block text-xs font-semibold mb-1">Contact Phone *</label>
                 <input asp-for="ContactPhone" class="cms-input" placeholder="9876543210" required />
             </div>
-            <div>
-                <label asp-for="PaymentReference" class="block text-xs font-semibold mb-1">Payment / UTR Reference</label>
-                <input asp-for="PaymentReference" class="cms-input cms-mono" placeholder="UTR20261204001" />
-            </div>
             <div class="sm:col-span-2">
                 <label asp-for="Address" class="block text-xs font-semibold mb-1">Campus Address *</label>
                 <textarea asp-for="Address" rows="2" class="cms-textarea" required></textarea>
@@ -57,7 +53,7 @@
                 <select asp-for="PlanId" class="cms-select">
                     @foreach (var p in plans)
                     {
-                        <option value="@p.PlanId">@p.Name (₹@p.AnnualPriceInr.ToString("N0")/yr)</option>
+                        <option value="@p.PlanId">@p.Name (₹@p.AnnualPriceInr.ToString("N0")/yr · ₹@p.MonthlyPriceInr.ToString("N0")/mo)</option>
                     }
                     @if (!plans.Any())
                     {
@@ -72,10 +68,6 @@
                     <option value="Annual">Annual</option>
                     <option value="Monthly">Monthly</option>
                 </select>
-            </div>
-            <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold mb-1">Authorization / Payment Proof Document (PDF / JPG / PNG — optional, max 5 MB)</label>
-                <input type="file" name="supportingDoc" accept=".pdf,image/png,image/jpeg" class="cms-input !py-2" />
             </div>
         </div>
         <label class="flex items-start gap-2 text-xs text-[var(--cms-text-muted)]">
