@@ -8,46 +8,181 @@
         ? Model.CollegeCode
         : (ViewBag.DefaultCollegeCode as string ?? "anbcrafts");
 }
-<div class="py-10 px-4 space-y-6">
-    <div class="max-w-[400px] mx-auto">
-        <div class="cms-card p-6 sm:p-8 space-y-5">
-            <div class="text-center space-y-2">
-                <div class="flex justify-center">@await Html.PartialAsync("_BrandLogo", 40)</div>
-                <h1 class="text-xl font-bold">Sign in to Academix<span style="color: #0EA5E9;">One</span></h1>
-                <p class="text-xs text-[var(--cms-text-muted)]">Enter your college code and institutional credentials.</p>
+<div class="py-10 px-4 sm:px-6 space-y-8">
+    <div class="max-w-5xl mx-auto nexus-login-wrap">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+
+            <!-- Left: Nexus 3D Floating Icon Constellation & Headline -->
+            <div id="nexus3dStage" class="lg:col-span-6 nexus-3d-stage px-4 py-8">
+                <div class="nexus-orbit-scene mb-6">
+                    <div class="nexus-floor-glow" aria-hidden="true"></div>
+                    <div class="nexus-orbit-ring nexus-orbit-ring--lg" aria-hidden="true"></div>
+                    <div class="nexus-orbit-ring nexus-orbit-ring--sm" aria-hidden="true"></div>
+
+                    <div class="nexus-core-orb">
+                        @await Html.PartialAsync("_BrandLogo", 42)
+                    </div>
+
+                    <div class="nexus-float-tile" style="top: 10%; left: 10%; animation-delay: 0s;" title="Tenant RLS">
+                        <i data-lucide="shield-check" class="w-5 h-5 text-cyan-400"></i>
+                    </div>
+                    <div class="nexus-float-tile" style="top: 4%; left: 43%; animation-delay: 0.7s;" title="SQL Server">
+                        <i data-lucide="database" class="w-5 h-5 text-blue-400"></i>
+                    </div>
+                    <div class="nexus-float-tile" style="top: 16%; right: 8%; animation-delay: 1.4s;" title="CBCS Exams">
+                        <i data-lucide="award" class="w-5 h-5 text-indigo-400"></i>
+                    </div>
+                    <div class="nexus-float-tile" style="bottom: 18%; left: 6%; animation-delay: 1.1s;" title="SIS 360">
+                        <i data-lucide="graduation-cap" class="w-5 h-5 text-emerald-400"></i>
+                    </div>
+                    <div class="nexus-float-tile" style="bottom: 14%; right: 12%; animation-delay: 2.0s;" title="2FA Security">
+                        <i data-lucide="key-round" class="w-5 h-5 text-sky-400"></i>
+                    </div>
+                </div>
+
+                <span class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[10px] font-semibold tracking-widest uppercase border mb-4"
+                      style="border-color: var(--cosmic-border-strong); background: var(--cosmic-surface); color: var(--cosmic-text-muted);">
+                    <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                    Unified Campus Access
+                </span>
+
+                <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.12]" style="color: var(--cosmic-text);">
+                    Connect.<br />
+                    Manage.<br />
+                    <span class="bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-400 bg-clip-text text-transparent">
+                        Authenticate.
+                    </span>
+                </h2>
+
+                <p class="text-xs sm:text-sm mt-3 max-w-xs mx-auto" style="color: var(--cosmic-text-muted);">
+                    Your next academic term begins with a unified campus workspace.
+                </p>
             </div>
 
-            @if (ViewBag.ErrorMsg is string err)
-            {
-                @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
-            }
+            <!-- Right: Nexus 3D Glassmorphism Authentication Card -->
+            <div class="lg:col-span-6 flex items-center justify-center">
+                <div id="nexusAuthCard" class="nexus-auth-card p-7 sm:p-8 space-y-5">
+                    <div class="space-y-1.5">
+                        <div class="flex items-center gap-2.5 mb-3">
+                            @await Html.PartialAsync("_BrandLogo", 28)
+                            <span class="text-xs font-bold tracking-widest uppercase" style="color: var(--cosmic-text-muted);">
+                                Academix<span style="color: #0EA5E9;">One</span>
+                            </span>
+                        </div>
+                        <h1 class="text-2xl font-bold tracking-tight" style="color: var(--cosmic-text);">Welcome back</h1>
+                        <p class="text-xs" style="color: var(--cosmic-text-muted);">
+                            Sign in to continue to your institutional workspace.
+                        </p>
+                    </div>
 
-            <form asp-action="Login" method="post" class="space-y-4">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
-                <div>
-                    <label asp-for="CollegeCode" class="block text-xs font-semibold mb-1">College Slug / Code</label>
-                    <input asp-for="CollegeCode" class="cms-input cms-mono" placeholder="e.g. anbcrafts" />
+                    @if (ViewBag.ErrorMsg is string err)
+                    {
+                        @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
+                    }
+
+                    <form asp-action="Login" method="post" class="space-y-4">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+
+                        <div>
+                            <label asp-for="CollegeCode" class="block text-xs font-medium mb-1.5" style="color: var(--cosmic-text);">
+                                College Slug / Code
+                            </label>
+                            <div class="nexus-input-wrap">
+                                <span class="nexus-input-icon"><i data-lucide="building-2" class="w-4 h-4"></i></span>
+                                <input asp-for="CollegeCode" class="nexus-input cms-mono" placeholder="e.g. anbcrafts" />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label asp-for="UserName" class="block text-xs font-medium mb-1.5" style="color: var(--cosmic-text);">
+                                Username or Email *
+                            </label>
+                            <div class="nexus-input-wrap">
+                                <span class="nexus-input-icon"><i data-lucide="mail" class="w-4 h-4"></i></span>
+                                <input asp-for="UserName" class="nexus-input" placeholder="registrar@college.edu" required autocomplete="username" />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label asp-for="Password" class="block text-xs font-medium mb-1.5" style="color: var(--cosmic-text);">
+                                Password *
+                            </label>
+                            <div class="nexus-input-wrap">
+                                <span class="nexus-input-icon"><i data-lucide="lock" class="w-4 h-4"></i></span>
+                                <input asp-for="Password" type="password" id="nexusPasswordInput" class="nexus-input pr-11" placeholder="Enter your password" required autocomplete="current-password" />
+                                <button type="button" id="nexusTogglePwd" aria-label="Toggle password visibility"
+                                        class="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md opacity-70 hover:opacity-100 transition cursor-pointer"
+                                        style="color: var(--cosmic-text-muted);">
+                                    <i data-lucide="eye" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between text-xs pt-0.5">
+                            <span class="inline-flex items-center gap-1.5" style="color: var(--cosmic-text-muted);">
+                                <i data-lucide="shield" class="w-3.5 h-3.5 text-sky-400"></i>
+                                RLS Protected Session
+                            </span>
+                            <a asp-action="ForgotPassword" class="font-medium text-sky-400 hover:underline">
+                                Forgot password?
+                            </a>
+                        </div>
+
+                        <button type="submit" class="nexus-submit-btn">
+                            <span>Sign in</span>
+                            <span>&rarr;</span>
+                        </button>
+
+                        <p class="text-center text-xs pt-1" style="color: var(--cosmic-text-muted);">
+                            Need a campus portal?
+                            <a asp-controller="Onboarding" asp-action="Index" class="font-semibold text-sky-400 hover:underline">Onboard college</a>
+                        </p>
+                    </form>
                 </div>
-                <div>
-                    <label asp-for="UserName" class="block text-xs font-semibold mb-1">Username or Email *</label>
-                    <input asp-for="UserName" class="cms-input" required autocomplete="username" />
-                </div>
-                <div>
-                    <label asp-for="Password" class="block text-xs font-semibold mb-1">Password *</label>
-                    <input asp-for="Password" type="password" class="cms-input" required autocomplete="current-password" />
-                </div>
-                <div class="flex items-center justify-between text-xs">
-                    <a asp-action="ForgotPassword" class="text-[var(--cms-primary)] hover:underline">Forgot password?</a>
-                </div>
-                <button type="submit" class="cms-btn-primary w-full">Sign in</button>
-            </form>
+            </div>
         </div>
     </div>
 
+    <script>
+        (function () {
+            // Password visibility toggle
+            var pwdInput = document.getElementById('nexusPasswordInput');
+            var toggleBtn = document.getElementById('nexusTogglePwd');
+            if (pwdInput && toggleBtn) {
+                toggleBtn.addEventListener('click', function () {
+                    var isPwd = pwdInput.type === 'password';
+                    pwdInput.type = isPwd ? 'text' : 'password';
+                    toggleBtn.innerHTML = isPwd
+                        ? '<i data-lucide="eye-off" class="w-4 h-4"></i>'
+                        : '<i data-lucide="eye" class="w-4 h-4"></i>';
+                    if (window.lucide) window.lucide.createIcons();
+                });
+            }
+
+            // Subtle 3D mouse-tilt on Nexus stage & auth card
+            var stage = document.getElementById('nexus3dStage');
+            var card = document.getElementById('nexusAuthCard');
+            var attachTilt = function (el, strength) {
+                if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                el.addEventListener('mousemove', function (e) {
+                    var r = el.getBoundingClientRect();
+                    var nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+                    var ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
+                    el.style.transform = 'rotateY(' + (nx * strength).toFixed(2) + 'deg) rotateX(' + (-ny * strength).toFixed(2) + 'deg)';
+                });
+                el.addEventListener('mouseleave', function () {
+                    el.style.transform = 'rotateY(0deg) rotateX(0deg)';
+                });
+            };
+            attachTilt(stage, 4.5);
+            attachTilt(card, 3.0);
+        })();
+    </script>
+
     @if (showDevSwitcher)
     {
-        <div class="max-w-[760px] mx-auto">
+        <div class="max-w-5xl mx-auto">
             <div class="cms-card p-5 sm:p-6 space-y-4 border-dashed border-amber-400/70">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>

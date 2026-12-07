@@ -68,9 +68,6 @@
     @if (isRootSaas)
     {
         <link rel="stylesheet" href="~/css/card-nav.css" asp-append-version="true" />
-    }
-    @if (isLanding)
-    {
         <link rel="stylesheet" href="~/css/home-cosmic.css" asp-append-version="true" />
     }
     @if (!string.IsNullOrWhiteSpace(primaryOverride))
@@ -81,7 +78,11 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 </head>
-<body class="min-h-screen flex flex-col antialiased" data-cms-landing="@(isLanding ? "true" : "false")">
+<body class="min-h-screen flex flex-col antialiased" data-cms-landing="@(isLanding ? "true" : "false")" data-cms-saas-bg="@(isRootSaas && !isLanding ? "true" : "false")">
+    @if (isRootSaas && !isLanding)
+    {
+        <div id="sideRaysHost" class="side-rays" style="position: fixed; inset: 0; z-index: 0; pointer-events: none;" aria-hidden="true"></div>
+    }
     <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 cms-btn-primary">
         Skip to main content
     </a>
@@ -492,7 +493,7 @@
             </div>
         </div>
 
-        <main id="main-content" class="flex-1 pt-16">
+        <main id="main-content" class="flex-1 pt-16 relative z-[1]">
             @RenderBody()
         </main>
     }
@@ -542,6 +543,34 @@
     @if (isLanding)
     {
         <script src="~/js/home-cosmic.js" asp-append-version="true"></script>
+    }
+    @if (isRootSaas && !isLanding)
+    {
+        <script type="module">
+            import { mountSideRays } from '@Url.Content("~/js/side-rays.js")';
+            const isLight = () => document.documentElement.getAttribute('data-theme') === 'light';
+            const raysHost = document.getElementById('sideRaysHost');
+            let raysCtrl = null;
+            if (raysHost) {
+                raysCtrl = mountSideRays(raysHost, {
+                    rayColor1: '#3b82f6',
+                    rayColor2: '#22d3ee',
+                    origin: 'top-right',
+                    blend: 0.72,
+                    intensity: 2.3,
+                    spread: 4.8,
+                    density: 8,
+                    falloff: 0.95,
+                    dust: 0.25,
+                    lightMode: isLight(),
+                    opacity: 0.92
+                });
+            }
+            const themeObserver = new MutationObserver(() => {
+                raysCtrl?.update({ lightMode: isLight() });
+            });
+            themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+        </script>
     }
     @if (isAuth && HasMod("COM"))
     {

@@ -7,7 +7,9 @@
         initCosmicParticles();
         initWorkspaceTabs();
         initIsoStack();
+        initStatsBand();
         initPricing13();
+        initFaq9();
         initFaqAccordion();
     });
 
@@ -41,6 +43,8 @@
             return;
         }
 
+        var hinge = document.querySelector('.cosmic-laptop-hinge');
+
         function updateLaptop() {
             var progress = 0;
             if (stage && window.innerWidth >= 1024) {
@@ -59,21 +63,29 @@
             var eased = progress < 0.5
                 ? 2 * progress * progress
                 : 1 - Math.pow(-2 * progress + 2, 2) / 2;
-            var angle = -178 * (1 - eased);
-            var scale = 0.94 + 0.06 * eased;
+            var angle = -176 * (1 - eased);
+            var rad = (angle * Math.PI) / 180;
+            var scale = 0.92 + 0.08 * eased;
+            var lidHeight = lid.offsetHeight || 440;
+            var offsetY = -(lidHeight * 0.90) * ((1 - Math.cos(rad)) / 2);
 
-            lid.style.transform = 'rotateX(' + angle.toFixed(2) + 'deg) scale(' + scale.toFixed(3) + ')';
+            wrapper.style.transform = 'translateY(' + offsetY.toFixed(1) + 'px) scale(' + scale.toFixed(3) + ')';
+            lid.style.transform = 'rotateX(' + angle.toFixed(2) + 'deg)';
             if (screen) {
                 screen.style.opacity = angle > -90 ? '1' : '0';
             }
+
+            var deckProg = angle > -95 ? Math.max(0, Math.min(1, (angle + 95) / 95)) : 0;
+            if (hinge) {
+                hinge.style.opacity = deckProg > 0.02 ? Math.min(1, deckProg * 1.6).toFixed(2) : '0';
+            }
             if (deck) {
-                if (angle > -90) {
-                    var deckProg = Math.max(0, Math.min(1, (angle + 90) / 90));
-                    deck.style.opacity = deckProg.toFixed(2);
-                    deck.style.transform = 'rotateX(52deg) scaleY(' + (0.25 + 0.75 * deckProg).toFixed(2) + ')';
+                if (deckProg > 0) {
+                    deck.style.opacity = Math.min(1, deckProg * 1.35).toFixed(2);
+                    deck.style.transform = 'rotateX(' + (78 - 26 * deckProg).toFixed(1) + 'deg) scaleY(' + (0.2 + 0.8 * deckProg).toFixed(3) + ')';
                 } else {
                     deck.style.opacity = '0';
-                    deck.style.transform = 'rotateX(85deg) scaleY(0.15)';
+                    deck.style.transform = 'rotateX(78deg) scaleY(0.15)';
                 }
             }
         }
@@ -344,6 +356,75 @@
                     var ic = item.querySelector('.cosmic-faq-icon');
                     if (ic) ic.textContent = '−';
                 }
+            });
+        });
+    }
+
+    function initStatsBand() {
+        var nums = document.querySelectorAll('.stats-band-num');
+        if (!nums.length) return;
+        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduce || !('IntersectionObserver' in window)) return;
+
+        var band = document.getElementById('section-stats-band');
+        if (!band) return;
+
+        var io = new IntersectionObserver(function (entries) {
+            if (!entries.some(function (e) { return e.isIntersecting; })) return;
+            io.disconnect();
+
+            nums.forEach(function (el) {
+                var target = parseFloat(el.dataset.target || '0');
+                var decimals = parseInt(el.dataset.decimals || '0', 10);
+                var prefix = el.dataset.prefix || '';
+                var suffix = el.dataset.suffix || '';
+                var start = performance.now();
+                var dur = 900;
+
+                function step(now) {
+                    var p = Math.min(1, (now - start) / dur);
+                    var eased = 1 - Math.pow(1 - p, 3);
+                    var val = (target * eased).toFixed(decimals);
+                    el.textContent = prefix + val + suffix;
+                    if (p < 1) requestAnimationFrame(step);
+                }
+                requestAnimationFrame(step);
+            });
+        }, { threshold: 0.25 });
+        io.observe(band);
+    }
+
+    function initFaq9() {
+        var tabs = document.querySelectorAll('.faq9-tab');
+        var groups = document.querySelectorAll('.faq9-group');
+        if (!tabs.length || !groups.length) return;
+
+        tabs.forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                var cat = tab.getAttribute('data-faq-cat');
+                tabs.forEach(function (t) {
+                    var on = t === tab;
+                    t.classList.toggle('is-active', on);
+                    t.setAttribute('aria-selected', on ? 'true' : 'false');
+                });
+                groups.forEach(function (g) {
+                    g.classList.toggle('is-active', g.getAttribute('data-faq-group') === cat);
+                });
+            });
+        });
+
+        document.querySelectorAll('.faq9-item').forEach(function (item) {
+            var btn = item.querySelector('.faq9-trigger');
+            if (!btn) return;
+            btn.addEventListener('click', function () {
+                var group = item.closest('.faq9-group');
+                var wasOpen = item.classList.contains('open');
+                if (group) {
+                    group.querySelectorAll('.faq9-item').forEach(function (other) {
+                        other.classList.remove('open');
+                    });
+                }
+                if (!wasOpen) item.classList.add('open');
             });
         });
     }
