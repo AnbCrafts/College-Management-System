@@ -93,6 +93,23 @@ BEGIN
 
     DECLARE @LinkedEmpId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
     IF @EmployeeId IS NULL SET @EmployeeId = @LinkedEmpId;
+    IF @EmployeeId IS NULL
+        SELECT TOP (1) @EmployeeId = sa.EmployeeId
+        FROM CMS.SubjectAllocations sa
+        WHERE sa.SectionId = @SectionId AND sa.CourseId = @CourseId
+          AND sa.AcademicYearId = @AcademicYearId AND sa.isDeleted = 0;
+    IF @EmployeeId IS NULL
+        SELECT TOP (1) @EmployeeId = tt.EmployeeId
+        FROM CMS.TimetableEntries tt
+        WHERE tt.SectionId = @SectionId AND tt.CourseId = @CourseId
+          AND tt.AcademicYearId = @AcademicYearId AND tt.isDeleted = 0;
+    IF @EmployeeId IS NULL AND @RequestingRole IN ('SA', 'RG', 'MG', 'HOD')
+        SELECT TOP (1) @EmployeeId = e.EmployeeId
+        FROM CMS.Employees e
+        WHERE e.TenantId = @TenantId AND e.isDeleted = 0
+        ORDER BY e.EmployeeId ASC;
+    IF @EmployeeId IS NULL
+        THROW 50004, 'ATT_MARKER_REQUIRED: Specify an EmployeeId or link an employee account before marking attendance.', 1;
 
     SET @SessionId = NULL;
     SET @AlertsQueued = 0;

@@ -40,19 +40,23 @@ IF NOT EXISTS (SELECT 1 FROM CMS.PlatformUsers WHERE UserName = N'platform.admin
     INSERT INTO CMS.PlatformUsers (UserName, Email, PasswordHash, RoleCode, IsActive, TwoFactorEnabled, createdBy, logs)
     VALUES (N'platform.admin', N'platform.admin@cms-saas.in', N'DEV_SEED_HASH_PLACEHOLDER', 'PSA', 1, 0, N'anb', N'Initial Platform SuperAdmin seed (rotate password before login)');
 
-DECLARE @GrowthPlanId INT = (SELECT TOP (1) PlanId FROM CMS.Plans WHERE Code = N'GROWTH' AND isDeleted = 0 ORDER BY PlanId);
+DECLARE @EnterprisePlanId INT = (SELECT TOP (1) PlanId FROM CMS.Plans WHERE Code = N'ENTERPRISE' AND isDeleted = 0 ORDER BY PlanId);
 
 IF NOT EXISTS (SELECT 1 FROM CMS.Tenants WHERE TenantId = 1)
 BEGIN
     SET IDENTITY_INSERT CMS.Tenants ON;
     INSERT INTO CMS.Tenants (TenantId, Slug, CollegeCode, Name, PlanId, [Status], SubscriptionStartsOn, SubscriptionEndsOn, createdBy, logs)
-    VALUES (1, N'anbcrafts', N'ANBCRAFTS', N'AnbCrafts Institute of Technology', @GrowthPlanId, 'Active', '2026-07-01', '2027-06-30', N'anb', N'Initial Tenant 1 seed');
+    VALUES (1, N'anbcrafts', N'ANBCRAFTS', N'AnbCrafts Institute of Technology', @EnterprisePlanId, 'Active', '2026-07-01', '2027-06-30', N'anb', N'Initial Tenant 1 seed');
     SET IDENTITY_INSERT CMS.Tenants OFF;
+END
+ELSE IF EXISTS (SELECT 1 FROM CMS.Tenants t JOIN CMS.Plans p ON p.PlanId = t.PlanId WHERE t.TenantId = 1 AND p.Code = N'STARTER')
+BEGIN
+    UPDATE CMS.Tenants SET PlanId = @EnterprisePlanId WHERE TenantId = 1;
 END
 
 IF NOT EXISTS (SELECT 1 FROM CMS.TenantSubscriptions WHERE TenantId = 1 AND [Status] = 'Active' AND isDeleted = 0)
     INSERT INTO CMS.TenantSubscriptions (TenantId, PlanId, BillingCycle, AmountInr, StartsOn, EndsOn, [Status], createdBy, logs)
-    VALUES (1, @GrowthPlanId, 'Annual', 199999.00, '2026-07-01', '2027-06-30', 'Active', N'anb', N'Initial Tenant 1 active subscription');
+    VALUES (1, @EnterprisePlanId, 'Annual', 399999.00, '2026-07-01', '2027-06-30', 'Active', N'anb', N'Initial Tenant 1 active subscription');
 
 ;WITH SeqSeed (SequenceName, Prefix) AS (
     SELECT 'ApplicationNo', N'APP-2026-' UNION ALL
@@ -772,6 +776,12 @@ IF NOT EXISTS (SELECT 1 FROM CMS.TransportAllocations WHERE StudentId = @Stu2Id 
 IF NOT EXISTS (SELECT 1 FROM CMS.AuditLog WHERE Entity = N'Database' AND EntityId = N'CMS_SEED_V1')
     INSERT INTO CMS.AuditLog (Entity, EntityId, [Action], OldValue, NewValue, UserId, IpAddress, createdBy, logs)
     VALUES (N'Database', N'CMS_SEED_V1', 'Create', NULL, N'{"schema":"CMS","tables":97,"seededBy":"anb"}', NULL, N'127.0.0.1', N'anb', N'Initial CMS schema and sample data seed');
+
+UPDATE ts
+SET ts.CurrentValue = (SELECT COALESCE(COUNT(1), 0) FROM CMS.Payments p WHERE p.TenantId = 1 AND p.isDeleted = 0)
+FROM CMS.TenantSequences ts
+WHERE ts.TenantId = 1 AND ts.SequenceName = 'ReceiptNo'
+  AND ts.CurrentValue < (SELECT COALESCE(COUNT(1), 0) FROM CMS.Payments p WHERE p.TenantId = 1 AND p.isDeleted = 0);
 
 COMMIT TRANSACTION;
 PRINT N'CMS sample data seed completed successfully.';

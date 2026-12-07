@@ -24,11 +24,13 @@ public sealed class TimetableController : Controller
             var sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=50", ct))?.Items ?? [];
             var courses = (await _api.GetAsync<PagedResult<Courses>>("masters/courses?pageSize=50", ct))?.Items ?? [];
             var staff = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=50", ct))?.Items ?? [];
+            var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
             ViewBag.Periods = periods;
             ViewBag.Rooms = rooms;
             ViewBag.Sections = sections;
             ViewBag.Courses = courses;
             ViewBag.Staff = staff;
+            ViewBag.ActiveAcademicYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId ?? 1;
             ViewBag.SectionId = sectionId ?? sections.FirstOrDefault()?.SectionId ?? 1;
 
             var q = "timetable?";
