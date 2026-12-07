@@ -269,7 +269,21 @@ BEGIN
     SET XACT_ABORT ON;
 
 
-    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    DECLARE @ExplicitTenantId INT = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT));
+    IF @ExplicitTenantId IS NULL
+    BEGIN
+        EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+        IF @OldTokenHash IS NOT NULL
+            SELECT TOP (1) @ExplicitTenantId = rt.TenantId
+            FROM CMS.RefreshTokens rt
+            WHERE rt.TokenHash = @OldTokenHash AND rt.isDeleted = 0;
+        ELSE IF @InputUserId IS NOT NULL
+            SELECT TOP (1) @ExplicitTenantId = u.TenantId
+            FROM CMS.Users u
+            WHERE u.UserId = @InputUserId AND u.isDeleted = 0;
+    END
+
+    SET @TenantId = COALESCE(@ExplicitTenantId, 1);
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
@@ -526,7 +540,18 @@ BEGIN
     SET XACT_ABORT ON;
 
 
-    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    DECLARE @ExplicitTenantId INT = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT));
+    IF @ExplicitTenantId IS NULL
+    BEGIN
+        EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+        SELECT TOP (1) @ExplicitTenantId = o.TenantId
+        FROM CMS.UserOtps o
+        WHERE o.ChallengeTokenHash = @ChallengeTokenHash
+          AND o.Purpose = @Purpose
+          AND o.isDeleted = 0;
+    END
+
+    SET @TenantId = COALESCE(@ExplicitTenantId, 1);
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
@@ -662,7 +687,17 @@ BEGIN
     SET XACT_ABORT ON;
 
 
-    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    DECLARE @ExplicitTenantId INT = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT));
+    IF @ExplicitTenantId IS NULL
+    BEGIN
+        EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+        SELECT TOP (1) @ExplicitTenantId = o.TenantId
+        FROM CMS.UserOtps o
+        WHERE o.ChallengeTokenHash = @ChallengeTokenHash
+          AND o.isDeleted = 0;
+    END
+
+    SET @TenantId = COALESCE(@ExplicitTenantId, 1);
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
@@ -1025,13 +1060,23 @@ BEGIN
     SET XACT_ABORT ON;
 
 
-    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    DECLARE @ExplicitTenantId INT = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT));
+    IF @ExplicitTenantId IS NULL
+    BEGIN
+        EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+        SELECT TOP (1) @ExplicitTenantId = u.TenantId
+        FROM CMS.Users u
+        WHERE u.UserId = @UserId AND u.isDeleted = 0;
+    END
+
+    SET @TenantId = COALESCE(@ExplicitTenantId, 1);
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
-    -- Resultset 1: User profile + resolved display name
+    -- Resultset 1: User profile + resolved display name + tenant slug
     SELECT
         u.UserId,
         u.TenantId,
+        t.Slug AS TenantSlug,
         u.UserName,
         u.Email,
         u.MustChangePassword,
@@ -1048,10 +1093,12 @@ BEGIN
             ELSE u.UserName
         END AS DisplayName
     FROM CMS.Users u
+    LEFT JOIN CMS.Tenants t   ON t.TenantId = u.TenantId AND t.isDeleted = 0
     LEFT JOIN CMS.Employees e ON u.LinkedEntityType = 'Employee' AND e.EmployeeId = u.LinkedEntityId AND e.isDeleted = 0
     LEFT JOIN CMS.Students s  ON u.LinkedEntityType = 'Student'  AND s.StudentId  = u.LinkedEntityId AND s.isDeleted = 0
     LEFT JOIN CMS.Guardians g ON u.LinkedEntityType = 'Guardian' AND g.GuardianId = u.LinkedEntityId AND g.isDeleted = 0
     WHERE u.UserId = @UserId
+      AND u.TenantId = @TenantId
       AND u.isDeleted = 0;
 
     -- Resultset 2: Assigned active roles
@@ -1143,7 +1190,16 @@ BEGIN
     SET XACT_ABORT ON;
 
 
-    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    DECLARE @ExplicitTenantId INT = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT));
+    IF @ExplicitTenantId IS NULL AND @Action = 'ResetByToken' AND @TokenHash IS NOT NULL
+    BEGIN
+        EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 1;
+        SELECT TOP (1) @ExplicitTenantId = prt.TenantId
+        FROM CMS.PasswordResetTokens prt
+        WHERE prt.TokenHash = @TokenHash AND prt.isDeleted = 0;
+    END
+
+    SET @TenantId = COALESCE(@ExplicitTenantId, 1);
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
@@ -1157,7 +1213,8 @@ BEGIN
         BEGIN
             SELECT TOP (1) @OutUserId = u.UserId
             FROM CMS.Users u
-            WHERE (u.UserName = @EmailOrUserName OR (u.Email IS NOT NULL AND u.Email = @EmailOrUserName))
+            WHERE u.TenantId = @TenantId
+              AND (u.UserName = @EmailOrUserName OR (u.Email IS NOT NULL AND u.Email = @EmailOrUserName))
               AND u.isDeleted = 0
               AND u.IsActive = 1
               AND u.active = 1;
@@ -1502,7 +1559,8 @@ BEGIN
 
             IF EXISTS (
                 SELECT 1 FROM CMS.Users u
-                WHERE u.isDeleted = 0
+                WHERE u.TenantId = @TenantId
+                  AND u.isDeleted = 0
                   AND (u.UserName = @UserName OR (@Email IS NOT NULL AND u.Email = @Email))
             )
                 THROW 50002, 'A user with the same UserName or Email already exists.', 1;
@@ -1537,7 +1595,7 @@ BEGIN
 
             IF EXISTS (
                 SELECT 1 FROM CMS.Users u
-                WHERE u.isDeleted = 0 AND u.UserId <> @UserId
+                WHERE u.TenantId = @TenantId AND u.isDeleted = 0 AND u.UserId <> @UserId
                   AND (u.UserName = @UserName OR (@Email IS NOT NULL AND u.Email = @Email))
             )
                 THROW 50002, 'Another user with the same UserName or Email already exists.', 1;
@@ -1562,6 +1620,21 @@ BEGIN
 
             SET @AuditAction = 'Update';
         END
+
+        -- Validate that every requested RoleId belongs to the active college tenant
+        IF EXISTS (
+            SELECT 1
+            FROM @RoleIds r
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM CMS.Roles cr
+                WHERE cr.RoleId = r.Id
+                  AND cr.TenantId = @TenantId
+                  AND cr.isDeleted = 0
+                  AND cr.active = 1
+            )
+        )
+            THROW 50004, 'AUTH_INVALID_ROLE: One or more roles do not belong to the active college tenant.', 1;
 
         -- Sync UserRoles (soft-delete removed, reactivate or insert new)
         UPDATE ur

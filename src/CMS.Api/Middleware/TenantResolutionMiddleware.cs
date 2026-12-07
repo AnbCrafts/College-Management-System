@@ -67,6 +67,13 @@ public sealed class TenantResolutionMiddleware
             var resolved = await platformService.ResolveTenantAsync(null, null, claimTenantId, context.RequestAborted)
                 ?? throw DomainException.Forbidden("College tenant is missing or inactive.", "TENANT_NOT_FOUND");
 
+            var headerSlug = context.Request.Headers["X-Tenant-Slug"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(headerSlug) &&
+                !string.Equals(headerSlug.Trim(), resolved.Slug, StringComparison.OrdinalIgnoreCase))
+            {
+                throw DomainException.Forbidden("Requested tenant header does not match authenticated college session.", "TENANT_MISMATCH");
+            }
+
             EnsureActiveTenant(resolved);
             ApplyTenant(tenantContext, resolved);
 

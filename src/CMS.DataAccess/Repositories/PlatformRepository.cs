@@ -23,6 +23,8 @@ public interface IPlatformRepository
     Task<PagedResult<TenantSummaryDto>> ListTenantsAsync(string? search, string? status, int? planId, int pageNo, int pageSize, CancellationToken ct = default);
     Task UpdateTenantStatusAsync(int tenantId, TenantUpdateStatusRequest request, int platformUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<TenantResolutionDto?> ResolveTenantAsync(string? slug, string? collegeCode, int? tenantId, CancellationToken ct = default);
+    Task<TenantPlanUsageDto?> GetTenantUsageAsync(int tenantId, CancellationToken ct = default);
+    Task<List<(long PaymentId, int TenantId, string GatewayOrderId, decimal TotalAmount)>> ListPendingPaymentsForReconcileAsync(int maxRows = 20, CancellationToken ct = default);
     Task<PlatformDashboardDto> GetDashboardAsync(CancellationToken ct = default);
     Task<(bool LockedByAnotherInstance, int AffectedCount)> RunScheduledMaintenanceAsync(string action, string workerId, CancellationToken ct = default);
 }
@@ -581,5 +583,80 @@ public sealed class PlatformRepository : IPlatformRepository
             ct);
 
         return (locked, affected);
+    }
+
+    public async Task<TenantPlanUsageDto?> GetTenantUsageAsync(int tenantId, CancellationToken ct = default)
+    {
+        TenantPlanUsageDto? usage = null;
+
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.PltTenantGetUsage,
+            [SqlHelper.Param("@TenantId", SqlDbType.Int, tenantId)],
+            async (r, token) =>
+            {
+                if (await r.ReadAsync(token))
+                {
+                    var modulesJson = r.GetNullableString("EnabledModulesJson");
+                    List<string> modules = [];
+                    if (!string.IsNullOrWhiteSpace(modulesJson))
+                    {
+                        try
+                        {
+                            modules = System.Text.Json.JsonSerializer.Deserialize<List<string>>(modulesJson) ?? [];
+                        }
+                        catch
+                        {
+                            modules = [];
+                        }
+                    }
+
+                    usage = new TenantPlanUsageDto
+                    {
+                        TenantId = r.GetInt32("TenantId"),
+                        Slug = r.GetString("Slug"),
+                        CollegeCode = r.GetString("CollegeCode"),
+                        CollegeName = r.GetString("CollegeName"),
+                        TenantStatus = r.GetString("TenantStatus"),
+                        PlanId = r.GetInt32("PlanId"),
+                        PlanCode = r.GetString("PlanCode"),
+                        PlanName = r.GetString("PlanName"),
+                        SubscriptionStartsOn = r.GetDateTime("SubscriptionStartsOn"),
+                        SubscriptionEndsOn = r.GetDateTime("SubscriptionEndsOn"),
+                        EnabledModules = modules,
+                        ActiveStudents = r.GetInt32("ActiveStudents"),
+                        MaxStudents = r.GetInt32("MaxStudents"),
+                        ActiveStaff = r.GetInt32("ActiveStaff"),
+                        MaxStaff = r.GetInt32("MaxStaff"),
+                        MaxStorageMb = r.GetInt32("MaxStorageMb")
+                    };
+                }
+            },
+            ct);
+
+        return usage;
+    }
+
+    public async Task<List<(long PaymentId, int TenantId, string GatewayOrderId, decimal TotalAmount)>> ListPendingPaymentsForReconcileAsync(
+        int maxRows = 20, CancellationToken ct = default)
+    {
+        var items = new List<(long PaymentId, int TenantId, string GatewayOrderId, decimal TotalAmount)>();
+
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.PltPaymentListPendingForReconcile,
+            [SqlHelper.Param("@MaxRows", SqlDbType.Int, maxRows)],
+            async (r, token) =>
+            {
+                while (await r.ReadAsync(token))
+                {
+                    items.Add((
+                        r.GetInt64("PaymentId"),
+                        r.GetInt32("TenantId"),
+                        r.GetString("GatewayOrderId"),
+                        r.GetDecimal("TotalAmount")));
+                }
+            },
+            ct);
+
+        return items;
     }
 }

@@ -353,6 +353,7 @@ public sealed class AuthRepository : IAuthRepository
                     {
                         UserId = reader.GetInt32("UserId"),
                         TenantId = reader.HasColumn("TenantId") ? reader.GetInt32("TenantId") : 0,
+                        TenantSlug = reader.HasColumn("TenantSlug") ? reader.GetNullableString("TenantSlug") : null,
                         UserName = reader.GetString("UserName"),
                         Email = reader.GetNullableString("Email"),
                         MustChangePassword = reader.GetBoolean("MustChangePassword"),

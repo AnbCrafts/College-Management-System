@@ -191,4 +191,16 @@ public sealed class PlatformController : ControllerBase
         await _platform.UpdateTenantStatusAsync(tenantId, request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
         return Ok(ApiResponse.Ok("College tenant updated.", HttpContext.GetTraceId()));
     }
+
+    // -------------------------------------------------------------------------
+    // College-Scoped Plan & Quota Usage
+    // -------------------------------------------------------------------------
+
+    [HttpGet("institution-profile/usage")]
+    [Authorize(Roles = "SA,MG,RG,HOD,ACC")]
+    public async Task<ActionResult<ApiResponse<TenantPlanUsageDto>>> GetCurrentTenantUsage(CancellationToken ct) =>
+        Ok(ApiResponse<TenantPlanUsageDto>.Ok(
+            await _platform.GetCurrentTenantUsageAsync(ct),
+            "College subscription usage loaded.",
+            HttpContext.GetTraceId()));
 }

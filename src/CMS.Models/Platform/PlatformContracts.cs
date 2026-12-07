@@ -123,3 +123,24 @@ public sealed class PlatformDashboardDto
     public List<PlanDistributionDto> TenantsByPlan { get; set; } = [];
     public List<PlatformAuditActivityDto> RecentActivity { get; set; } = [];
 }
+
+public sealed class TenantPlanUsageDto
+{
+    public int TenantId { get; set; }
+    public string Slug { get; set; } = string.Empty;
+    public string CollegeCode { get; set; } = string.Empty;
+    public string CollegeName { get; set; } = string.Empty;
+    public string TenantStatus { get; set; } = string.Empty;
+    public int PlanId { get; set; }
+    public string PlanCode { get; set; } = string.Empty;
+    public string PlanName { get; set; } = string.Empty;
+    public DateTime SubscriptionStartsOn { get; set; }
+    public DateTime SubscriptionEndsOn { get; set; }
+    public List<string> EnabledModules { get; set; } = [];
+    public int ActiveStudents { get; set; }
+    public int MaxStudents { get; set; }
+    public int ActiveStaff { get; set; }
+    public int MaxStaff { get; set; }
+    public long UsedStorageBytes { get; set; }
+    public int MaxStorageMb { get; set; }
+}

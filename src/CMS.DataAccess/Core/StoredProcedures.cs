@@ -21,6 +21,8 @@ public static class StoredProcedures
     public const string PltTenantListAndActivity = "CMS.usp_PLT_Tenant_ListAndActivity";
     public const string PltTenantUpdateStatus = "CMS.usp_PLT_Tenant_UpdateStatus";
     public const string PltTenantResolve = "CMS.usp_PLT_Tenant_Resolve";
+    public const string PltTenantGetUsage = "CMS.usp_PLT_Tenant_GetUsage";
+    public const string PltPaymentListPendingForReconcile = "CMS.usp_PLT_Payment_ListPendingForReconcile";
     public const string PltDashboardOverview = "CMS.usp_PLT_Dashboard_Overview";
     public const string PltWorkerRunScheduledJob = "CMS.usp_PLT_Worker_RunScheduledJob";
 

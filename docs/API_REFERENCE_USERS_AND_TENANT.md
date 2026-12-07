@@ -1,9 +1,9 @@
 # CMS Backend API Reference — Public SaaS, College & Users Side (`CMS.Web`)
 
 > **Target Frontend:** `CMS.Web` (Public SaaS Landing/Onboarding + College Subdomain Portal `{slug}.yourcms.com`)  
-> **Backend API Version:** `v1` (`CMS.Api` on `.NET 10 LTS`)  
+> **Backend API Version:** `v1` (`CMS.Api` on `.NET 10 LTS`, updated `2026-12-07`)  
 > **Serialization:** JSON `camelCase` (`System.Text.Json`, `JsonSerializerDefaults.Web`)  
-> **Total Endpoints Covered:** `187` (`2` Health / `4` health paths + `4` Public SaaS + `181` College/Tenant endpoints across 14 modules)  
+> **Total Endpoints Covered:** `192` (`4` health paths + `5` Public SaaS/Upload + `183` College/Tenant endpoints across 15 domains; see SuperAdmin endpoints in companion doc)  
 > **Companion SuperAdmin Doc:** See [API_REFERENCE_PLATFORM_SUPERADMIN.md](./API_REFERENCE_PLATFORM_SUPERADMIN.md) for `/api/v1/platform/*` endpoints.
 
 ---
@@ -33,6 +33,7 @@
 - [16. Communication (Notices, Notifications, Templates, Events & Grievances)](#16-communication-notices-notifications-templates-events--grievances)
 - [17. Student & Parent Portal](#17-student--parent-portal)
 - [18. Executive Reports, Payroll CSV & Audit Logs](#18-executive-reports-payroll-csv--audit-logs)
+- [19. Secure Binary File Uploads & Downloads](#19-secure-binary-file-uploads--downloads)
 
 ---
 
@@ -42,7 +43,7 @@
 - **Local Dev Base URL:** `http://127.0.0.1:5189` or `https://localhost:7xxx` (configurable in `launchSettings.json`)
 - **Production Base URL:** `https://api.yourcms.com`
 - **All API paths below are relative to the Base URL** (e.g., `/api/v1/auth/login`).
-- **CORS:** `Cors:AllowedOrigins` controls browser origins (also supports wildcard college subdomains like `https://*.yourcms.com`).
+- **CORS:** `Cors:AllowedOrigins` controls explicit browser origins, plus dynamic wildcard verification for `{slug}.<CMS:SaaS:RootDomain>` (and `http://*.localhost` in Development).
 
 ### 0.2 Tenant Resolution Rules
 How `TenantResolutionMiddleware` identifies the college (`TenantId`) on every request:
@@ -50,8 +51,8 @@ How `TenantResolutionMiddleware` identifies the college (`TenantId`) on every re
 | Endpoint Category | Tenant Context Source |
 |---|---|
 | `/health/*` & `/api/v1/public/*` | No tenant header required. |
-| **Authenticated** `/api/v1/*` calls | Resolved automatically from JWT claims (`tid` + live status/expiry lookup in DB). If the tenant is `Suspended`, `Expired`, or missing, **even existing valid JWTs immediately receive `403 TENANT_INACTIVE` / `SUBSCRIPTION_EXPIRED`**. |
-| **Anonymous** tenant `/api/v1/*` calls (`auth/login`, `institution-profile`, `masters/academic-years`, `masters/programs`, `admissions/*` public routes, `fees/payments/webhook/*`) | Send **`X-Tenant-Slug`** header (e.g. `anbcrafts`), or **`X-College-Code`** header, or `?tenantSlug=` / `?collegeCode=` query param, or call via subdomain (`https://anbcrafts.yourcms.com` / `http://anbcrafts.localhost`). `POST /api/v1/auth/login` also accepts `collegeCode` inside the JSON body. |
+| **Authenticated** `/api/v1/*` calls | Resolved automatically from JWT claims (`tid` + live status/expiry lookup in DB). If a mismatched `X-Tenant-Slug` header is also supplied, returns **`403 TENANT_MISMATCH`**. If the tenant is `Suspended`, `Expired`, or missing, **even existing valid JWTs immediately receive `403 TENANT_INACTIVE` / `SUBSCRIPTION_EXPIRED`**. |
+| **Anonymous** tenant `/api/v1/*` calls (`auth/login`, `auth/forgot-password`, `institution-profile`, `masters/academic-years`, `masters/programs`, `admissions/*` public routes, `fees/payments/webhook/*`) | Send **`X-Tenant-Slug`** header (e.g. `anbcrafts`), or **`X-College-Code`** header, or `?tenantSlug=` / `?collegeCode=` query param, or call via subdomain (`https://anbcrafts.yourcms.com` / `http://anbcrafts.localhost`). `POST /api/v1/auth/login` accepts either **CollegeCode or Slug** inside `collegeCode`; token-based auth calls (`verify-otp`, `resend-otp`, `refresh-token`, `reset-password`) resolve tenant scope from the token if the header is omitted. |
 
 ### 0.3 Standard Headers & Role Codes
 
@@ -146,12 +147,15 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns `ApiResponse` with `"s
 |---|---|
 | `200 OK` | Request succeeded |
 | `201 Created` | Resource created (`Location` header set) |
-| `400 Bad Request` | `VALIDATION_ERROR`, `INVALID_INPUT`, `WEAK_PASSWORD` |
+| `400 Bad Request` | `VALIDATION_ERROR`, `INVALID_INPUT`, `WEAK_PASSWORD`, `AUTH_INVALID_ROLE`, `FILE_EMPTY`, `CATEGORY_NOT_ALLOWED`, invalid file signature |
 | `401 Unauthorized` | `UNAUTHORIZED`, `INVALID_CREDENTIALS`, missing/invalid/expired JWT, or invalidated `SecurityStamp` |
-| `403 Forbidden` | `FORBIDDEN`, `TENANT_REQUIRED`, `TENANT_INACTIVE`, `SUBSCRIPTION_EXPIRED`, `ACCOUNT_INACTIVE`, role mismatch |
+| `403 Forbidden` | `FORBIDDEN`, `TENANT_REQUIRED`, `TENANT_MISMATCH`, `TENANT_INACTIVE`, `SUBSCRIPTION_EXPIRED`, `MODULE_NOT_IN_PLAN`, `PLAN_QUOTA_EXCEEDED`, `PLAN_STORAGE_QUOTA_EXCEEDED`, `ACCOUNT_INACTIVE`, role mismatch |
 | `404 Not Found` | `NOT_FOUND` (entity missing or owned by another tenant) |
 | `409 Conflict` | `CONFLICT` / concurrency `rowVersion` mismatch / duplicate key |
+| `410 Gone` | `OTP_EXPIRED` |
+| `422 Unprocessable Entity` | `FILE_MALWARE_DETECTED` or domain rule rejection |
 | `423 Locked` | `ACCOUNT_LOCKED` (after 5 failed logins) |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` (includes `Retry-After` header; `auth`: 20/min, `public-submit`: 10/min) |
 | `500 Internal Server Error` | `INTERNAL_ERROR` |
 | `503 Service Unavailable` | `DB_UNAVAILABLE` on readiness probe |
 
@@ -207,13 +211,13 @@ Used on the root landing page (`yourcms.com`) before a college signs in.
       "planId": 1,
       "code": "STARTER",
       "name": "Starter Campus",
-      "description": "Core SIS, Admissions & Fees",
-      "monthlyPriceInr": 4999.00,
-      "annualPriceInr": 49990.00,
-      "maxStudents": 1000,
-      "maxStaff": 100,
-      "maxStorageMb": 5120,
-      "enabledModulesJson": "[\"ADM\",\"SIS\",\"ATT\",\"FEE\",\"COM\"]",
+      "description": "Core Admissions, SIS, Attendance, Timetable & Fees",
+      "monthlyPriceInr": 9999.00,
+      "annualPriceInr": 99999.00,
+      "maxStudents": 1500,
+      "maxStaff": 150,
+      "maxStorageMb": 10240,
+      "enabledModulesJson": "[\"AUTH\",\"MST\",\"ADM\",\"STU\",\"FAC\",\"TT\",\"ATT\",\"EXM\",\"FEE\",\"COM\",\"POR\",\"RPT\"]",
       "isPublic": true,
       "active": true,
       "createdAt": "2026-12-03T10:00:00Z",
@@ -653,6 +657,29 @@ Used on the root landing page (`yourcms.com`) before a college signs in.
 }
 ```
   - **Response (`200 OK`):** Updated `InstitutionProfile`.
+- **`GET /api/v1/institution-profile/usage`** (`[Authorize(Roles = "SA,MG,RG,HOD,ACC")]`):
+  - **Response (`200 OK` — `data: TenantPlanUsageDto`):**
+```json
+{
+  "tenantId": 1,
+  "slug": "anbcrafts",
+  "collegeCode": "ANBCRAFTS",
+  "collegeName": "AnbCrafts Institute of Technology",
+  "tenantStatus": "Active",
+  "planId": 2,
+  "planCode": "GROWTH",
+  "planName": "Growth Campus",
+  "subscriptionStartsOn": "2026-07-01T00:00:00Z",
+  "subscriptionEndsOn": "2027-06-30T00:00:00Z",
+  "enabledModules": ["AUTH", "MST", "ADM", "STU", "FAC", "TT", "ATT", "EXM", "FEE", "LIB", "HST", "TRN", "COM", "POR", "RPT"],
+  "activeStudents": 102,
+  "maxStudents": 5000,
+  "activeStaff": 12,
+  "maxStaff": 500,
+  "usedStorageBytes": 245760,
+  "maxStorageMb": 51200
+}
+```
 
 ---
 
@@ -1151,3 +1178,16 @@ Used on the root landing page (`yourcms.com`) before a college signs in.
 | `GET /api/v1/reports/payroll-export` | `SA,RG,MG,ACC` | `academicYearId?`, `departmentId?`, `monthStart?` | `PayrollExportRow[]`: `{ employeeCode, employeeName, departmentCode, designation, employeeType, month, totalCalendarDays, workingDays, holidays, presentDays, paidLeaveDays, unpaidLopDays, payableDays }` |
 | `GET /api/v1/reports/payroll-export/csv` | `SA,RG,MG,ACC` | `academicYearId?`, `departmentId?`, `monthStart?` | **Raw binary CSV file** (`Content-Type: text/csv`, filename `CMS_Payroll_YYYY_MM.csv`) — **not wrapped in `ApiResponse<T>`** |
 | `GET /api/v1/audit-logs` | `SA,MG` | `entity?`, `entityId?`, `userId?`, `action?`, `fromDate?`, `toDate?`, `PagedRequest` | `PagedResult<AuditLogItemDto>`: `{ auditId, entity, entityId, action, oldValue, newValue, userId, actorUserName, correlationId, ipAddress, timestamp, createdBy, logs }` |
+
+---
+
+## 19. Secure Binary File Uploads & Downloads
+
+All binary uploads run outside `wwwroot` under tenant-isolated `t-{tenantId}/` storage, validating extension allowlists, magic bytes (`FileSignatureValidator`), EICAR/malware signatures (`BasicSignatureMalwareScanner` -> `422 FILE_MALWARE_DETECTED`), and `MaxStorageMb` quota (`403 PLAN_STORAGE_QUOTA_EXCEEDED`).
+
+| Endpoint | Auth | Request (`multipart/form-data` / Query) | Response |
+|---|---|---|---|
+| `POST /api/v1/files/upload` | `[Authorize]` | `?category=general` (default), `file` (`IFormFile`, request limit `12 MB`) | `201`: `FileUploadResult`: `{ storageKey, originalFileName, contentType, sizeBytes, sha256Hex, downloadUrl }` |
+| `POST /api/v1/files/public-upload` | `[AllowAnonymous]` *(Rate limit: `public-submit`)* | `?category=admission\|onboarding`, `file` (`IFormFile`, request limit `5 MB`) | `201`: `FileUploadResult` |
+| `GET /api/v1/files/{storageKey}` | `[Authorize]` | Path catch-all `storageKey` | Binary file stream with `X-Content-Type-Options: nosniff` |
+| `DELETE /api/v1/files/{storageKey}` | `SA,PSA,RG,ACC,COM,LIB` | Path catch-all `storageKey` | `200`: `ApiResponse` (`data: null`) |

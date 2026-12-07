@@ -108,12 +108,13 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
 |---|---|
 | `200 OK` | Request succeeded |
 | `201 Created` | Resource created (`Location` header set) |
-| `400 Bad Request` | `VALIDATION_ERROR`, `INVALID_INPUT`, `WEAK_PASSWORD` (e.g., weak `adminTempPassword`) |
+| `400 Bad Request` | `VALIDATION_ERROR`, `INVALID_INPUT`, `WEAK_PASSWORD`, `PLT_INVALID_PLAN` (invalid target plan or weak `adminTempPassword`) |
 | `401 Unauthorized` | `INVALID_CREDENTIALS`, missing/expired JWT, or invalidated `SecurityStamp` |
 | `403 Forbidden` | `ACCOUNT_INACTIVE`, or non-`PSA` token attempting `/api/v1/platform/*` |
 | `404 Not Found` | `NOT_FOUND` (plan, onboarding request, or tenant ID does not exist) |
 | `409 Conflict` | Duplicate approval (`Onboarding request has already been processed`), duplicate slug/college code, duplicate plan code, or `rowVersion` concurrency conflict |
 | `423 Locked` | `ACCOUNT_LOCKED` (after 5 failed platform login attempts) |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` (auth login endpoint rate-limited; includes `Retry-After`) |
 | `500 Internal Server Error` | `INTERNAL_ERROR` |
 | `503 Service Unavailable` | `DB_UNAVAILABLE` |
 
@@ -492,15 +493,17 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
   "rowVersion": "AAAAAAAAB9M="
 }
 ```
-*(Allowed `newStatus`: `"Active" | "Suspended" | "Expired" | "Archived"`. Setting `"Suspended"` or past `subscriptionEndsOn` immediately blocks both new logins and already-issued active tenant JWTs with `403 TENANT_INACTIVE` / `SUBSCRIPTION_EXPIRED`.)*
+*(Allowed `newStatus`: `"Active" | "Suspended" | "Expired" | "Archived"`. Updating `newPlanId` or `subscriptionEndsOn` syncs the active `CMS.TenantSubscriptions` record and immediately evicts tenant cache; setting `"Suspended"` or past `subscriptionEndsOn` immediately blocks both new logins and already-issued active tenant JWTs with `403 TENANT_INACTIVE` / `SUBSCRIPTION_EXPIRED`.)*
 - **Response (`200 OK`):** `ApiResponse` (`data: null`, `"message": "College tenant updated."`).
 
 ---
 
-## Appendix A. Public Discovery Endpoints (No Auth)
+## Appendix A. Public Discovery & Tenant Usage Endpoints
 
 Available anonymously for marketing/preview links or onboarding status checks (full request/response schemas in [API_REFERENCE_USERS_AND_TENANT.md](./API_REFERENCE_USERS_AND_TENANT.md#2-public-saas-plans-onboarding--tenant-discovery)):
 - `GET /api/v1/public/plans`
+- `POST /api/v1/files/public-upload?category=onboarding`
 - `POST /api/v1/public/onboarding-requests`
 - `GET /api/v1/public/onboarding-requests/{requestNo}`
 - `GET /api/v1/public/tenants/resolve?slug={slug}&collegeCode={code}`
+- Tenant-side live quota & expiry inspection (`SA,MG,RG,HOD,ACC`): `GET /api/v1/institution-profile/usage`

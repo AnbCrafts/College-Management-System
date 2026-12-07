@@ -76,8 +76,10 @@ public sealed class AuthService : IAuthService
         int? resolvedTenantId = _tenantContext is { TenantId: > 0 } ? _tenantContext.TenantId : null;
         if (!string.IsNullOrWhiteSpace(request.CollegeCode) && _platformRepo is not null)
         {
-            var tenant = await _platformRepo.ResolveTenantAsync(null, request.CollegeCode.Trim(), null, ct)
-                ?? throw DomainException.NotFound($"College code '{request.CollegeCode.Trim()}' was not found.");
+            var lookup = request.CollegeCode.Trim();
+            var tenant = await _platformRepo.ResolveTenantAsync(null, lookup, null, ct)
+                ?? await _platformRepo.ResolveTenantAsync(lookup, null, null, ct)
+                ?? throw DomainException.NotFound($"College code '{lookup}' was not found.");
 
             if (!string.Equals(tenant.Status, "Active", StringComparison.OrdinalIgnoreCase))
                 throw DomainException.Forbidden($"College '{tenant.Name}' is currently {tenant.Status}.", "TENANT_INACTIVE");
@@ -191,6 +193,9 @@ public sealed class AuthService : IAuthService
 
         var profile = await _authRepo.GetProfileAsync(userId.Value, ct)
             ?? throw DomainException.Unauthorized("Account not found.", "INVALID_CREDENTIALS");
+
+        if (_tenantContext is not null && _tenantContext.TenantId <= 0 && profile.TenantId > 0)
+            _tenantContext.SetTenant(profile.TenantId, profile.TenantSlug);
 
         await _authRepo.RecordLoginAttemptAsync(profile.UserId, profile.UserName, true, null, ipAddress, "2FA-OTP", correlationId, ct);
         return await IssueSessionAsync(profile.UserId, ipAddress, correlationId, ct);
@@ -387,7 +392,8 @@ public sealed class AuthService : IAuthService
     public async Task ChangePasswordAsync(
         int userId, string actingUserName, ChangePasswordRequest request, Guid? correlationId, CancellationToken ct = default)
     {
-        var loginRecord = await _authRepo.ValidateLoginAsync(actingUserName, ct)
+        var scopedTenantId = _tenantContext is { TenantId: > 0 } ? _tenantContext.TenantId : (int?)null;
+        var loginRecord = await _authRepo.ValidateLoginAsync(actingUserName, scopedTenantId, ct)
             ?? throw DomainException.NotFound("User not found.");
 
         if (!_hasher.VerifyPassword(request.CurrentPassword, loginRecord.User.PasswordHash))
