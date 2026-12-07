@@ -264,7 +264,7 @@ public sealed class AuthService : IAuthService
         var profile = await _authRepo.GetProfileAsync(userId.Value, ct)
             ?? throw DomainException.Unauthorized("User account is no longer available.", "INVALID_CREDENTIALS");
 
-        EnrichTenantFields(profile);
+        await EnrichTenantFieldsAsync(profile, ct);
 
         if (!profile.IsActive)
             throw DomainException.Forbidden("Account is deactivated.", "ACCOUNT_INACTIVE");
@@ -310,7 +310,7 @@ public sealed class AuthService : IAuthService
     {
         var profile = await _authRepo.GetProfileAsync(userId, ct)
             ?? throw DomainException.NotFound("Authenticated user profile not found.");
-        EnrichTenantFields(profile);
+        await EnrichTenantFieldsAsync(profile, ct);
         return profile;
     }
 
@@ -472,7 +472,7 @@ public sealed class AuthService : IAuthService
         var profile = await _authRepo.GetProfileAsync(userId, ct)
             ?? throw DomainException.Unauthorized("Unable to load user profile.", "PROFILE_LOAD_FAILED");
 
-        EnrichTenantFields(profile);
+        await EnrichTenantFieldsAsync(profile, ct);
 
         var familyId = Guid.NewGuid();
         var rawRefresh = _hasher.GenerateOpaqueToken(48);
@@ -519,13 +519,23 @@ public sealed class AuthService : IAuthService
         }
     }
 
-    private void EnrichTenantFields(AuthenticatedUserDto profile)
+    private async Task EnrichTenantFieldsAsync(AuthenticatedUserDto profile, CancellationToken ct)
     {
         if (_tenantContext is { TenantId: > 0 })
         {
             if (profile.TenantId <= 0)
                 profile.TenantId = _tenantContext.TenantId;
             profile.TenantSlug ??= _tenantContext.TenantSlug;
+            if (profile.EnabledModules.Count == 0 && _tenantContext.EnabledModules.Count > 0)
+                profile.EnabledModules.AddRange(_tenantContext.EnabledModules);
+        }
+
+        if (profile.EnabledModules.Count == 0 && _platformRepo is not null && profile.TenantId > 0)
+        {
+            var resolved = await _platformRepo.ResolveTenantAsync(null, null, profile.TenantId, ct);
+            var parsed = ParseModules(resolved?.EnabledModulesJson);
+            if (parsed is { Length: > 0 })
+                profile.EnabledModules.AddRange(parsed);
         }
     }
 

@@ -66,35 +66,46 @@
 
         @if (selExamId.HasValue && selCourseId.HasValue && selTypeId.HasValue)
         {
-            <div class="flex flex-wrap gap-2">
-                <form asp-action="LockMarks" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@selExamId" /><input type="hidden" name="courseId" value="@selCourseId" /><input type="hidden" name="examTypeId" value="@selTypeId" /><button class="cms-btn-secondary !h-8 !text-xs">Lock Course Marks</button></form>
-                <form asp-action="ApproveMarks" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@selExamId" /><input type="hidden" name="courseId" value="@selCourseId" /><input type="hidden" name="examTypeId" value="@selTypeId" /><button class="cms-btn-primary !h-8 !text-xs">Approve Course Marks</button></form>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-sm">
-                    <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-3 py-2">Student</th><th class="px-3 py-2">Status</th><th class="px-3 py-2 text-right">Save Marks</th></tr></thead>
-                    <tbody class="divide-y" style="border-color: var(--cms-border);">
-                        @foreach (var r in grid)
-                        {
-                            <tr>
-                                <td class="px-3 py-2">@r.StudentName <span class="cms-mono text-xs text-[var(--cms-text-muted)]">(@r.EnrolmentNo)</span></td>
-                                <td class="px-3 py-2 text-xs">@(r.ApprovedBy.HasValue ? "Approved" : r.IsLocked ? "Locked" : "Draft")</td>
-                                <td class="px-3 py-2 text-right">
-                                    <form asp-action="SaveMark" method="post" class="inline-flex items-center gap-2">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="examId" value="@selExamId" />
-                                        <input type="hidden" name="courseId" value="@selCourseId" />
-                                        <input type="hidden" name="examTypeId" value="@selTypeId" />
-                                        <input type="hidden" name="studentId" value="@r.StudentId" />
-                                        <input name="marksObtained" type="number" step="0.5" value="@r.MarksObtained" max="@(r.MaxMarks ?? 100)" class="cms-input !h-8 w-24 tabular-nums" />
-                                        <button type="submit" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Save</button>
-                                    </form>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+            var schedulesList = ViewBag.Schedules as List<ExamScheduleDto> ?? [];
+            var activeSchedule = schedulesList.FirstOrDefault(s => s.ExamId == selExamId && s.CourseId == selCourseId && s.ExamTypeId == selTypeId);
+            if (activeSchedule is null)
+            {
+                <div class="p-3 rounded-lg border text-xs" style="background: var(--cms-warning-soft); border-color: var(--cms-warning); color: var(--cms-warning);">
+                    No <strong>Exam Schedule</strong> exists yet for the selected exam, course, and exam type. Add it in <strong>Exam Date Sheet &amp; Schedules</strong> below before saving marks.
+                </div>
+            }
+            else
+            {
+                <div class="flex flex-wrap gap-2">
+                    <form asp-action="LockMarks" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@selExamId" /><input type="hidden" name="courseId" value="@selCourseId" /><input type="hidden" name="examTypeId" value="@selTypeId" /><button class="cms-btn-secondary !h-8 !text-xs">Lock Course Marks</button></form>
+                    <form asp-action="ApproveMarks" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@selExamId" /><input type="hidden" name="courseId" value="@selCourseId" /><input type="hidden" name="examTypeId" value="@selTypeId" /><button class="cms-btn-primary !h-8 !text-xs">Approve Course Marks</button></form>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-3 py-2">Student</th><th class="px-3 py-2">Status</th><th class="px-3 py-2 text-right">Save Marks (Max @activeSchedule.MaxMarks)</th></tr></thead>
+                        <tbody class="divide-y" style="border-color: var(--cms-border);">
+                            @foreach (var r in grid)
+                            {
+                                <tr>
+                                    <td class="px-3 py-2">@r.StudentName <span class="cms-mono text-xs text-[var(--cms-text-muted)]">(@r.EnrolmentNo)</span></td>
+                                    <td class="px-3 py-2 text-xs">@(r.ApprovedBy.HasValue ? "Approved" : r.IsLocked ? "Locked" : "Draft")</td>
+                                    <td class="px-3 py-2 text-right">
+                                        <form asp-action="SaveMark" method="post" class="inline-flex items-center gap-2">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="examId" value="@selExamId" />
+                                            <input type="hidden" name="courseId" value="@selCourseId" />
+                                            <input type="hidden" name="examTypeId" value="@selTypeId" />
+                                            <input type="hidden" name="studentId" value="@r.StudentId" />
+                                            <input name="marksObtained" type="number" step="0.5" value="@r.MarksObtained" max="@(r.MaxMarks ?? activeSchedule.MaxMarks)" class="cms-input !h-8 w-24 tabular-nums" />
+                                            <button type="submit" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Save</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         }
     </div>
 

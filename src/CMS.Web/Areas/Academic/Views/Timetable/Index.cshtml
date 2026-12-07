@@ -27,7 +27,7 @@
     {
         <form asp-action="SaveSlot" method="post" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-6 gap-2 items-end text-xs">
             @Html.AntiForgeryToken()
-            <input type="hidden" name="academicYearId" value="1" />
+            <input type="hidden" name="academicYearId" value="@(ViewBag.ActiveAcademicYearId ?? 1)" />
             <input type="hidden" name="sectionId" value="@activeSectionId" />
             <select name="dayOfWeek" class="cms-select">
                 <option value="1">Mon</option><option value="2">Tue</option><option value="3">Wed</option><option value="4">Thu</option><option value="5">Fri</option><option value="6">Sat</option>

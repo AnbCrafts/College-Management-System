@@ -300,13 +300,22 @@ BEGIN
 
         DECLARE @ReceiptSeq BIGINT;
         DECLARE @FormattedRcpSeq NVARCHAR(40);
-        EXEC CMS.usp_SYS_NextSequenceValue
-            @TenantId       = @TenantId,
-            @SequenceName   = 'ReceiptNo',
-            @ActingUserName = @ActingUserName,
-            @NextNumber     = @ReceiptSeq OUTPUT,
-            @FormattedValue = @FormattedRcpSeq OUTPUT;
-        SET @ReceiptNo = CONCAT(N'RCP-', @YearCode, N'-', RIGHT(CONCAT(N'000000', @ReceiptSeq), 6));
+        DECLARE @RcpAttempt INT = 0;
+        WHILE @RcpAttempt < 50
+        BEGIN
+            EXEC CMS.usp_SYS_NextSequenceValue
+                @TenantId       = @TenantId,
+                @SequenceName   = 'ReceiptNo',
+                @ActingUserName = @ActingUserName,
+                @NextNumber     = @ReceiptSeq OUTPUT,
+                @FormattedValue = @FormattedRcpSeq OUTPUT;
+            SET @ReceiptNo = CONCAT(N'RCP-', @YearCode, N'-', RIGHT(CONCAT(N'000000', @ReceiptSeq), 6));
+
+            IF NOT EXISTS (SELECT 1 FROM CMS.Payments WHERE TenantId = @TenantId AND ReceiptNo = @ReceiptNo)
+                BREAK;
+
+            SET @RcpAttempt = @RcpAttempt + 1;
+        END;
 
         INSERT INTO CMS.Payments (
             TenantId,

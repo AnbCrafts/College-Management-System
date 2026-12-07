@@ -111,6 +111,9 @@ BEGIN
         IF @Action <> 'Upsert'
             THROW 50004, 'Unsupported TimetableEntry action.', 1;
 
+        IF @AcademicYearId IS NULL OR @AcademicYearId <= 0
+            SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE IsActive = 1 AND isDeleted = 0;
+
         IF NOT EXISTS (SELECT 1 FROM CMS.Periods WHERE PeriodId = @PeriodId AND IsBreak = 0 AND isDeleted = 0)
             THROW 50004, 'Cannot schedule a class into a missing or break period.', 1;
 
