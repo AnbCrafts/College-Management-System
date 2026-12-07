@@ -1,0 +1,251 @@
+@using CMS.Models.Auth
+@using CMS.Models.Portal
+@using CMS.Models.Students
+@model AuthenticatedUserDto?
+@{
+    ViewData["Title"] = "My Profile";
+    ViewData["Breadcrumb"] = "Account / My Profile";
+    var dash = ViewBag.StudentDashboard as PortalDashboardDto;
+    var s360 = ViewBag.Student360 as Student360Dto;
+    var updates = ViewBag.ProfileUpdates as List<ProfileUpdateRequestDto> ?? [];
+    int? selWard = ViewBag.SelectedWardId as int?;
+    bool isStudent = User.IsInRole("STU") || User.IsInRole("PAR") || string.Equals(Model?.LinkedEntityType, "Student", StringComparison.OrdinalIgnoreCase);
+
+    var photoDoc = s360?.Documents?.FirstOrDefault(d => string.Equals(d.DocType, "Photo", StringComparison.OrdinalIgnoreCase))?.StoredPath
+                   ?? updates.FirstOrDefault(u => u.FieldName == "PhotoPath" && u.Status == "Approved")?.NewValue;
+    var fullName = s360 != null ? $"{s360.Profile.FirstName} {s360.Profile.LastName}".Trim() : (Model?.DisplayName ?? Model?.UserName ?? "User");
+    var initials = string.Concat(fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+}
+
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold">My Profile &amp; Account Details</h1>
+            <p class="text-sm text-[var(--cms-text-muted)]">Fields marked <span class="cms-mono font-semibold">Restricted</span> cannot be edited directly by the user.</p>
+        </div>
+        <div class="flex items-center gap-2">
+            @if (isStudent)
+            {
+                <a asp-area="Portal" asp-controller="StudentPortal" asp-action="Schedule" class="cms-btn-secondary text-xs">My Schedule</a>
+                <a asp-area="Portal" asp-controller="StudentPortal" asp-action="Academics" class="cms-btn-secondary text-xs">Academic Record</a>
+            }
+            <a asp-area="" asp-controller="Account" asp-action="ChangePassword" class="cms-btn-primary text-xs">Change Password</a>
+        </div>
+    </div>
+
+    @if (ViewBag.ErrorMsg is string err)
+    {
+        @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Profile")))
+    }
+
+    @if (Model != null)
+    {
+        <div class="cms-card p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-5" style="border-color: var(--cms-border);">
+                <div class="flex items-center gap-4">
+                    @if (!string.IsNullOrWhiteSpace(photoDoc))
+                    {
+                        <img src="@Url.Action("FilePreview", "Account", new { area = "", key = photoDoc })"
+                             alt="@fullName"
+                             class="w-16 h-16 rounded-full object-cover border" style="border-color: var(--cms-border);" />
+                    }
+                    else
+                    {
+                        <div class="w-16 h-16 rounded-full flex items-center justify-center text-lg font-bold shrink-0"
+                             style="background: var(--cms-primary-soft); color: var(--cms-primary);">
+                            @(string.IsNullOrEmpty(initials) ? "U" : initials)
+                        </div>
+                    }
+                    <div>
+                        <h2 class="text-lg font-bold">@fullName</h2>
+                        <div class="text-xs text-[var(--cms-text-muted)] cms-mono">@@@Model.UserName · @(s360?.Profile.EnrolmentNo ?? Model.TenantSlug)</div>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                    @foreach (var r in Model.Roles)
+                    {
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold cms-mono" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@r.RoleCode — @r.RoleName</span>
+                    }
+                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold" style="background: @(Model.IsActive ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(Model.IsActive ? "var(--cms-success)" : "var(--cms-error)");">
+                        @(Model.IsActive ? "Active" : "Inactive")
+                    </span>
+                </div>
+            </div>
+
+            @if (isStudent)
+            {
+                <form asp-area="" asp-controller="Account" asp-action="RequestPhotoUpdate" method="post" enctype="multipart/form-data"
+                      class="p-3 rounded-lg border flex flex-wrap items-center justify-between gap-3 text-xs"
+                      style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="studentId" value="@(selWard ?? s360?.Profile.StudentId ?? dash?.Student?.StudentId)" />
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="font-semibold">Profile Photo:</span>
+                        <input type="file" name="photoFile" accept="image/png,image/jpeg,image/webp" class="text-xs" required />
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input name="reason" placeholder="Reason (optional)" class="cms-input !h-8 !text-xs w-44" />
+                        <button type="submit" class="cms-btn-secondary !h-8 !px-3 !text-xs">Upload &amp; Request Change</button>
+                    </div>
+                </form>
+            }
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+                <div class="p-3 rounded border" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                    <div class="flex items-center justify-between text-[11px] text-[var(--cms-text-muted)]"><span>Full Name</span><span class="cms-mono">Restricted</span></div>
+                    <div class="font-semibold mt-1">@fullName</div>
+                </div>
+                <div class="p-3 rounded border" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                    <div class="flex items-center justify-between text-[11px] text-[var(--cms-text-muted)]"><span>Username</span><span class="cms-mono">Restricted</span></div>
+                    <div class="font-semibold cms-mono mt-1">@Model.UserName</div>
+                </div>
+                <div class="p-3 rounded border" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                    <div class="flex items-center justify-between text-[11px] text-[var(--cms-text-muted)]"><span>Email</span><span class="cms-mono">Restricted</span></div>
+                    <div class="font-semibold mt-1">@(s360?.Profile.Email ?? Model.Email ?? "—")</div>
+                </div>
+                @if (s360 != null)
+                {
+                    <div class="p-3 rounded border" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                        <div class="flex items-center justify-between text-[11px] text-[var(--cms-text-muted)]"><span>Mobile Number</span><span class="cms-mono">Restricted</span></div>
+                        <div class="font-semibold cms-mono mt-1">@(string.IsNullOrWhiteSpace(s360.Profile.Mobile) ? "—" : s360.Profile.Mobile)</div>
+                    </div>
+                    <div class="p-3 rounded border" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                        <div class="flex items-center justify-between text-[11px] text-[var(--cms-text-muted)]"><span>Date of Birth / Gender</span><span class="cms-mono">Restricted</span></div>
+                        <div class="font-semibold mt-1">@s360.DOB.ToString("dd-MMM-yyyy") · @s360.Gender</div>
+                    </div>
+                    <div class="p-3 rounded border" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                        <div class="flex items-center justify-between text-[11px] text-[var(--cms-text-muted)]"><span>Address</span><span class="cms-mono">Restricted</span></div>
+                        <div class="font-semibold mt-1">@(string.IsNullOrWhiteSpace(s360.Address) ? "—" : s360.Address)</div>
+                    </div>
+                }
+                <div class="p-3 rounded border" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                    <div class="flex items-center justify-between text-[11px] text-[var(--cms-text-muted)]"><span>Two-Factor Auth</span><span class="cms-mono">Security</span></div>
+                    <div class="font-semibold mt-1">@(Model.TwoFactorEnabled ? "Enabled" : "Disabled")</div>
+                </div>
+                <div class="p-3 rounded border" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                    <div class="flex items-center justify-between text-[11px] text-[var(--cms-text-muted)]"><span>Last Login</span><span class="cms-mono">Audit</span></div>
+                    <div class="font-semibold tabular-nums mt-1">@(Model.LastLoginOn?.ToLocalTime().ToString("dd-MMM-yyyy HH:mm") ?? "—")</div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (isStudent)
+    {
+        @if (s360 != null || dash?.Student != null)
+        {
+            <div class="cms-card p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-semibold">Academic &amp; Family Details (Restricted)</h2>
+                    <span class="text-xs cms-mono px-2 py-0.5 rounded" style="background: var(--cms-warning-soft); color: var(--cms-warning);">Admin Approval Required to Edit</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+                    <div class="p-3 rounded border" style="border-color: var(--cms-border);">
+                        <div class="text-[11px] text-[var(--cms-text-muted)]">Enrolment / Roll No</div>
+                        <div class="font-bold cms-mono mt-0.5">@(s360?.Profile.EnrolmentNo ?? dash?.Student?.EnrolmentNo) · @(s360?.Profile.RollNo ?? dash?.Student?.RollNo ?? "—")</div>
+                    </div>
+                    <div class="p-3 rounded border" style="border-color: var(--cms-border);">
+                        <div class="text-[11px] text-[var(--cms-text-muted)]">Department &amp; Program</div>
+                        <div class="font-semibold mt-0.5">@(s360?.DepartmentName ?? s360?.Profile.DepartmentCode ?? "—") · @(s360?.Profile.ProgramCode ?? dash?.Student?.ProgramCode)</div>
+                    </div>
+                    <div class="p-3 rounded border" style="border-color: var(--cms-border);">
+                        <div class="text-[11px] text-[var(--cms-text-muted)]">Semester, Batch &amp; Section</div>
+                        <div class="font-semibold mt-0.5">Sem @(s360?.Profile.CurrentSemesterNo ?? dash?.Student?.CurrentSemesterNo) · @(s360?.Profile.BatchName ?? "—") (@(s360?.Profile.SectionName ?? dash?.Student?.SectionName ?? "—"))</div>
+                    </div>
+                    <div class="p-3 rounded border" style="border-color: var(--cms-border);">
+                        <div class="text-[11px] text-[var(--cms-text-muted)]">Admission Date &amp; Status</div>
+                        <div class="font-semibold mt-0.5">@(s360?.Profile.AdmissionDate.ToString("dd-MMM-yyyy") ?? "—") · @(s360?.Profile.Status ?? dash?.Student?.Status)</div>
+                    </div>
+                </div>
+
+                <div class="pt-2">
+                    <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)] mb-2">Father / Mother / Guardian Details</div>
+                    @if (s360?.Guardians != null && s360.Guardians.Any())
+                    {
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                            @foreach (var g in s360.Guardians)
+                            {
+                                <div class="p-3 rounded border space-y-1" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                                    <div class="flex items-center justify-between">
+                                        <span class="font-bold text-sm">@g.Name</span>
+                                        <span class="px-2 py-0.5 rounded cms-mono font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@g.Relation</span>
+                                    </div>
+                                    <div class="text-[var(--cms-text-muted)]">Mobile: <strong class="cms-mono text-[var(--cms-text)]">@g.Mobile</strong> · Email: <strong class="text-[var(--cms-text)]">@(g.Email ?? "—")</strong></div>
+                                    @if (!string.IsNullOrWhiteSpace(g.Occupation))
+                                    {
+                                        <div class="text-[var(--cms-text-muted)]">Occupation: @g.Occupation</div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-xs text-[var(--cms-text-muted)]">No parent/guardian records linked yet.</p>
+                    }
+                </div>
+            </div>
+        }
+
+        <div id="change-request" class="cms-card p-6 space-y-4">
+            <div>
+                <h2 class="text-base font-semibold">Request Restricted Detail Change (College Admin Approval)</h2>
+                <p class="text-xs text-[var(--cms-text-muted)]">Submit a correction request for restricted contact, address, or parent/guardian details. Your College Admin / Registrar will review and apply it.</p>
+            </div>
+
+            <form asp-area="Portal" asp-controller="StudentPortal" asp-action="SubmitProfileUpdate" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end text-xs">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="studentId" value="@(selWard ?? s360?.Profile.StudentId ?? dash?.Student?.StudentId)" />
+                <input type="hidden" name="returnUrl" value="/Account/Profile" />
+                <div>
+                    <label class="block font-semibold mb-1">Restricted Field *</label>
+                    <select name="fieldName" class="cms-select" required>
+                        <option value="Mobile">Mobile Number</option>
+                        <option value="Email">Email Address</option>
+                        <option value="Address">Residential Address</option>
+                        <option value="GuardianMobile">Father / Mother / Guardian Mobile</option>
+                        <option value="GuardianEmail">Father / Mother / Guardian Email</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">New Value *</label>
+                    <input name="newValue" placeholder="Enter corrected value" class="cms-input" required />
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Reason for Change</label>
+                    <input name="reason" placeholder="Supporting reason..." class="cms-input" />
+                </div>
+                <button type="submit" class="cms-btn-primary">Submit Request to Admin</button>
+            </form>
+
+            @if (updates.Any())
+            {
+                <div class="overflow-x-auto pt-2">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);">
+                                <th class="px-3 py-2">Field</th>
+                                <th class="px-3 py-2">Requested Value</th>
+                                <th class="px-3 py-2">Reason</th>
+                                <th class="px-3 py-2">Status</th>
+                                <th class="px-3 py-2">Admin Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y" style="border-color: var(--cms-border);">
+                            @foreach (var u in updates)
+                            {
+                                <tr>
+                                    <td class="px-3 py-2 font-semibold cms-mono">@u.FieldName</td>
+                                    <td class="px-3 py-2">@u.NewValue</td>
+                                    <td class="px-3 py-2 text-[var(--cms-text-muted)]">@(u.Reason ?? "—")</td>
+                                    <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@u.Status</span></td>
+                                    <td class="px-3 py-2 text-[var(--cms-text-muted)]">@(u.ReviewRemarks ?? "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+</div>

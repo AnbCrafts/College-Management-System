@@ -179,7 +179,7 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
     "user": {
       "platformUserId": 1,
       "userName": "platform.admin",
-      "email": "superadmin@anbcrafts.com",
+      "email": "superadmin@academixone.com",
       "roleCode": "PSA"
     }
   },
@@ -230,8 +230,8 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
       {
         "auditId": 412,
         "tenantId": 1,
-        "collegeName": "AnbCrafts Institute of Technology",
-        "slug": "anbcrafts",
+        "collegeName": "AcademixOne Institute of Technology",
+        "slug": "academixone",
         "entity": "Students",
         "entityId": "42",
         "action": "ConfirmAdmission",
@@ -447,9 +447,9 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
     "items": [
       {
         "tenantId": 1,
-        "slug": "anbcrafts",
-        "collegeCode": "ANBCRAFTS",
-        "name": "AnbCrafts Institute of Technology",
+        "slug": "academixone",
+        "collegeCode": "ACADEMIXONE",
+        "name": "AcademixOne Institute of Technology",
         "status": "Active",
         "planId": 3,
         "planCode": "ENTERPRISE",

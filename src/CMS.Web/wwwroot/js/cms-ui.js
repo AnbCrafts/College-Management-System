@@ -34,6 +34,10 @@ window.cmsUI = (() => {
   function toggleRail() {
     const sidebar = document.getElementById('cms-sidebar');
     if (!sidebar) return;
+    if (sidebar.classList.contains('cms-glass-sidebar')) {
+      sidebar.classList.toggle('is-pinned');
+      return;
+    }
     sidebar.classList.toggle('lg:w-[260px]');
     sidebar.classList.toggle('lg:w-[68px]');
     sidebar.querySelectorAll('.cms-nav-label').forEach(el => el.classList.toggle('lg:hidden'));

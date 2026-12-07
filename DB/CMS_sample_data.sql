@@ -46,7 +46,7 @@ IF NOT EXISTS (SELECT 1 FROM CMS.Tenants WHERE TenantId = 1)
 BEGIN
     SET IDENTITY_INSERT CMS.Tenants ON;
     INSERT INTO CMS.Tenants (TenantId, Slug, CollegeCode, Name, PlanId, [Status], SubscriptionStartsOn, SubscriptionEndsOn, createdBy, logs)
-    VALUES (1, N'anbcrafts', N'ANBCRAFTS', N'AnbCrafts Institute of Technology', @EnterprisePlanId, 'Active', '2026-07-01', '2027-06-30', N'anb', N'Initial Tenant 1 seed');
+    VALUES (1, N'academixone', N'ACADEMIXONE', N'AcademixOne Institute of Technology', @EnterprisePlanId, 'Active', '2026-07-01', '2027-06-30', N'anb', N'Initial Tenant 1 seed');
     SET IDENTITY_INSERT CMS.Tenants OFF;
 END
 ELSE IF EXISTS (SELECT 1 FROM CMS.Tenants t JOIN CMS.Plans p ON p.PlanId = t.PlanId WHERE t.TenantId = 1 AND p.Code = N'STARTER')
@@ -354,7 +354,7 @@ IF NOT EXISTS (SELECT 1 FROM CMS.InstitutionProfile WHERE isDeleted = 0)
 BEGIN
     INSERT INTO CMS.InstitutionProfile (Name, Address, LogoPath, Email, Phone, Website, PrimaryColorHex, Settings, createdBy, logs)
     VALUES (
-        N'AnbCrafts Institute of Technology',
+        N'AcademixOne Institute of Technology',
         N'100 Academic Knowledge Park, Bengaluru - 560100',
         N'/assets/img/logo.png',
         N'info@cms.edu.in',

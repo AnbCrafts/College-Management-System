@@ -1,0 +1,34 @@
+/* ==========================================================================
+   React Bits LightRays (JS-CSS) — Authenticated Internal Background Effect
+   ========================================================================== */
+
+.light-rays {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.light-rays__canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.light-rays-host {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+}
+
+@media print {
+  .light-rays-host {
+    display: none !important;
+  }
+}

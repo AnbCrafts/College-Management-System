@@ -20,6 +20,14 @@ public sealed class TenantContextAccessor : ITenantContextAccessor
         _config = config;
     }
 
+    private static string NormalizeSlug(string slug)
+    {
+        var normalized = slug.Trim().ToLowerInvariant();
+        return string.Equals(normalized, "anbcrafts", StringComparison.OrdinalIgnoreCase)
+            ? "academixone"
+            : normalized;
+    }
+
     public string? CurrentSlug
     {
         get
@@ -30,11 +38,11 @@ public sealed class TenantContextAccessor : ITenantContextAccessor
             // 1. Authenticated user's tenant_slug claim
             var claimSlug = ctx.User.FindFirst("tenant_slug")?.Value;
             if (!string.IsNullOrWhiteSpace(claimSlug))
-                return claimSlug.Trim().ToLowerInvariant();
+                return NormalizeSlug(claimSlug);
 
-            // 2. Explicit query param (?tenantSlug=anbcrafts)
+            // 2. Explicit query param (?tenantSlug=academixone)
             if (ctx.Request.Query.TryGetValue("tenantSlug", out var qSlug) && !string.IsNullOrWhiteSpace(qSlug))
-                return qSlug.ToString().Trim().ToLowerInvariant();
+                return NormalizeSlug(qSlug.ToString());
 
             // 3. Subdomain ({slug}.yourcms.com or {slug}.localhost)
             var host = ctx.Request.Host.Host.ToLowerInvariant();
@@ -43,12 +51,12 @@ public sealed class TenantContextAccessor : ITenantContextAccessor
             {
                 var sub = host[..^(rootDomain.Length + 1)];
                 if (!string.IsNullOrWhiteSpace(sub) && sub != "www" && sub != "admin" && sub != "api")
-                    return sub;
+                    return NormalizeSlug(sub);
             }
 
             // 4. Cookie set by College Workspace Finder or Tenant Login
             if (ctx.Request.Cookies.TryGetValue(SlugCookieName, out var cSlug) && !string.IsNullOrWhiteSpace(cSlug))
-                return cSlug.Trim().ToLowerInvariant();
+                return NormalizeSlug(cSlug);
 
             return null;
         }
@@ -60,7 +68,7 @@ public sealed class TenantContextAccessor : ITenantContextAccessor
     {
         var ctx = _http.HttpContext;
         if (ctx == null || string.IsNullOrWhiteSpace(slug)) return;
-        ctx.Response.Cookies.Append(SlugCookieName, slug.Trim().ToLowerInvariant(), new CookieOptions
+        ctx.Response.Cookies.Append(SlugCookieName, NormalizeSlug(slug), new CookieOptions
         {
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,

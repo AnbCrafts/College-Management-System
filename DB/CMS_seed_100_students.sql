@@ -1,5 +1,5 @@
 /* ============================================================================
-   AnbCrafts CMS — 100-Student Multi-Role Test Data Seed (TenantId = 1)
+   AcademixOne CMS — 100-Student Multi-Role Test Data Seed (TenantId = 1)
    Idempotent script populating 100 students + linked records across every module
    (Admissions, Enrollments, Attendance, Exams/Marks, Fees/Payments, Library,
     Hostels, Transport, Domain-Scoped Grievances) for role testing.
@@ -84,7 +84,7 @@ BEGIN TRY
         l.ln,
         DATEADD(DAY, -(n.n * 19), CAST('2007-06-15' AS DATE)),
         CASE WHEN n.n % 2 = 0 THEN 'Female' ELSE 'Male' END,
-        CONCAT(N'student.', 100 + n.n, N'@anbcrafts.edu.in'),
+        CONCAT(N'student.', 100 + n.n, N'@academixone.edu.in'),
         CONCAT(N'98', RIGHT(CONCAT(N'00000000', 10000000 + n.n * 73), 8)),
         CONCAT(n.n, N' Campus Hostel / City Residency, Pune'),
         CASE WHEN n.n <= 80 THEN @ProgCse ELSE @ProgMba END,

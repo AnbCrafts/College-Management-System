@@ -6539,7 +6539,7 @@ BEGIN
     DECLARE @StarterPlanId INT = (SELECT TOP (1) PlanId FROM CMS.Plans WHERE Code = N'STARTER' AND isDeleted = 0 ORDER BY PlanId);
     SET IDENTITY_INSERT CMS.Tenants ON;
     INSERT INTO CMS.Tenants (TenantId, Slug, CollegeCode, Name, PlanId, [Status], SubscriptionStartsOn, SubscriptionEndsOn, createdBy, logs)
-    VALUES (1, N'anbcrafts', N'ANBCRAFTS', N'AnbCrafts Institute of Technology', @StarterPlanId, 'Active', '2026-07-01', '2027-06-30', N'anb', N'Baseline Tenant 1 seed');
+    VALUES (1, N'academixone', N'ACADEMIXONE', N'AcademixOne Institute of Technology', @StarterPlanId, 'Active', '2026-07-01', '2027-06-30', N'anb', N'Baseline Tenant 1 seed');
     SET IDENTITY_INSERT CMS.Tenants OFF;
 END
 GO

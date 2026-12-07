@@ -22,7 +22,7 @@ public sealed class PublicApplyController : Controller
     public async Task<IActionResult> Index(CancellationToken ct)
     {
         if (_tenant.IsRootSaas)
-            _tenant.SetSlugCookie("anbcrafts");
+            _tenant.SetSlugCookie("academixone");
 
         await LoadDropdownsAsync(ct);
         return View(new PublicApplicationRequest());

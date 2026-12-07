@@ -2,7 +2,7 @@
    AcademixOne Multi-Tenant Demo Seed Script (3 Colleges x 3 SaaS Plans)
    ----------------------------------------------------------------------------
    Colleges:
-     1. anbcrafts  (ANBCRAFTS)  -> ENTERPRISE (PlanId = 3) [all modules + BIO]
+     1. academixone  (ACADEMIXONE)  -> ENTERPRISE (PlanId = 3) [all modules + BIO]
      2. mitpune    (MITPUNE)    -> GROWTH     (PlanId = 2) [LIB, HST, TRN; blocks BIO]
      3. vidyapeeth (VIDYAPEETH) -> STARTER    (PlanId = 1) [core only; blocks LIB, HST, TRN, BIO]
 
@@ -18,7 +18,7 @@ SET QUOTED_IDENTIFIER ON;
 GO
 
 /* ============================================================================
-   TENANT 1: anbcrafts (ANBCRAFTS) - ENTERPRISE PLAN (Enrichment)
+   TENANT 1: academixone (ACADEMIXONE) - ENTERPRISE PLAN (Enrichment)
    ============================================================================ */
 SET NOCOUNT ON;
 SET QUOTED_IDENTIFIER ON;
@@ -32,7 +32,7 @@ BEGIN TRY
     DECLARE @T1_PassHash NVARCHAR(200) = N'PBKDF2-SHA256$600000$ma096c7YfxRUaIFyJIWevw==$weO4VeyJ7o+shFr5pK2dPM1zj6F+TXspahBY5dC8KpE=';
     DECLARE @T1_PlanEnt INT = (SELECT PlanId FROM CMS.Plans WHERE Code = 'ENTERPRISE' AND isDeleted = 0);
 
-    -- Ensure ANBCRAFTS is active on ENTERPRISE
+    -- Ensure ACADEMIXONE is active on ENTERPRISE
     UPDATE CMS.Tenants
     SET PlanId = @T1_PlanEnt, Status = 'Active', updatedBy = N'seed', updatedAt = SYSUTCDATETIME()
     WHERE TenantId = @T1 AND PlanId <> @T1_PlanEnt;
@@ -1347,6 +1347,6 @@ SELECT
     (SELECT COUNT(*) FROM CMS.BiometricSyncLogs bio WHERE bio.TenantId = t.TenantId AND bio.isDeleted = 0) AS BioLogs
 FROM CMS.Tenants t
 JOIN CMS.Plans p ON p.PlanId = t.PlanId
-WHERE t.Slug IN (N'anbcrafts', N'mitpune', N'vidyapeeth') AND t.isDeleted = 0
+WHERE t.Slug IN (N'academixone', N'mitpune', N'vidyapeeth') AND t.isDeleted = 0
 ORDER BY t.TenantId;
 GO

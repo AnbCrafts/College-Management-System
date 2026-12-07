@@ -1198,6 +1198,9 @@ GO
       - CMS.Users (Read)
       - CMS.AuditLog (Insert)
    ============================================================================ */
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
 CREATE OR ALTER PROCEDURE CMS.usp_STU_ProfileUpdateRequest_SubmitList
     @Action            VARCHAR(20),
     @StudentId         INT = NULL,
@@ -1320,6 +1323,32 @@ BEGIN
             N'Profile update request submitted', @CorrelationId
         );
         SET @RequestId = SCOPE_IDENTITY();
+
+        DECLARE @StuLabel NVARCHAR(200);
+        SELECT @StuLabel = CONCAT(s.FirstName, N' ', s.LastName, N' (', s.EnrolmentNo, N')')
+        FROM CMS.Students s
+        WHERE s.StudentId = @StudentId AND s.isDeleted = 0;
+
+        INSERT INTO CMS.Notifications (TenantId, UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
+        SELECT DISTINCT
+            @TenantId,
+            u.UserId,
+            'InApp',
+            CONCAT(N'Approval Request: ', @FieldName),
+            LEFT(CONCAT(COALESCE(@StuLabel, N'A student'), N' requested to change ', @FieldName, N' to "', @NewValue, N'"', CASE WHEN NULLIF(LTRIM(RTRIM(@Reason)), N'') IS NOT NULL THEN CONCAT(N' — Reason: ', @Reason) ELSE N'' END), 1000),
+            CONCAT(N'PUR:', @RequestId, N':', u.UserId),
+            'Sent',
+            @ActingUserName,
+            @Now,
+            N'Student profile update request notification',
+            @CorrelationId
+        FROM CMS.Users u
+        JOIN CMS.UserRoles ur ON ur.UserId = u.UserId AND ur.isDeleted = 0
+        JOIN CMS.Roles r ON r.RoleId = ur.RoleId AND r.isDeleted = 0
+        WHERE u.TenantId = @TenantId
+          AND u.IsActive = 1
+          AND u.isDeleted = 0
+          AND r.RoleCode IN ('SA', 'RG', 'MG');
 
         INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
         VALUES (@TenantId,

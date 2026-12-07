@@ -150,7 +150,7 @@ public sealed class PlatformAndTenantTests
             {
                 PlatformUserId = 1,
                 UserName = "platform.admin",
-                Email = "superadmin@anbcrafts.com",
+                Email = "superadmin@academixone.com",
                 PasswordHash = _hasher.HashPassword("Platform@123"),
                 RoleCode = "PSA",
                 IsActive = true,
@@ -364,7 +364,7 @@ public sealed class PlatformAndTenantTests
         {
             UserName = "stu.ananya",
             Password = "SuperSecretPassword123",
-            CollegeCode = "ANBCRAFTS"
+            CollegeCode = "ACADEMIXONE"
         };
 
         var matched = policy.TryDestructure(payload, new DummyLogPropFactory(), out var result);
@@ -373,7 +373,7 @@ public sealed class PlatformAndTenantTests
         Assert.DoesNotContain("SuperSecretPassword123", rendered);
         Assert.Contains("[REDACTED]", rendered);
         Assert.Contains("stu.ananya", rendered);
-        Assert.Contains("ANBCRAFTS", rendered);
+        Assert.Contains("ACADEMIXONE", rendered);
     }
 
     private sealed class DummyLogPropFactory : Serilog.Core.ILogEventPropertyValueFactory

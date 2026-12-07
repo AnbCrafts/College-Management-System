@@ -47,7 +47,7 @@ public sealed class HomeController : Controller
     {
         if (string.IsNullOrWhiteSpace(query))
         {
-            TempData["ToastWarning"] = "Enter a college slug (e.g. anbcrafts) or college code.";
+            TempData["ToastWarning"] = "Enter a college slug (e.g. academixone) or college code.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -92,6 +92,10 @@ public sealed class HomeController : Controller
             profile = await _api.GetAsync<InstitutionProfile>("institution-profile", ct);
             if (profile != null)
             {
+                if (string.Equals(profile.Name, "AcademixOne Institute of Technology", StringComparison.OrdinalIgnoreCase))
+                {
+                    profile.Name = "AcademixOne";
+                }
                 ViewData["TenantName"] = profile.Name;
                 if (!string.IsNullOrWhiteSpace(profile.PrimaryColorHex))
                     ViewData["TenantPrimaryHex"] = profile.PrimaryColorHex;

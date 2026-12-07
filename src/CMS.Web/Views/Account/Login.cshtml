@@ -6,7 +6,7 @@
     var showDevSwitcher = (ViewBag.IsDev as bool?) ?? HostEnv.IsDevelopment();
     var defaultSlug = !string.IsNullOrWhiteSpace(Model?.CollegeCode)
         ? Model.CollegeCode
-        : (ViewBag.DefaultCollegeCode as string ?? "anbcrafts");
+        : (ViewBag.DefaultCollegeCode as string ?? "academixone");
 }
 <div class="py-10 px-4 sm:px-6 space-y-8">
     <div class="max-w-5xl mx-auto nexus-login-wrap">
@@ -16,8 +16,13 @@
             <div id="nexus3dStage" class="lg:col-span-6 nexus-3d-stage px-4 py-8">
                 <div id="nexusOrbitScene" class="nexus-orbit-scene mb-6">
                     <div class="nexus-floor-glow" aria-hidden="true"></div>
-                    <div class="nexus-orbit-ring nexus-orbit-ring--lg" aria-hidden="true"></div>
-                    <div class="nexus-orbit-ring nexus-orbit-ring--sm" aria-hidden="true"></div>
+                    <svg id="nexusOrbitSvg" class="nexus-orbit-svg" viewBox="-200 -150 400 300" aria-hidden="true">
+                        <path class="nexus-orbit-path" />
+                        <path class="nexus-orbit-path nexus-orbit-path--alt" />
+                        <path class="nexus-orbit-path" />
+                        <path class="nexus-orbit-path nexus-orbit-path--alt" />
+                        <path class="nexus-orbit-path" />
+                    </svg>
 
                     <div class="nexus-core-orb">
                         @await Html.PartialAsync("_BrandLogo", 42)
@@ -90,7 +95,7 @@
                             </label>
                             <div class="nexus-input-wrap">
                                 <span class="nexus-input-icon"><i data-lucide="building-2" class="w-4 h-4"></i></span>
-                                <input asp-for="CollegeCode" class="nexus-input cms-mono" placeholder="e.g. anbcrafts" />
+                                <input asp-for="CollegeCode" class="nexus-input cms-mono" placeholder="e.g. academixone" />
                             </div>
                         </div>
 
@@ -178,63 +183,127 @@
             attachTilt(stage, 4.5);
             attachTilt(card, 3.0);
 
-            // Smooth circular/elliptical 3D orbit + drag-to-spin for Nexus icon tiles
+            // 5 individual 3D tilted orbital paths (1 icon per path, distinct speeds) + cursor parallax & drag
             var orbitScene = document.getElementById('nexusOrbitScene');
-            if (orbitScene) {
+            var orbitSvg = document.getElementById('nexusOrbitSvg');
+            if (orbitScene && orbitSvg) {
                 var tiles = Array.prototype.slice.call(orbitScene.querySelectorAll('.nexus-float-tile'));
-                var count = tiles.length;
-                var angleOffset = -Math.PI / 2;
-                var speed = 0.00042; // radians per ms
-                var paused = false;
-                var dragging = false;
-                var lastX = 0;
+                var pathEls = Array.prototype.slice.call(orbitSvg.querySelectorAll('.nexus-orbit-path'));
+                var orbits = [
+                    { radius: 146, tiltX: 1.05, tiltZ: -0.32, speed: 0.00058, angle: 0.2 },
+                    { radius: 122, tiltX: 0.92, tiltZ: 0.44, speed: -0.00044, angle: 1.7 },
+                    { radius: 162, tiltX: 1.18, tiltZ: 0.22, speed: 0.00072, angle: 3.1 },
+                    { radius: 108, tiltX: 0.85, tiltZ: -0.56, speed: -0.00035, angle: 4.5 },
+                    { radius: 136, tiltX: 1.12, tiltZ: 0.72, speed: 0.00049, angle: 5.4 }
+                ];
+
+                var yaw = 0, pitch = 0, targetYaw = 0, targetPitch = 0;
+                var hoverYaw = 0, hoverPitch = 0;
+                var dragging = false, lastX = 0, lastY = 0;
                 var lastTime = performance.now();
                 var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                var FOV = 460;
 
-                function renderOrbit(now) {
-                    var dt = now - lastTime;
-                    lastTime = now;
-                    if (!reducedMotion && !paused && !dragging) {
-                        angleOffset += dt * speed;
-                    }
-                    var w = orbitScene.clientWidth || 390;
-                    var rx = Math.min(166, Math.max(122, w * 0.425));
-                    var ry = Math.round(rx * 0.56);
-                    for (var i = 0; i < count; i++) {
-                        var theta = angleOffset + (i * Math.PI * 2) / count;
-                        var x = Math.cos(theta) * rx;
-                        var y = Math.sin(theta) * ry;
-                        var depth = (Math.sin(theta) + 1) * 0.5; // 0 (back) -> 1 (front)
-                        var scale = 0.90 + depth * 0.18;
-                        var opacity = 0.88 + depth * 0.12;
-                        var tile = tiles[i];
-                        tile.style.transform = 'translate(-50%, -50%) translate3d(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px, 0) scale(' + scale.toFixed(3) + ')';
-                        tile.style.zIndex = depth >= 0.5 ? '5' : '4';
-                        tile.style.opacity = opacity.toFixed(2);
-                    }
-                    if (!reducedMotion) {
-                        requestAnimationFrame(renderOrbit);
-                    }
+                function projectPoint(o, theta, sysYaw, sysPitch) {
+                    var x0 = Math.cos(theta) * o.radius;
+                    var y0 = Math.sin(theta) * o.radius;
+                    // Tilt orbit plane in 3D: rotateX(tiltX) then rotateZ(tiltZ)
+                    var y1 = y0 * Math.cos(o.tiltX);
+                    var z1 = y0 * Math.sin(o.tiltX);
+                    var cz = Math.cos(o.tiltZ), sz = Math.sin(o.tiltZ);
+                    var x2 = x0 * cz - y1 * sz;
+                    var y2 = x0 * sz + y1 * cz;
+                    var z2 = z1;
+                    // Apply user cursor/drag 3D rotation (yaw around Y, pitch around X)
+                    var cy = Math.cos(sysYaw), sy = Math.sin(sysYaw);
+                    var x3 = x2 * cy + z2 * sy;
+                    var z3 = -x2 * sy + z2 * cy;
+                    var cp = Math.cos(sysPitch), sp = Math.sin(sysPitch);
+                    var y4 = y2 * cp - z3 * sp;
+                    var z4 = y2 * sp + z3 * cp;
+                    var scale = FOV / (FOV - z4);
+                    return { x: x3 * scale, y: y4 * scale, z: z4, scale: scale };
                 }
 
-                tiles.forEach(function (t) {
-                    t.addEventListener('mouseenter', function () { paused = true; });
-                    t.addEventListener('mouseleave', function () { paused = false; });
+                function renderOrbit(now) {
+                    var dt = Math.min(48, now - lastTime);
+                    lastTime = now;
+
+                    // Smoothly ease current 3D view rotation toward drag + hover target
+                    var goalYaw = targetYaw + hoverYaw;
+                    var goalPitch = targetPitch + hoverPitch;
+                    yaw += (goalYaw - yaw) * 0.12;
+                    pitch += (goalPitch - pitch) * 0.12;
+
+                    for (var i = 0; i < orbits.length; i++) {
+                        var o = orbits[i];
+                        if (!reducedMotion) {
+                            o.angle += dt * o.speed;
+                        }
+
+                        // Update 3D projected SVG path for this orbit
+                        if (pathEls[i]) {
+                            var d = '';
+                            var segs = 48;
+                            for (var s = 0; s <= segs; s++) {
+                                var p = projectPoint(o, (s / segs) * Math.PI * 2, yaw, pitch);
+                                d += (s === 0 ? 'M' : 'L') + p.x.toFixed(1) + ' ' + p.y.toFixed(1);
+                            }
+                            pathEls[i].setAttribute('d', d + 'Z');
+                        }
+
+                        // Position the single icon on this orbit
+                        var tile = tiles[i];
+                        if (tile) {
+                            var pt = projectPoint(o, o.angle, yaw, pitch);
+                            var depthNorm = Math.max(0, Math.min(1, (pt.z + 150) / 300));
+                            var tileScale = 0.78 + depthNorm * 0.34;
+                            var opacity = 0.68 + depthNorm * 0.32;
+                            tile.style.transform = 'translate(-50%, -50%) translate3d(' + pt.x.toFixed(1) + 'px, ' + pt.y.toFixed(1) + 'px, 0) scale(' + tileScale.toFixed(3) + ')';
+                            tile.style.zIndex = pt.z >= 0 ? '12' : '4';
+                            tile.style.opacity = opacity.toFixed(2);
+                        }
+                    }
+
+                    requestAnimationFrame(renderOrbit);
+                }
+
+                orbitScene.addEventListener('pointermove', function (e) {
+                    var r = orbitScene.getBoundingClientRect();
+                    if (dragging) {
+                        targetYaw += (e.clientX - lastX) * 0.011;
+                        targetPitch = Math.max(-0.65, Math.min(0.65, targetPitch + (e.clientY - lastY) * 0.008));
+                        lastX = e.clientX;
+                        lastY = e.clientY;
+                    } else {
+                        var nx = (e.clientX - r.left) / r.width - 0.5;
+                        var ny = (e.clientY - r.top) / r.height - 0.5;
+                        hoverYaw = nx * 0.38;
+                        hoverPitch = -ny * 0.28;
+                    }
+                });
+
+                orbitScene.addEventListener('mouseleave', function () {
+                    if (!dragging) {
+                        hoverYaw = 0;
+                        hoverPitch = 0;
+                    }
                 });
 
                 orbitScene.addEventListener('pointerdown', function (e) {
                     dragging = true;
+                    orbitScene.classList.add('is-dragging');
                     lastX = e.clientX;
+                    lastY = e.clientY;
                     if (orbitScene.setPointerCapture) orbitScene.setPointerCapture(e.pointerId);
                 });
-                orbitScene.addEventListener('pointermove', function (e) {
-                    if (!dragging) return;
-                    var dx = e.clientX - lastX;
-                    lastX = e.clientX;
-                    angleOffset += dx * 0.012;
-                });
-                orbitScene.addEventListener('pointerup', function () { dragging = false; });
-                orbitScene.addEventListener('pointercancel', function () { dragging = false; });
+
+                var endDrag = function () {
+                    dragging = false;
+                    orbitScene.classList.remove('is-dragging');
+                };
+                orbitScene.addEventListener('pointerup', endDrag);
+                orbitScene.addEventListener('pointercancel', endDrag);
 
                 requestAnimationFrame(renderOrbit);
             }
@@ -300,7 +369,7 @@
                 if (!mainSlugInput || !hiddenSlugInput) return;
 
                 function syncSlug() {
-                    var val = (mainSlugInput.value || '').trim() || 'anbcrafts';
+                    var val = (mainSlugInput.value || '').trim() || 'academixone';
                     hiddenSlugInput.value = val;
                     if (slugPreview) slugPreview.textContent = val;
                 }

@@ -83,9 +83,20 @@
     </div>
 }
 
-<div class="cms-card p-5 space-y-3 mt-4">
-    <h2 class="text-base font-semibold">Profile Update Requests (@updates.Count)</h2>
-    @if (User.IsInRole("SA") || User.IsInRole("STU") || User.IsInRole("PAR"))
+<div id="approval-queue" class="cms-card p-5 space-y-3 mt-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-semibold">
+            @if (User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG"))
+            {
+                <span>Student Request Approvals (@queue.Count Pending)</span>
+            }
+            else
+            {
+                <span>Profile Update Requests (@updates.Count)</span>
+            }
+        </h2>
+    </div>
+    @if (User.IsInRole("STU") || User.IsInRole("PAR"))
     {
         <form asp-action="SubmitProfileUpdate" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
             @Html.AntiForgeryToken()
@@ -96,13 +107,27 @@
             <button type="submit" class="cms-btn-primary">Submit Request</button>
         </form>
     }
+    @if ((User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG")) && queue.Count == 0)
+    {
+        <p class="text-xs" style="color: var(--cms-text-muted);">No pending student profile update requests right now.</p>
+    }
     @foreach (var q in queue)
     {
-        <div class="p-2 rounded border text-xs flex justify-between items-center" style="border-color: var(--cms-border);">
-            <span><strong>@q.EnrolmentNo</strong> — @q.FieldName: @q.OldValue → @q.NewValue</span>
-            <div class="flex gap-1">
-                <form asp-action="DecideProfileUpdate" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@q.RequestId" /><input type="hidden" name="decision" value="Approved" /><button class="cms-btn-primary !h-7 !px-2 !text-xs">Approve</button></form>
-                <form asp-action="DecideProfileUpdate" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@q.RequestId" /><input type="hidden" name="decision" value="Rejected" /><button class="cms-btn-danger !h-7 !px-2 !text-xs">Reject</button></form>
+        var qrv = q.RowVersion != null ? Convert.ToBase64String(q.RowVersion) : "";
+        <div class="p-3 rounded-lg border text-xs flex flex-wrap justify-between items-center gap-3" style="border-color: var(--cms-border);">
+            <div>
+                <div class="font-semibold">@q.StudentName (@q.EnrolmentNo) &mdash; <span class="cms-mono">@q.FieldName</span></div>
+                <div style="color: var(--cms-text-muted);">@(string.IsNullOrWhiteSpace(q.OldValue) ? "—" : q.OldValue) &rarr; <strong>@q.NewValue</strong> @(!string.IsNullOrWhiteSpace(q.Reason) ? $"({q.Reason})" : "")</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <form asp-action="DecideProfileUpdate" method="post" class="inline-flex items-center gap-1.5">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@q.RequestId" />
+                    <input type="hidden" name="rowVersionBase64" value="@qrv" />
+                    <input name="reviewRemarks" placeholder="Remarks (required to reject)" class="cms-input !h-7 !text-xs w-44" />
+                    <button name="decision" value="Approved" class="cms-btn-primary !h-7 !px-3 !text-xs">Approve</button>
+                    <button name="decision" value="Rejected" class="cms-btn-danger !h-7 !px-3 !text-xs">Reject</button>
+                </form>
             </div>
         </div>
     }
