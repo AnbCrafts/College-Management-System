@@ -14,7 +14,7 @@
 
             <!-- Left: Nexus 3D Floating Icon Constellation & Headline -->
             <div id="nexus3dStage" class="lg:col-span-6 nexus-3d-stage px-4 py-8">
-                <div class="nexus-orbit-scene mb-6">
+                <div id="nexusOrbitScene" class="nexus-orbit-scene mb-6">
                     <div class="nexus-floor-glow" aria-hidden="true"></div>
                     <div class="nexus-orbit-ring nexus-orbit-ring--lg" aria-hidden="true"></div>
                     <div class="nexus-orbit-ring nexus-orbit-ring--sm" aria-hidden="true"></div>
@@ -23,19 +23,19 @@
                         @await Html.PartialAsync("_BrandLogo", 42)
                     </div>
 
-                    <div class="nexus-float-tile" style="top: 10%; left: 10%; animation-delay: 0s;" title="Tenant RLS">
+                    <div class="nexus-float-tile" title="Tenant RLS">
                         <i data-lucide="shield-check" class="w-5 h-5 text-cyan-400"></i>
                     </div>
-                    <div class="nexus-float-tile" style="top: 4%; left: 43%; animation-delay: 0.7s;" title="SQL Server">
+                    <div class="nexus-float-tile" title="SQL Server">
                         <i data-lucide="database" class="w-5 h-5 text-blue-400"></i>
                     </div>
-                    <div class="nexus-float-tile" style="top: 16%; right: 8%; animation-delay: 1.4s;" title="CBCS Exams">
+                    <div class="nexus-float-tile" title="CBCS Exams">
                         <i data-lucide="award" class="w-5 h-5 text-indigo-400"></i>
                     </div>
-                    <div class="nexus-float-tile" style="bottom: 18%; left: 6%; animation-delay: 1.1s;" title="SIS 360">
+                    <div class="nexus-float-tile" title="SIS 360">
                         <i data-lucide="graduation-cap" class="w-5 h-5 text-emerald-400"></i>
                     </div>
-                    <div class="nexus-float-tile" style="bottom: 14%; right: 12%; animation-delay: 2.0s;" title="2FA Security">
+                    <div class="nexus-float-tile" title="2FA Security">
                         <i data-lucide="key-round" class="w-5 h-5 text-sky-400"></i>
                     </div>
                 </div>
@@ -177,6 +177,67 @@
             };
             attachTilt(stage, 4.5);
             attachTilt(card, 3.0);
+
+            // Smooth circular/elliptical 3D orbit + drag-to-spin for Nexus icon tiles
+            var orbitScene = document.getElementById('nexusOrbitScene');
+            if (orbitScene) {
+                var tiles = Array.prototype.slice.call(orbitScene.querySelectorAll('.nexus-float-tile'));
+                var count = tiles.length;
+                var angleOffset = -Math.PI / 2;
+                var speed = 0.00042; // radians per ms
+                var paused = false;
+                var dragging = false;
+                var lastX = 0;
+                var lastTime = performance.now();
+                var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+                function renderOrbit(now) {
+                    var dt = now - lastTime;
+                    lastTime = now;
+                    if (!reducedMotion && !paused && !dragging) {
+                        angleOffset += dt * speed;
+                    }
+                    var w = orbitScene.clientWidth || 390;
+                    var rx = Math.min(166, Math.max(122, w * 0.425));
+                    var ry = Math.round(rx * 0.56);
+                    for (var i = 0; i < count; i++) {
+                        var theta = angleOffset + (i * Math.PI * 2) / count;
+                        var x = Math.cos(theta) * rx;
+                        var y = Math.sin(theta) * ry;
+                        var depth = (Math.sin(theta) + 1) * 0.5; // 0 (back) -> 1 (front)
+                        var scale = 0.90 + depth * 0.18;
+                        var opacity = 0.88 + depth * 0.12;
+                        var tile = tiles[i];
+                        tile.style.transform = 'translate(-50%, -50%) translate3d(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px, 0) scale(' + scale.toFixed(3) + ')';
+                        tile.style.zIndex = depth >= 0.5 ? '5' : '4';
+                        tile.style.opacity = opacity.toFixed(2);
+                    }
+                    if (!reducedMotion) {
+                        requestAnimationFrame(renderOrbit);
+                    }
+                }
+
+                tiles.forEach(function (t) {
+                    t.addEventListener('mouseenter', function () { paused = true; });
+                    t.addEventListener('mouseleave', function () { paused = false; });
+                });
+
+                orbitScene.addEventListener('pointerdown', function (e) {
+                    dragging = true;
+                    lastX = e.clientX;
+                    if (orbitScene.setPointerCapture) orbitScene.setPointerCapture(e.pointerId);
+                });
+                orbitScene.addEventListener('pointermove', function (e) {
+                    if (!dragging) return;
+                    var dx = e.clientX - lastX;
+                    lastX = e.clientX;
+                    angleOffset += dx * 0.012;
+                });
+                orbitScene.addEventListener('pointerup', function () { dragging = false; });
+                orbitScene.addEventListener('pointercancel', function () { dragging = false; });
+
+                requestAnimationFrame(renderOrbit);
+            }
         })();
     </script>
 
