@@ -3,10 +3,17 @@
     ViewData["Title"] = "Faculty & Staff";
     ViewData["Breadcrumb"] = "Academics / Faculty";
     var baseUrl = Url.Action("Index") ?? "/Academic/Staff";
+    var allocations = (List<SubjectAllocationViewDto>)(ViewBag.Allocations ?? new List<SubjectAllocationViewDto>());
+    var courses = (List<Courses>)(ViewBag.Courses ?? new List<Courses>());
+    var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
+    var years = (List<AcademicYears>)(ViewBag.Years ?? new List<AcademicYears>());
+    var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId ?? 1;
+    var canAlloc = User.IsInRole("SA") || User.IsInRole("HOD");
 }
-<div class="space-y-5">
+<div class="space-y-6">
     <h1 class="text-2xl font-bold">Faculty &amp; Staff Directory</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
     <div class="cms-card overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-sm">
@@ -25,5 +32,33 @@
             </table>
         </div>
         @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
+    </div>
+
+    <div class="cms-card p-5 space-y-4">
+        <h2 class="text-base font-semibold">Subject Allocations (@allocations.Count)</h2>
+        @if (canAlloc)
+        {
+            <form asp-action="AssignAllocation" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end text-xs">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="academicYearId" value="@activeYearId" />
+                <select name="employeeId" class="cms-select">@foreach (var f in Model.Items) { <option value="@f.EmployeeId">@f.FirstName @f.LastName</option> }</select>
+                <select name="courseId" class="cms-select">@foreach (var c in courses) { <option value="@c.CourseId">@c.Code</option> }</select>
+                <select name="sectionId" class="cms-select">@foreach (var s in sections) { <option value="@s.SectionId">@s.ProgramCode @s.Name</option> }</select>
+                <input name="weeklyHours" type="number" value="4" min="1" max="20" class="cms-input" />
+                <button type="submit" class="cms-btn-primary">Assign</button>
+            </form>
+        }
+        <div class="divide-y text-sm" style="border-color: var(--cms-border);">
+            @foreach (var a in allocations)
+            {
+                <div class="py-2 flex items-center justify-between gap-2">
+                    <div><span class="cms-mono text-xs font-semibold">@a.CourseCode</span> · @a.CourseName — <strong>@a.FacultyName</strong> <span class="text-xs text-[var(--cms-text-muted)]">(@a.ProgramCode @a.SectionName · @a.WeeklyHours h/w)</span></div>
+                    @if (canAlloc)
+                    {
+                        <form asp-action="DeleteAllocation" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@a.AllocationId" /><button class="cms-btn-secondary !h-7 !px-2 !text-xs">Remove</button></form>
+                    }
+                </div>
+            }
+        </div>
     </div>
 </div>

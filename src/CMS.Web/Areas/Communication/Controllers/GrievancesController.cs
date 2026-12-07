@@ -62,6 +62,26 @@ public sealed class GrievancesController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddComment(int id, string commentText, bool isInternalNote = false, CancellationToken ct = default)
+    {
+        try
+        {
+            await _api.PostAsync<object?>($"communication/grievances/{id}/comments", new { commentText, isInternalNote }, ct);
+            TempData["ToastSuccess"] = "Comment added.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DetailJson(int id, CancellationToken ct)
+    {
+        var detail = await _api.GetAsync<GrievanceDetailDto>($"communication/grievances/{id}", ct);
+        return Json(detail);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateStatus(int id, string status, string? resolutionRemarks, CancellationToken ct = default)
     {
         try

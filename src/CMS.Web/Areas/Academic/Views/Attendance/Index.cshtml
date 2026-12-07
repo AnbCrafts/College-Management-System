@@ -3,10 +3,57 @@
     ViewData["Breadcrumb"] = "Academics / Attendance";
     var shortage = (List<AttendanceShortageRowDto>)(ViewBag.Shortage ?? new List<AttendanceShortageRowDto>());
     var edits = (List<AttendanceEditRequestViewDto>)(ViewBag.EditRequests ?? new List<AttendanceEditRequestViewDto>());
+    var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
+    var courses = (List<Courses>)(ViewBag.Courses ?? new List<Courses>());
+    var periods = (List<Periods>)(ViewBag.Periods ?? new List<Periods>());
+    var students = (List<StudentListItemDto>)(ViewBag.Students ?? new List<StudentListItemDto>());
+    int selSection = ViewBag.SelectedSectionId ?? 1;
+    int selCourse = ViewBag.SelectedCourseId ?? 1;
+    int yearId = ViewBag.ActiveYearId ?? 1;
+    var canMark = User.IsInRole("SA") || User.IsInRole("HOD") || User.IsInRole("FAC");
 }
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Attendance Shortage (&lt; 75%) &amp; Edit Requests</h1>
+    <h1 class="text-2xl font-bold">Attendance Marking, Shortage (&lt; 75%) &amp; Edit Requests</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end text-xs">
+        <div>
+            <label class="block font-semibold mb-1">Section</label>
+            <select name="sectionId" class="cms-select w-48" onchange="this.form.submit()">@foreach (var s in sections) { <option value="@s.SectionId" selected="@(s.SectionId == selSection)">@s.ProgramCode @s.Name</option> }</select>
+        </div>
+        <div>
+            <label class="block font-semibold mb-1">Course</label>
+            <select name="courseId" class="cms-select w-52" onchange="this.form.submit()">@foreach (var c in courses) { <option value="@c.CourseId" selected="@(c.CourseId == selCourse)">@c.Code — @c.Name</option> }</select>
+        </div>
+    </form>
+
+    @if (canMark && students.Any())
+    {
+        <form asp-action="MarkBulk" method="post" class="cms-card p-5 space-y-3">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="academicYearId" value="@yearId" />
+            <input type="hidden" name="sectionId" value="@selSection" />
+            <input type="hidden" name="courseId" value="@selCourse" />
+            <div class="flex flex-wrap gap-3 items-center justify-between">
+                <h2 class="text-base font-semibold">Mark Period Attendance (@students.Count students)</h2>
+                <div class="flex flex-wrap gap-2 items-center text-xs">
+                    <select name="periodId" class="cms-select w-28">@foreach (var p in periods.Where(x => !x.IsBreak)) { <option value="@p.PeriodId">P@(p.PeriodNo)</option> }</select>
+                    <input name="sessionDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input w-36" />
+                    <button type="submit" class="cms-btn-primary">Save Attendance</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                @foreach (var st in students)
+                {
+                    <div class="p-2 rounded border flex items-center justify-between gap-2" style="border-color: var(--cms-border);">
+                        <div><span class="cms-mono font-semibold">@st.EnrolmentNo</span> @st.FirstName @st.LastName</div>
+                        <input type="hidden" name="studentIds" value="@st.StudentId" />
+                        <select name="statuses" class="cms-select !h-7 !py-0 w-20"><option value="P">P</option><option value="A">A</option><option value="L">L</option><option value="OD">OD</option></select>
+                    </div>
+                }
+            </div>
+        </form>
+    }
 
     <div class="cms-card overflow-hidden">
         <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">Students Below 75% Threshold (@shortage.Count)</div>

@@ -6,13 +6,16 @@
     var depts = (List<Departments>)(ViewBag.Depts ?? new List<Departments>());
     var progs = (List<Programs>)(ViewBag.Programs ?? new List<Programs>());
     var courses = (List<Courses>)(ViewBag.Courses ?? new List<Courses>());
+    var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
+    var batches = (List<BatchDto>)(ViewBag.Batches ?? new List<BatchDto>());
+    var schemes = (List<GradeSchemes>)(ViewBag.GradeSchemes ?? new List<GradeSchemes>());
 }
 <div class="space-y-6">
     <h1 class="text-2xl font-bold">Academic Masters</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
     <div class="flex flex-wrap gap-2">
-        @foreach (var t in new[] { ("years", "Academic Years"), ("depts", "Departments"), ("programs", "Programs"), ("courses", "Courses") })
+        @foreach (var t in new[] { ("years", "Academic Years"), ("depts", "Departments"), ("programs", "Programs"), ("courses", "Courses"), ("sections", "Sections"), ("batches", "Batches"), ("schemes", "Grade Schemes") })
         {
             <a asp-action="Index" asp-route-tab="@t.Item1" class="px-3 py-1.5 rounded-full text-xs font-semibold border"
                style="@(tab == t.Item1 ? "background: var(--cms-primary); color: var(--cms-on-primary); border-color: var(--cms-primary);" : "border-color: var(--cms-border);")">@t.Item2</a>
@@ -22,6 +25,13 @@
     <div class="cms-card overflow-hidden">
         @if (tab == "years")
         {
+            <form asp-action="CreateYear" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                @Html.AntiForgeryToken()
+                <input name="name" placeholder="Year (e.g. 2027-28)" class="cms-input w-40" required />
+                <input name="startDate" type="date" class="cms-input w-40" required />
+                <input name="endDate" type="date" class="cms-input w-40" required />
+                <button type="submit" class="cms-btn-primary">Add Year</button>
+            </form>
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Year</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
@@ -43,15 +53,39 @@
         }
         else if (tab == "depts")
         {
+            <form asp-action="SaveDepartment" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                @Html.AntiForgeryToken()
+                <input name="code" placeholder="Code (e.g. IT)" class="cms-input w-32" required />
+                <input name="name" placeholder="Department Name" class="cms-input w-64" required />
+                <button type="submit" class="cms-btn-primary">Add Department</button>
+            </form>
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Department</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Department</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var d in depts) { <tr><td class="px-4 py-3 cms-mono text-xs">@d.Code</td><td class="px-4 py-3 font-medium">@d.Name</td></tr> }
+                    @foreach (var d in depts)
+                    {
+                        <tr>
+                            <td class="px-4 py-3 cms-mono text-xs">@d.Code</td>
+                            <td class="px-4 py-3 font-medium">@d.Name</td>
+                            <td class="px-4 py-3 text-right">
+                                <form asp-action="DeleteDepartment" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@d.DepartmentId" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Delete</button></form>
+                            </td>
+                        </tr>
+                    }
                 </tbody>
             </table>
         }
         else if (tab == "programs")
         {
+            <form asp-action="CreateProgram" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                @Html.AntiForgeryToken()
+                <select name="departmentId" class="cms-select w-44">@foreach (var d in depts) { <option value="@d.DepartmentId">@d.Code — @d.Name</option> }</select>
+                <input name="code" placeholder="Code" class="cms-input w-28" required />
+                <input name="name" placeholder="Program Name" class="cms-input w-52" required />
+                <input name="durationSemesters" type="number" value="8" class="cms-input w-20" />
+                <select name="gradeSchemeId" class="cms-select w-36">@foreach (var g in schemes) { <option value="@g.GradeSchemeId">@g.Code</option> }</select>
+                <button type="submit" class="cms-btn-primary">Add Program</button>
+            </form>
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Program</th><th class="px-4 py-3 text-right">Semesters</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
@@ -59,12 +93,48 @@
                 </tbody>
             </table>
         }
-        else
+        else if (tab == "courses")
         {
+            <form asp-action="CreateCourse" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                @Html.AntiForgeryToken()
+                <select name="programId" class="cms-select w-44">@foreach (var p in progs) { <option value="@p.ProgramId">@p.Code</option> }</select>
+                <input name="semesterNo" type="number" value="1" min="1" max="12" class="cms-input w-20" />
+                <input name="code" placeholder="Code" class="cms-input w-28" required />
+                <input name="name" placeholder="Course Name" class="cms-input w-52" required />
+                <input name="credits" type="number" step="0.5" value="4" class="cms-input w-20" />
+                <button type="submit" class="cms-btn-primary">Add Course</button>
+            </form>
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Course</th><th class="px-4 py-3 text-right">Credits</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
                     @foreach (var c in courses) { <tr><td class="px-4 py-3 cms-mono text-xs">@c.Code</td><td class="px-4 py-3 font-medium">@c.Name</td><td class="px-4 py-3 text-right tabular-nums">@c.Credits</td></tr> }
+                </tbody>
+            </table>
+        }
+        else if (tab == "sections")
+        {
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Program</th><th class="px-4 py-3">Semester</th><th class="px-4 py-3">Section</th><th class="px-4 py-3 text-right">Capacity</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var s in sections) { <tr><td class="px-4 py-3 cms-mono text-xs">@s.ProgramCode</td><td class="px-4 py-3">Sem @s.SemesterNo</td><td class="px-4 py-3 font-medium">@s.Name</td><td class="px-4 py-3 text-right tabular-nums">@s.Capacity</td></tr> }
+                </tbody>
+            </table>
+        }
+        else if (tab == "batches")
+        {
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Program</th><th class="px-4 py-3">Batch</th><th class="px-4 py-3 text-right">Admission Year</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var b in batches) { <tr><td class="px-4 py-3 cms-mono text-xs">@b.ProgramCode</td><td class="px-4 py-3 font-medium">@b.Name</td><td class="px-4 py-3 text-right tabular-nums">@b.AdmissionYear</td></tr> }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Regulation</th><th class="px-4 py-3 text-right">Pass %</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @foreach (var g in schemes) { <tr><td class="px-4 py-3 cms-mono text-xs">@g.Code</td><td class="px-4 py-3 font-medium">@g.Name</td><td class="px-4 py-3">@g.Regulation</td><td class="px-4 py-3 text-right tabular-nums">@g.PassMarksPercent%</td></tr> }
                 </tbody>
             </table>
         }

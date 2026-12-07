@@ -14,3 +14,50 @@
         }
     </div>
 </div>
+
+@{
+    var stops = ViewBag.Stops as List<TransportStopDto> ?? [];
+    var vehicles = ViewBag.Vehicles as List<TransportVehicleDto> ?? [];
+    var allocations = ViewBag.Allocations as List<TransportAllocationDto> ?? [];
+    var students = ViewBag.Students as List<CMS.Models.Students.StudentListItemDto> ?? [];
+}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
+    <div class="cms-card p-5 space-y-3 text-xs">
+        <h2 class="text-base font-semibold">Stops (@stops.Count) &amp; Fleet (@vehicles.Count)</h2>
+        @if (Model.Any())
+        {
+            <form asp-action="SaveStop" method="post" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                @Html.AntiForgeryToken()
+                <select name="routeId" class="cms-select">@foreach (var r in Model) { <option value="@r.RouteId">@r.Name</option> }</select>
+                <input name="name" placeholder="Stop Name" class="cms-input" required />
+                <input name="sequence" type="number" value="1" class="cms-input" />
+                <button type="submit" class="cms-btn-primary">Add Stop</button>
+            </form>
+        }
+        @foreach (var v in vehicles)
+        {
+            <div class="flex justify-between py-1 border-b" style="border-color: var(--cms-border);"><span>@v.RegNo (@v.DriverName)</span><strong>@v.Capacity seats</strong></div>
+        }
+    </div>
+    <div class="cms-card p-5 space-y-3 text-xs">
+        <h2 class="text-base font-semibold">Active Transport Passes (@allocations.Count)</h2>
+        @if (students.Any() && Model.Any() && stops.Any())
+        {
+            <form asp-action="Allocate" method="post" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                @Html.AntiForgeryToken()
+                <select name="studentId" class="cms-select">@foreach (var s in students) { <option value="@s.StudentId">@s.EnrolmentNo</option> }</select>
+                <select name="routeId" class="cms-select">@foreach (var r in Model) { <option value="@r.RouteId">@r.Name</option> }</select>
+                <select name="stopId" class="cms-select">@foreach (var st in stops) { <option value="@st.StopId">@st.Name</option> }</select>
+                <input type="hidden" name="fromDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                <button type="submit" class="cms-btn-primary">Allocate</button>
+            </form>
+        }
+        @foreach (var a in allocations)
+        {
+            <div class="flex justify-between items-center py-1 border-b" style="border-color: var(--cms-border);">
+                <span>@a.StudentName (@a.RouteName · @a.StopName)</span>
+                <form asp-action="Vacate" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@a.TransportAllocationId" /><button class="cms-btn-secondary !h-6 !px-2">Vacate</button></form>
+            </div>
+        }
+    </div>
+</div>

@@ -58,3 +58,53 @@
         </table>
     </div>
 </div>
+
+@{
+    var heads = ViewBag.Heads as List<FeeHeadDto> ?? [];
+    var structures = ViewBag.Structures as List<FeeStructureDto> ?? [];
+    var detail = ViewBag.StructureDetail as FeeStructureWithDetailsDto;
+    var demands = ViewBag.Demands as List<StudentFeeDemandItemDto> ?? [];
+    var concessions = ViewBag.Concessions as List<ConcessionDto> ?? [];
+    var lateRules = ViewBag.LateRules as List<LateFeeRuleDto> ?? [];
+    var daily = ViewBag.DailyReport as List<DailyCollectionReportRow> ?? [];
+    var headWise = ViewBag.HeadWiseReport as List<HeadWiseReportRow> ?? [];
+    var defaulters = ViewBag.Defaulters as List<DefaulterReportRow> ?? [];
+    var progs = ViewBag.Programs as List<CMS.Models.Masters.ProgramDto> ?? [];
+    var years = ViewBag.Years as List<CMS.Models.Masters.AcademicYearDto> ?? [];
+    var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId ?? 1;
+}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-6">
+    <div class="cms-card p-5 space-y-3 text-xs">
+        <h2 class="text-base font-semibold">Fee Heads (@heads.Count) &amp; Structures (@structures.Count)</h2>
+        <form asp-action="SaveHead" method="post" class="flex gap-2">
+            @Html.AntiForgeryToken()
+            <input name="code" placeholder="Code" class="cms-input w-24" required />
+            <input name="name" placeholder="Fee Head Name" class="cms-input flex-1" required />
+            <button type="submit" class="cms-btn-primary">Add Head</button>
+        </form>
+        <form asp-action="GenerateDemands" method="post" class="flex gap-2">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="academicYearId" value="@activeYearId" />
+            <select name="programId" class="cms-select flex-1">@foreach (var pr in progs) { <option value="@pr.ProgramId">@pr.Code</option> }</select>
+            <button type="submit" class="cms-btn-secondary">Generate Term 1 Demands</button>
+        </form>
+        <form asp-action="ExportTally" method="post" class="flex gap-2">
+            @Html.AntiForgeryToken()
+            <input name="fromDate" type="date" value="@DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd")" class="cms-input" />
+            <input name="toDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" />
+            <button type="submit" class="cms-btn-secondary">Export Tally XML</button>
+        </form>
+    </div>
+
+    <div class="cms-card p-5 space-y-2 text-xs">
+        <h2 class="text-base font-semibold">Finance Summary (Demands: @demands.Count · Concessions: @concessions.Count · Defaulters: @defaulters.Count)</h2>
+        <div>Daily Collection Rows: <strong>@daily.Count</strong> · Head-Wise Rows: <strong>@headWise.Count</strong> · Late Rules: <strong>@lateRules.Count</strong></div>
+        @foreach (var r in refunds.Where(x => x.Status == "Pending"))
+        {
+            <div class="flex justify-between items-center py-1 border-b" style="border-color: var(--cms-border);">
+                <span>Refund #@r.RefundId (@r.ReceiptNo) — ₹@r.Amount</span>
+                <form asp-action="DecideRefund" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.RefundId" /><input type="hidden" name="decision" value="Approved" /><button class="cms-btn-primary !h-7 !px-2 !text-xs">Approve</button></form>
+            </div>
+        }
+    </div>
+</div>

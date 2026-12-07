@@ -1,5 +1,8 @@
 using CMS.Models.Attendance;
 using CMS.Models.Core;
+using CMS.Models.Masters;
+using CMS.Models.Students;
+using CMS.Models.Timetable;
 using CMS.Web.Services.ApiClient;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,8 +20,22 @@ public sealed class AttendanceController : Controller
     {
         try
         {
-            var shortage = await _api.GetAsync<List<AttendanceShortageRowDto>>("attendance/shortage?threshold=75", ct) ?? [];
+            var sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=50", ct))?.Items ?? [];
+            var courses = (await _api.GetAsync<PagedResult<Courses>>("masters/courses?pageSize=50", ct))?.Items ?? [];
+            var periods = await _api.GetAsync<List<Periods>>("timetable/periods", ct) ?? [];
+            var years = (await _api.GetAsync<PagedResult<AcademicYears>>("masters/academic-years?pageSize=10", ct))?.Items ?? [];
+            var targetSection = sectionId ?? sections.FirstOrDefault()?.SectionId ?? 1;
+            var students = (await _api.GetAsync<PagedResult<StudentListItemDto>>($"students?sectionId={targetSection}&pageSize=100", ct))?.Items ?? [];
+            var shortage = await _api.GetAsync<List<AttendanceShortageRowDto>>($"attendance/shortage?sectionId={targetSection}&threshold=75", ct) ?? [];
             var edits = await _api.GetAsync<List<AttendanceEditRequestViewDto>>("attendance/edit-requests", ct) ?? [];
+
+            ViewBag.Sections = sections;
+            ViewBag.Courses = courses;
+            ViewBag.Periods = periods;
+            ViewBag.ActiveYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId ?? 1;
+            ViewBag.SelectedSectionId = targetSection;
+            ViewBag.SelectedCourseId = courseId ?? courses.FirstOrDefault()?.CourseId ?? 1;
+            ViewBag.Students = students;
             ViewBag.Shortage = shortage;
             ViewBag.EditRequests = edits;
         }
@@ -30,6 +47,33 @@ public sealed class AttendanceController : Controller
             ViewBag.EditRequests = new List<AttendanceEditRequestViewDto>();
         }
         return View();
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,HOD,FAC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkBulk(int academicYearId, int sectionId, int courseId, int periodId, DateTime sessionDate, List<int> studentIds, List<string> statuses, CancellationToken ct)
+    {
+        try
+        {
+            var details = studentIds.Select((sid, idx) => new AttendanceMarkRow
+            {
+                StudentId = sid,
+                Status = idx < statuses.Count ? statuses[idx] : "P"
+            }).ToList();
+            var res = await _api.PostAsync<SaveBulkAttendanceResult>("attendance/sessions", new SaveBulkAttendanceRequest
+            {
+                AcademicYearId = academicYearId,
+                SectionId = sectionId,
+                CourseId = courseId,
+                PeriodId = periodId,
+                SessionDate = sessionDate,
+                Details = details
+            }, ct);
+            TempData["ToastSuccess"] = $"Attendance session #{res?.SessionId} saved ({res?.AlertsQueued ?? 0} shortage alert(s) queued).";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index), new { sectionId, courseId });
     }
 
     [HttpPost]

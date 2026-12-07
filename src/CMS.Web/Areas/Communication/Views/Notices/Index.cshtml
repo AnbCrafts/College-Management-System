@@ -3,9 +3,11 @@
     ViewData["Breadcrumb"] = "Communication / Notices & Events";
     var notices = (PagedResult<NoticeDto>)(ViewBag.Notices ?? new PagedResult<NoticeDto>());
     var events = (List<CampusEventDto>)(ViewBag.Events ?? new List<CampusEventDto>());
+    var notifications = (List<InAppNotificationDto>)(ViewBag.Notifications ?? new List<InAppNotificationDto>());
+    var templates = ViewBag.Templates as List<MessageTemplateDto>;
 }
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Campus Notices &amp; Events</h1>
+    <h1 class="text-2xl font-bold">Campus Notices, Notifications &amp; Events</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="cms-card p-5 space-y-3">
@@ -29,4 +31,46 @@
             }
         </div>
     </div>
+
+    <div class="cms-card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold">My In-App Notifications (@notifications.Count)</h2>
+            <form asp-action="ReadAll" method="post">@Html.AntiForgeryToken()<button class="cms-btn-secondary !h-8 !px-3 !text-xs">Mark All Read</button></form>
+        </div>
+        @foreach (var nf in notifications)
+        {
+            <div class="p-3 rounded border flex items-center justify-between gap-2 text-sm @(nf.ReadOn.HasValue ? "opacity-60" : "")" style="border-color: var(--cms-border);">
+                <div><div class="font-medium">@nf.Title</div><div class="text-xs text-[var(--cms-text-muted)]">@nf.Message</div></div>
+                @if (!nf.ReadOn.HasValue)
+                {
+                    <form asp-action="MarkRead" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@nf.NotificationId" /><button class="cms-btn-secondary !h-7 !px-2 !text-xs">Mark Read</button></form>
+                }
+            </div>
+        }
+    </div>
+
+    @if (templates is not null)
+    {
+        <div class="cms-card p-5 space-y-3">
+            <h2 class="text-base font-semibold">Message Templates (@templates.Count)</h2>
+            @if (User.IsInRole("SA") || User.IsInRole("RG"))
+            {
+                <form asp-action="SaveTemplate" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                    @Html.AntiForgeryToken()
+                    <input name="code" placeholder="Code" class="cms-input" required />
+                    <select name="channel" class="cms-select"><option value="Email">Email</option><option value="SMS">SMS</option><option value="InApp">InApp</option></select>
+                    <input name="subject" placeholder="Subject" class="cms-input" />
+                    <input name="body" placeholder="Template Body" class="cms-input" required />
+                    <button type="submit" class="cms-btn-primary">Save Template</button>
+                </form>
+            }
+            @foreach (var t in templates)
+            {
+                <div class="text-xs py-1.5 border-b flex justify-between" style="border-color: var(--cms-border);">
+                    <span><strong class="cms-mono">@t.Code</strong> (@t.Channel) — @t.Subject</span>
+                    <span class="text-[var(--cms-text-muted)] truncate max-w-md">@t.Body</span>
+                </div>
+            }
+        </div>
+    }
 </div>

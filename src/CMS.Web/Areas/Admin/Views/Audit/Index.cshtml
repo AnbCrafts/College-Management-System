@@ -39,3 +39,23 @@
         @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
     </div>
 </div>
+
+@{
+    var strength = ViewBag.StrengthReport as List<StudentStrengthReportRow> ?? [];
+    var attCompliance = ViewBag.AttendanceCompliance as List<AttendanceComplianceRow> ?? [];
+    var examPerf = ViewBag.ExamPerformance as List<ExamPerformanceReportRow> ?? [];
+}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-6">
+    <div class="cms-card p-4 text-xs space-y-1">
+        <div class="font-semibold text-sm mb-2">Student Strength (@strength.Count)</div>
+        @foreach (var s in strength.Take(6)) { <div class="flex justify-between py-1 border-b" style="border-color: var(--cms-border);"><span>@s.ProgramCode Sem @s.CurrentSemesterNo</span><strong>@s.TotalActive</strong></div> }
+    </div>
+    <div class="cms-card p-4 text-xs space-y-1">
+        <div class="font-semibold text-sm mb-2">Attendance Compliance (@attCompliance.Count)</div>
+        @foreach (var a in attCompliance.Take(6)) { <div class="flex justify-between py-1 border-b" style="border-color: var(--cms-border);"><span>@a.ProgramCode @a.SectionName</span><strong>@((a.AverageAttendancePercent ?? 0m).ToString("0.0"))%</strong></div> }
+    </div>
+    <div class="cms-card p-4 text-xs space-y-1">
+        <div class="font-semibold text-sm mb-2">Exam Performance (@examPerf.Count)</div>
+        @foreach (var e in examPerf.Take(6)) { <div class="flex justify-between py-1 border-b" style="border-color: var(--cms-border);"><span>@e.ExamName</span><strong>@((e.PassPercent ?? 0m).ToString("0.0"))%</strong></div> }
+    </div>
+</div>

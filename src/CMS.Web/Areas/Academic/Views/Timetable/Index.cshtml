@@ -3,24 +3,62 @@
     ViewData["Title"] = "Timetable";
     ViewData["Breadcrumb"] = "Academics / Timetable";
     var periods = (List<Periods>)(ViewBag.Periods ?? new List<Periods>());
+    var rooms = (List<Rooms>)(ViewBag.Rooms ?? new List<Rooms>());
+    var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
+    var courses = (List<Courses>)(ViewBag.Courses ?? new List<Courses>());
+    var staff = (List<EmployeeListItemDto>)(ViewBag.Staff ?? new List<EmployeeListItemDto>());
+    int activeSectionId = ViewBag.SectionId ?? 1;
+    var canEdit = User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("HOD");
 }
 <div class="space-y-5">
     <h1 class="text-2xl font-bold">Timetable</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
+    <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end">
+        <div>
+            <label class="block text-xs font-semibold mb-1">Section</label>
+            <select name="sectionId" class="cms-select w-56" onchange="this.form.submit()">
+                @foreach (var s in sections) { <option value="@s.SectionId" selected="@(s.SectionId == activeSectionId)">@s.ProgramCode @s.Name (Sem @s.SemesterNo)</option> }
+            </select>
+        </div>
+    </form>
+
+    @if (canEdit)
+    {
+        <form asp-action="SaveSlot" method="post" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-6 gap-2 items-end text-xs">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="academicYearId" value="1" />
+            <input type="hidden" name="sectionId" value="@activeSectionId" />
+            <select name="dayOfWeek" class="cms-select">
+                <option value="1">Mon</option><option value="2">Tue</option><option value="3">Wed</option><option value="4">Thu</option><option value="5">Fri</option><option value="6">Sat</option>
+            </select>
+            <select name="periodId" class="cms-select">@foreach (var p in periods.Where(x => !x.IsBreak)) { <option value="@p.PeriodId">P@(p.PeriodNo)</option> }</select>
+            <select name="courseId" class="cms-select">@foreach (var c in courses) { <option value="@c.CourseId">@c.Code</option> }</select>
+            <select name="employeeId" class="cms-select">@foreach (var e in staff) { <option value="@e.EmployeeId">@e.FirstName @e.LastName</option> }</select>
+            <select name="roomId" class="cms-select">@foreach (var r in rooms) { <option value="@r.RoomId">@r.Code (@r.Capacity)</option> }</select>
+            <button type="submit" class="cms-btn-primary">Add Slot</button>
+        </form>
+    }
+
     <div class="cms-card overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Period</th><th class="px-4 py-3">Course</th><th class="px-4 py-3">Faculty</th><th class="px-4 py-3">Section</th><th class="px-4 py-3">Room</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Day / Period</th><th class="px-4 py-3">Course</th><th class="px-4 py-3">Faculty</th><th class="px-4 py-3">Section</th><th class="px-4 py-3">Room</th>@if (canEdit) { <th class="px-4 py-3 text-right">Action</th> }</tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
                     @foreach (var t in Model)
                     {
                         <tr>
-                            <td class="px-4 py-3 cms-mono text-xs">P@(t.PeriodNo) (@t.StartTime.ToString(@"hh\:mm")–@t.EndTime.ToString(@"hh\:mm"))</td>
+                            <td class="px-4 py-3 cms-mono text-xs">D@(t.DayOfWeek) · P@(t.PeriodNo) (@t.StartTime.ToString(@"hh\:mm")–@t.EndTime.ToString(@"hh\:mm"))</td>
                             <td class="px-4 py-3 font-medium"><span class="cms-mono text-xs font-bold text-[var(--cms-primary)]">@t.CourseCode</span> · @t.CourseName</td>
                             <td class="px-4 py-3">@t.FacultyName</td>
                             <td class="px-4 py-3 text-xs">@t.SectionName</td>
                             <td class="px-4 py-3 cms-mono text-xs">@t.RoomCode</td>
+                            @if (canEdit)
+                            {
+                                <td class="px-4 py-3 text-right">
+                                    <form asp-action="DeleteSlot" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@t.EntryId" /><input type="hidden" name="sectionId" value="@activeSectionId" /><button class="cms-btn-secondary !h-7 !px-2 !text-xs">Remove</button></form>
+                                </td>
+                            }
                         </tr>
                     }
                 </tbody>

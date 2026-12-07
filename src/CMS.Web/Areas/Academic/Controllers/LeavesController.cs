@@ -19,10 +19,26 @@ public sealed class LeavesController : Controller
         try
         {
             var list = await _api.GetAsync<List<LeaveApplicationViewDto>>("faculty/leaves", ct) ?? [];
+            ViewBag.LeaveTypes = await _api.GetAsync<List<LeaveTypes>>("faculty/leave-types", ct) ?? [];
+            ViewBag.Employees = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=50", ct))?.Items ?? [];
             res = new PagedResult<LeaveApplicationViewDto> { Items = list, Page = 1, PageSize = Math.Max(1, list.Count), TotalCount = list.Count };
         }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View(res ?? new PagedResult<LeaveApplicationViewDto>());
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,HOD,FAC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Apply(int employeeId, int leaveTypeId, DateTime fromDate, DateTime toDate, decimal days, string reason, CancellationToken ct)
+    {
+        try
+        {
+            await _api.PostAsync<object?>("faculty/leaves", new { employeeId, leaveTypeId, fromDate, toDate, days, reason }, ct);
+            TempData["ToastSuccess"] = "Leave application submitted.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]

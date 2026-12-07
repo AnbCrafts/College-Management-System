@@ -343,4 +343,12 @@ public sealed class AccountController : Controller
 
     [HttpGet]
     public IActionResult AccessDenied() => View();
+
+    [HttpGet]
+    [Authorize]
+    public async Task<IActionResult> MeJson(CancellationToken ct)
+    {
+        var me = await _api.GetAsync<AuthenticatedUserDto>("auth/me", ct);
+        return Json(me);
+    }
 }

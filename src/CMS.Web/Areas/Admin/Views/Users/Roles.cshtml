@@ -1,0 +1,42 @@
+@model RoleMatrixDto
+@{
+    ViewData["Title"] = "Role & Permission Matrix";
+    ViewData["Breadcrumb"] = "Admin / Roles";
+}
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold">Role &amp; Permission Matrix</h1>
+            <p class="text-sm text-[var(--cms-text-muted)]">Configure granular module permissions per RBAC role.</p>
+        </div>
+        <a asp-action="Index" class="cms-btn-secondary text-sm">Back to Users</a>
+    </div>
+    @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Roles"))) }
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        @foreach (var role in Model.Roles)
+        {
+            var assigned = Model.RolePermissionMap.TryGetValue(role.RoleId, out var ids) ? ids : [];
+            <form asp-action="SaveRolePermissions" method="post" class="cms-card p-4 space-y-3">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="roleId" value="@role.RoleId" />
+                <div class="flex items-center justify-between">
+                    <div>
+                        <span class="cms-mono text-xs font-bold text-[var(--cms-primary)]">@role.RoleCode</span>
+                        <span class="font-semibold text-sm ml-1">@role.RoleName</span>
+                    </div>
+                    <button type="submit" class="cms-btn-primary !h-8 !px-3 !text-xs">Save</button>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs max-h-48 overflow-y-auto pt-1">
+                    @foreach (var perm in Model.Permissions)
+                    {
+                        <label class="flex items-center gap-1.5">
+                            <input type="checkbox" name="permissionIds" value="@perm.PermissionId" checked="@assigned.Contains(perm.PermissionId)" />
+                            <span class="cms-mono">@perm.Code</span>
+                        </label>
+                    }
+                </div>
+            </form>
+        }
+    </div>
+</div>

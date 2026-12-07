@@ -20,7 +20,13 @@ public sealed class AuditController : Controller
         if (!string.IsNullOrWhiteSpace(entity)) q += $"&entity={Uri.EscapeDataString(entity)}";
 
         PagedResult<AuditLogItemDto>? res = null;
-        try { res = await _api.GetAsync<PagedResult<AuditLogItemDto>>(q, ct); }
+        try
+        {
+            res = await _api.GetAsync<PagedResult<AuditLogItemDto>>(q, ct);
+            ViewBag.StrengthReport = await _api.GetAsync<List<StudentStrengthReportRow>>("reports/student-strength", ct) ?? [];
+            ViewBag.AttendanceCompliance = await _api.GetAsync<List<AttendanceComplianceRow>>("reports/attendance-compliance", ct) ?? [];
+            ViewBag.ExamPerformance = await _api.GetAsync<List<ExamPerformanceReportRow>>("reports/exam-performance", ct) ?? [];
+        }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
 
         ViewBag.Entity = entity ?? "";

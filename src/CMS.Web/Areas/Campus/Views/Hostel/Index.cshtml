@@ -13,3 +13,58 @@
         }
     </div>
 </div>
+
+@{
+    var rooms = ViewBag.Rooms as List<HostelRoomDto> ?? [];
+    var occupancy = ViewBag.Occupancy as List<HostelOccupancySummaryDto> ?? [];
+    var allocations = ViewBag.Allocations as List<HostelAllocationDto> ?? [];
+    var students = ViewBag.Students as List<CMS.Models.Students.StudentListItemDto> ?? [];
+    var canWrite = User.IsInRole("SA") || User.IsInRole("WRD");
+}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
+    <div class="cms-card p-5 space-y-3 text-xs">
+        <h2 class="text-base font-semibold">Rooms (@rooms.Count) &amp; Occupancy</h2>
+        @if (canWrite && Model.Any())
+        {
+            <form asp-action="SaveRoom" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                @Html.AntiForgeryToken()
+                <select name="hostelId" class="cms-select">@foreach (var h in Model) { <option value="@h.HostelId">@h.Name</option> }</select>
+                <input name="block" value="A" class="cms-input" required />
+                <input name="roomNo" placeholder="Room" class="cms-input" required />
+                <input name="bedCapacity" type="number" value="2" class="cms-input" />
+                <input name="monthlyFee" type="number" value="4000" class="cms-input" />
+                <button type="submit" class="cms-btn-primary sm:col-span-5">Add / Update Room</button>
+            </form>
+        }
+        @foreach (var o in occupancy)
+        {
+            <div class="flex justify-between py-1 border-b" style="border-color: var(--cms-border);"><span>@o.HostelName</span><strong>@o.OccupiedBeds / @o.TotalBeds beds</strong></div>
+        }
+    </div>
+    <div class="cms-card p-5 space-y-3 text-xs">
+        <div class="flex justify-between items-center">
+            <h2 class="text-base font-semibold">Active Bed Allocations (@allocations.Count)</h2>
+            <form asp-action="PostMessCharges" method="post" class="inline-flex gap-1">@Html.AntiForgeryToken()<input name="billingMonth" value="@DateTime.Today.ToString("yyyy-MM")" class="cms-input !h-7 w-24" /><button class="cms-btn-secondary !h-7 !px-2">Bill Mess</button></form>
+        </div>
+        @if (canWrite && students.Any() && rooms.Any())
+        {
+            <form asp-action="Allocate" method="post" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                @Html.AntiForgeryToken()
+                <select name="studentId" class="cms-select">@foreach (var s in students) { <option value="@s.StudentId">@s.EnrolmentNo</option> }</select>
+                <select name="roomId" class="cms-select">@foreach (var r in rooms) { <option value="@r.RoomId">@r.Block-@r.RoomNo</option> }</select>
+                <input name="fromDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" />
+                <button type="submit" class="cms-btn-primary">Allocate</button>
+            </form>
+        }
+        @foreach (var a in allocations)
+        {
+            <div class="flex justify-between items-center py-1 border-b" style="border-color: var(--cms-border);">
+                <span>@a.StudentName (@a.HostelName @a.Block-@a.RoomNo)</span>
+                @if (canWrite)
+                {
+                    <form asp-action="Vacate" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@a.AllocationId" /><button class="cms-btn-secondary !h-6 !px-2">Vacate</button></form>
+                }
+            </div>
+        }
+    </div>
+</div>

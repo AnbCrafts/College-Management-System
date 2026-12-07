@@ -67,6 +67,12 @@
                                 {
                                     <div class="text-xs mt-1 text-[var(--cms-success)]">Resolution: @g.ResolutionRemarks</div>
                                 }
+                                <form asp-action="AddComment" method="post" class="mt-1.5 flex gap-1.5">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@g.TicketId" />
+                                    <input name="commentText" placeholder="Add comment..." class="cms-input !h-7 !text-xs flex-1" required />
+                                    <button type="submit" class="cms-btn-secondary !h-7 !px-2 !text-xs">Reply</button>
+                                </form>
                             </td>
                             <td class="px-4 py-3 text-xs font-semibold">@g.Status</td>
                             <td class="px-4 py-3 text-right">

@@ -5,7 +5,10 @@
     var baseUrl = Url.Action("Index", new { search = ViewBag.Search }) ?? "/Admin/Users";
 }
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Users &amp; Access Control</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold">Users &amp; Access Control</h1>
+        <a asp-action="Roles" class="cms-btn-secondary text-sm">Role Permissions Matrix</a>
+    </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
     <form asp-action="Create" method="post" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
@@ -49,6 +52,7 @@
                                 </span>
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                <button type="button" onclick="loadUserSecurity(@u.UserId, '@u.UserName')" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Sessions / Logins</button>
                                 <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="Unlock" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Unlock</button></form>
                                 <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="ForceReset" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Force Reset</button></form>
                                 <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="@(u.IsActive ? "Deactivate" : "Activate")" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">@(u.IsActive ? "Deactivate" : "Activate")</button></form>
@@ -60,4 +64,37 @@
         </div>
         @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
     </div>
+
+    <div id="user-sec-panel" class="hidden cms-card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+            <h2 id="user-sec-title" class="font-semibold text-sm">Sessions &amp; Login History</h2>
+            <button type="button" onclick="document.getElementById('user-sec-panel').classList.add('hidden')" class="text-xs text-[var(--cms-text-muted)]">Close &times;</button>
+        </div>
+        <div id="user-sec-body" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs"></div>
+    </div>
 </div>
+@section Scripts {
+<script>
+async function loadUserSecurity(id, name) {
+  const panel = document.getElementById('user-sec-panel');
+  const title = document.getElementById('user-sec-title');
+  const body = document.getElementById('user-sec-body');
+  panel.classList.remove('hidden');
+  title.textContent = `Sessions & Login History — ${name}`;
+  body.innerHTML = '<div class="text-[var(--cms-text-muted)]">Loading...</div>';
+  const [sessions, history] = await Promise.all([
+    fetch(`/Admin/Users/SessionsJson?id=${id}`).then(r => r.json()),
+    fetch(`/Admin/Users/LoginHistoryJson?id=${id}`).then(r => r.json())
+  ]);
+  body.innerHTML = `
+    <div>
+      <div class="font-semibold mb-1">Active Sessions (${sessions.length})</div>
+      ${sessions.slice(0,5).map(s => `<div class="py-1 border-b border-[var(--cms-border)]">${s.createdByIp || 'local'} · Expires ${new Date(s.expiresOn).toLocaleDateString()}</div>`).join('') || '<div class="text-[var(--cms-text-muted)]">None</div>'}
+    </div>
+    <div>
+      <div class="font-semibold mb-1">Recent Login Attempts (${history.length})</div>
+      ${history.slice(0,5).map(h => `<div class="py-1 border-b border-[var(--cms-border)]">${h.success ? '✓' : '✗'} ${h.userNameTried} (${h.failureReason || 'OK'})</div>`).join('') || '<div class="text-[var(--cms-text-muted)]">None</div>'}
+    </div>`;
+}
+</script>
+}

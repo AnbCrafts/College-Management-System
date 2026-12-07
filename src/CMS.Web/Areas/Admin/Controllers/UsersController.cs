@@ -59,4 +59,40 @@ public sealed class UsersController : Controller
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
+
+    [HttpGet]
+    public async Task<IActionResult> SessionsJson(int id, CancellationToken ct)
+    {
+        var res = await _api.GetAsync<PagedResult<ActiveSessionDto>>($"users/{id}/sessions?page=1&pageSize=20", ct);
+        return Json(res?.Items ?? []);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> LoginHistoryJson(int id, CancellationToken ct)
+    {
+        var res = await _api.GetAsync<PagedResult<LoginHistoryItemDto>>($"users/{id}/login-history?page=1&pageSize=20", ct);
+        return Json(res?.Items ?? []);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Roles(CancellationToken ct)
+    {
+        RoleMatrixDto? matrix = null;
+        try { matrix = await _api.GetAsync<RoleMatrixDto>("roles", ct); }
+        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        return View(matrix ?? new RoleMatrixDto());
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveRolePermissions(int roleId, int[]? permissionIds, CancellationToken ct)
+    {
+        try
+        {
+            await _api.PutAsync<object?>($"roles/{roleId}/permissions", new { permissionIds = permissionIds ?? [] }, ct);
+            TempData["ToastSuccess"] = $"Permissions updated for Role #{roleId}.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Roles));
+    }
 }

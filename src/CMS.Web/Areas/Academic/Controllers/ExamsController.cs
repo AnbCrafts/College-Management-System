@@ -21,14 +21,29 @@ public sealed class ExamsController : Controller
         {
             var examList = await _api.GetAsync<List<ExamDto>>("exams", ct) ?? [];
             exams = new PagedResult<ExamDto> { Items = examList, Page = 1, PageSize = Math.Max(1, examList.Count), TotalCount = examList.Count };
-            ViewBag.Revaluations = await _api.GetAsync<List<RevaluationDto>>("exams/revaluations", ct) ?? [];
+            ViewBag.Revaluations = (User.IsInRole("SA") || User.IsInRole("EXC") || User.IsInRole("HOD") || User.IsInRole("STU"))
+                ? await _api.GetAsync<List<RevaluationDto>>("exams/revaluations", ct) ?? []
+                : [];
             ViewBag.ExamTypes = await _api.GetAsync<List<ExamTypeDto>>("exams/types", ct) ?? [];
             ViewBag.Courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=50", ct))?.Items ?? [];
+            ViewBag.Rooms = await _api.GetAsync<List<CMS.Models.Timetable.Rooms>>("timetable/rooms", ct) ?? [];
 
             var targetExamId = examId ?? examList.FirstOrDefault()?.ExamId;
             ViewBag.SelectedExamId = targetExamId;
             ViewBag.SelectedCourseId = courseId;
             ViewBag.SelectedExamTypeId = examTypeId;
+
+            if (targetExamId.HasValue)
+            {
+                ViewBag.Schedules = await _api.GetAsync<List<ExamScheduleDto>>($"exams/{targetExamId.Value}/schedules", ct) ?? [];
+                if (User.IsInRole("SA") || User.IsInRole("EXC") || User.IsInRole("HOD") || User.IsInRole("MG"))
+                    ViewBag.MarksStatus = await _api.GetAsync<List<MarksCompletionStatusDto>>($"exams/{targetExamId.Value}/marks/status", ct) ?? [];
+                if (User.IsInRole("SA") || User.IsInRole("EXC") || User.IsInRole("HOD") || User.IsInRole("MG") || User.IsInRole("RG"))
+                {
+                    ViewBag.HallTicketExceptions = await _api.GetAsync<List<HallTicketExceptionDto>>($"exams/{targetExamId.Value}/hall-tickets/exceptions", ct) ?? [];
+                    ViewBag.Analytics = await _api.GetAsync<ExamAnalyticsDto>($"exams/{targetExamId.Value}/analytics", ct);
+                }
+            }
 
             if (targetExamId.HasValue && courseId.HasValue && examTypeId.HasValue)
             {
@@ -116,5 +131,90 @@ public sealed class ExamsController : Controller
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC,HOD")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UnlockMarks(int examId, int courseId, int examTypeId, CancellationToken ct)
+    {
+        try
+        {
+            await _api.PostAsync<object?>("exams/marks/unlock", new MarksLockActionRequest { ExamId = examId, CourseId = courseId, ExamTypeId = examTypeId }, ct);
+            TempData["ToastSuccess"] = "Marks unlocked.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index), new { examId, courseId, examTypeId });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> GenerateHallTickets(int examId, int programId, bool requireClearDues = true, bool requireMinAttendance = true, CancellationToken ct = default)
+    {
+        try
+        {
+            var res = await _api.PostAsync<HallTicketGenerateResponse>($"exams/{examId}/hall-tickets/generate",
+                new HallTicketGenerateRequest { ProgramId = programId, RequireClearDues = requireClearDues, RequireMinAttendance = requireMinAttendance }, ct);
+            TempData["ToastSuccess"] = $"Hall tickets generated: {res?.EligibleCount ?? 0} eligible, {res?.WithheldCount ?? 0} withheld.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index), new { examId });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveSchedule(int examId, int courseId, int examTypeId, DateTime examDate, TimeSpan startTime, TimeSpan endTime, decimal maxMarks = 100, int? roomId = null, CancellationToken ct = default)
+    {
+        try
+        {
+            await _api.PostAsync<object?>($"exams/{examId}/schedules", new { courseId, examTypeId, examDate, startTime, endTime, maxMarks, roomId }, ct);
+            TempData["ToastSuccess"] = "Exam schedule saved.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index), new { examId });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteSchedule(int scheduleId, int examId, CancellationToken ct)
+    {
+        try
+        {
+            await _api.DeleteAsync<object?>($"exams/schedules/{scheduleId}", ct);
+            TempData["ToastSuccess"] = "Exam schedule deleted.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index), new { examId });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteExamType(int id, CancellationToken ct)
+    {
+        try
+        {
+            await _api.DeleteAsync<object?>($"exams/types/{id}", ct);
+            TempData["ToastSuccess"] = "Exam type deleted.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DecideRevaluation(int id, string decision, decimal? newMarks, string? remarks, CancellationToken ct)
+    {
+        try
+        {
+            await _api.PatchAsync<object?>($"exams/revaluations/{id}/decision", new { decision, newMarks, remarks }, ct);
+            TempData["ToastSuccess"] = $"Revaluation #{id} {decision}.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index));
     }
 }

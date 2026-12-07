@@ -34,3 +34,76 @@
         </div>
     }
 </div>
+
+@{
+    var wards = ViewBag.Wards as List<PortalWardDto> ?? [];
+    int? selWard = ViewBag.SelectedWardId as int?;
+    var downloads = ViewBag.Downloads as PortalDownloadsDto;
+    var updates = ViewBag.ProfileUpdates as List<ProfileUpdateRequestDto> ?? [];
+    var queue = ViewBag.ProfileQueue as List<ProfileUpdateRequestDto> ?? [];
+    var studentResults = ViewBag.StudentResults as CMS.Models.Exams.StudentResultViewDto;
+    var hallTicket = ViewBag.HallTicket as CMS.Models.Exams.StudentHallTicketDto;
+}
+
+@if (wards.Count > 1)
+{
+    <form asp-action="SwitchWard" method="post" class="cms-card p-4 flex items-center gap-3 mt-4">
+        @Html.AntiForgeryToken()
+        <label class="text-xs font-semibold">Switch Ward:</label>
+        <select name="studentId" class="cms-select w-64" onchange="this.form.submit()">
+            @foreach (var w in wards) { <option value="@w.StudentId" selected="@(w.StudentId == selWard)">@w.StudentName (@w.EnrolmentNo)</option> }
+        </select>
+    </form>
+}
+
+@if (downloads is not null)
+{
+    <div class="cms-card p-5 space-y-2 mt-4">
+        <h2 class="text-base font-semibold">Downloads Hub (Receipts: @downloads.Receipts.Count · Hall Tickets: @downloads.HallTickets.Count · Grade Cards: @downloads.GradeCards.Count)</h2>
+        @if (hallTicket is not null)
+        {
+            <div class="text-xs p-2 rounded border" style="border-color: var(--cms-border);">
+                Hall Ticket <strong>@hallTicket.Header.HallTicketNo</strong> — @(hallTicket.Header.IsEligible ? "Eligible" : $"Withheld: {hallTicket.Header.WithheldReason}")
+            </div>
+        }
+    </div>
+}
+
+@if (studentResults is not null && studentResults.Results.Any())
+{
+    <div class="cms-card p-5 space-y-2 mt-4">
+        <h2 class="text-base font-semibold">Published Results (@studentResults.Results.Count)</h2>
+        @foreach (var r in studentResults.Results)
+        {
+            <div class="text-xs flex justify-between py-1 border-b" style="border-color: var(--cms-border);">
+                <span>@r.ExamName (Sem @r.SemesterNo)</span>
+                <span>SGPA: <strong>@r.Sgpa</strong> · CGPA: <strong>@r.Cgpa</strong> · @r.ResultStatus</span>
+            </div>
+        }
+    </div>
+}
+
+<div class="cms-card p-5 space-y-3 mt-4">
+    <h2 class="text-base font-semibold">Profile Update Requests (@updates.Count)</h2>
+    @if (User.IsInRole("SA") || User.IsInRole("STU") || User.IsInRole("PAR"))
+    {
+        <form asp-action="SubmitProfileUpdate" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="studentId" value="@selWard" />
+            <select name="fieldName" class="cms-select"><option value="Mobile">Mobile</option><option value="Email">Email</option><option value="Address">Address</option></select>
+            <input name="newValue" placeholder="New value" class="cms-input" required />
+            <input name="reason" placeholder="Reason" class="cms-input" />
+            <button type="submit" class="cms-btn-primary">Submit Request</button>
+        </form>
+    }
+    @foreach (var q in queue)
+    {
+        <div class="p-2 rounded border text-xs flex justify-between items-center" style="border-color: var(--cms-border);">
+            <span><strong>@q.EnrolmentNo</strong> — @q.FieldName: @q.OldValue → @q.NewValue</span>
+            <div class="flex gap-1">
+                <form asp-action="DecideProfileUpdate" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@q.RequestId" /><input type="hidden" name="decision" value="Approved" /><button class="cms-btn-primary !h-7 !px-2 !text-xs">Approve</button></form>
+                <form asp-action="DecideProfileUpdate" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@q.RequestId" /><input type="hidden" name="decision" value="Rejected" /><button class="cms-btn-danger !h-7 !px-2 !text-xs">Reject</button></form>
+            </div>
+        </div>
+    }
+</div>
