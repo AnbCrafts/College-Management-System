@@ -44,6 +44,7 @@ public sealed class MultiTenantOnboardingAndRlsTests : IClassFixture<CmsApiFacto
         Assert.True(plansResp.Success);
         var starterPlan = Assert.Single(plansResp.Data!, p => p.Code == "STARTER");
         var growthPlan = Assert.Single(plansResp.Data!, p => p.Code == "GROWTH");
+        var enterprisePlan = Assert.Single(plansResp.Data!, p => p.Code == "ENTERPRISE");
 
         // 2. Submit onboarding request & assert duplicate request rejected (409)
         var onboardReq = new OnboardingSubmitRequest
@@ -226,6 +227,12 @@ public sealed class MultiTenantOnboardingAndRlsTests : IClassFixture<CmsApiFacto
             Assert.Equal(HttpStatusCode.Forbidden, libBlocked.StatusCode);
         }
 
+        using (var blockedBioStarterReq = CreateAuthedRequest(HttpMethod.Get, "/api/v1/biometric/logs", activeJwt, slug))
+        {
+            var bioStarterBlocked = await client.SendAsync(blockedBioStarterReq, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Forbidden, bioStarterBlocked.StatusCode);
+        }
+
         using (var usageReq = CreateAuthedRequest(HttpMethod.Get, "/api/v1/institution-profile/usage", activeJwt, slug))
         {
             var usageResp = await client.SendAsync(usageReq, TestContext.Current.CancellationToken);
@@ -246,11 +253,17 @@ public sealed class MultiTenantOnboardingAndRlsTests : IClassFixture<CmsApiFacto
             Assert.Equal(HttpStatusCode.OK, upgradeResp.StatusCode);
         }
 
-        // Cache invalidated immediately -> LIB module now succeeds
+        // Cache invalidated immediately -> LIB module now succeeds, BIO remains Enterprise-only (403)
         using (var allowedLibReq = CreateAuthedRequest(HttpMethod.Get, "/api/v1/library/opac", activeJwt, slug))
         {
             var libAllowed = await client.SendAsync(allowedLibReq, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, libAllowed.StatusCode);
+        }
+
+        using (var blockedBioGrowthReq = CreateAuthedRequest(HttpMethod.Get, "/api/v1/biometric/logs", activeJwt, slug))
+        {
+            var bioGrowthBlocked = await client.SendAsync(blockedBioGrowthReq, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Forbidden, bioGrowthBlocked.StatusCode);
         }
 
         // 9. File upload security & usage counter check (valid PNG + EICAR rejection + magic-byte mismatch)
@@ -279,6 +292,20 @@ public sealed class MultiTenantOnboardingAndRlsTests : IClassFixture<CmsApiFacto
             Assert.NotNull(usageEnv2?.Data);
             Assert.Equal("GROWTH", usageEnv2.Data.PlanCode);
             Assert.True(usageEnv2.Data.UsedStorageBytes >= minimalPng.Length);
+        }
+
+        // Upgrade Tenant B from GROWTH to ENTERPRISE -> Biometric (BIO) module unlocks immediately
+        using (var upgradeEntReq = CreateAuthedRequest(HttpMethod.Patch, $"/api/v1/platform/tenants/{newTenantId}", psaToken, null,
+            new TenantUpdateStatusRequest { NewPlanId = enterprisePlan.PlanId, Reason = "Enterprise BIO gate check" }))
+        {
+            var upgradeEntResp = await client.SendAsync(upgradeEntReq, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, upgradeEntResp.StatusCode);
+        }
+
+        using (var allowedBioReq = CreateAuthedRequest(HttpMethod.Get, "/api/v1/biometric/logs", activeJwt, slug))
+        {
+            var bioAllowed = await client.SendAsync(allowedBioReq, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, bioAllowed.StatusCode);
         }
 
         // Spoofed .pdf header returns 400 magic-byte validation error; EICAR inside valid PDF header triggers 422 malware scanner

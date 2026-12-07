@@ -3,7 +3,7 @@
 > **Target Frontend:** `CMS.Web` (Public SaaS Landing/Onboarding + College Subdomain Portal `{slug}.yourcms.com`)  
 > **Backend API Version:** `v1` (`CMS.Api` on `.NET 10 LTS`, updated `2026-12-07`)  
 > **Serialization:** JSON `camelCase` (`System.Text.Json`, `JsonSerializerDefaults.Web`)  
-> **Total Endpoints Covered:** `192` (`4` health paths + `5` Public SaaS/Upload + `183` College/Tenant endpoints across 15 domains; see SuperAdmin endpoints in companion doc)  
+> **Total Endpoints Covered:** `194` (`4` health paths + `5` Public SaaS/Upload + `185` College/Tenant endpoints across 16 domains; see SuperAdmin endpoints in companion doc)  
 > **Companion SuperAdmin Doc:** See [API_REFERENCE_PLATFORM_SUPERADMIN.md](./API_REFERENCE_PLATFORM_SUPERADMIN.md) for `/api/v1/platform/*` endpoints.
 
 ---
@@ -924,6 +924,12 @@ Used on the root landing page (`yourcms.com`) before a college signs in.
 | `GET /api/v1/attendance/edit-requests` | `SA,MG,HOD,FAC` | `status?` (default `"Pending"`) | `AttendanceEditRequestViewDto[]`: `{ requestId, sessionId, sessionDate, sectionId, sectionName, courseCode, requestedByUserName, reason, status, createdAt }` |
 | `POST /api/v1/attendance/edit-requests` | `SA,FAC` | `{ "sessionId": 18, "reason": "Student was on official OD" }` | `201`: `{ "requestId": 3 }` |
 | `PATCH /api/v1/attendance/edit-requests/{id}/decision` | `SA,MG,HOD` | `{ "decision": "Approved" }` *(Approved\|Rejected)* | `200`: `null` |
+
+### 10.4 Biometric Sync (`[RequiresModule("BIO")]` — Enterprise Plan Only)
+| Endpoint | Auth | Request / Query | Response `data` |
+|---|---|---|---|
+| `POST /api/v1/biometric/sync` | `SA,RG,HOD` | `{ "deviceId": "ANB-MAIN-GATE-01", "sourceType": "PushApi", "batchRef": "BATCH-01", "rows": [{ "employeeCode": "EMP-001", "punchTime": "2026-12-07T09:00:00Z" }] }` | `200`: `{ "syncLogId": 12 }` |
+| `GET /api/v1/biometric/logs` | `SA,MG,RG,HOD` | *(none)* | `BiometricSyncLogDto[]`: `{ syncLogId, deviceId, sourceType, batchRef, watermarkTimestamp, recordsRead, recordsInserted, recordsSkippedDuplicate, recordsFailed, status, syncedOn }` |
 
 ---
 

@@ -76,3 +76,33 @@ public sealed class OutboxNotificationItem
     public string? RecipientEmail { get; set; }
     public string? RecipientMobile { get; set; }
 }
+
+public sealed class BiometricPunchRowRequest
+{
+    public string EmployeeCode { get; set; } = string.Empty;
+    public DateTime PunchTime { get; set; }
+}
+
+public sealed class BiometricSyncBatchRequest
+{
+    public string DeviceId { get; set; } = string.Empty;
+    public string SourceType { get; set; } = "PushApi";
+    public string BatchRef { get; set; } = string.Empty;
+    public List<BiometricPunchRowRequest> Punches { get; set; } = [];
+}
+
+public sealed class BiometricSyncLogDto
+{
+    public long SyncLogId { get; set; }
+    public string DeviceId { get; set; } = string.Empty;
+    public string SourceType { get; set; } = string.Empty;
+    public string BatchRef { get; set; } = string.Empty;
+    public DateTime? WatermarkTimestamp { get; set; }
+    public int RecordsRead { get; set; }
+    public int RecordsInserted { get; set; }
+    public int RecordsSkippedDuplicate { get; set; }
+    public int RecordsFailed { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string? ErrorSummary { get; set; }
+    public DateTime SyncedOn { get; set; }
+}

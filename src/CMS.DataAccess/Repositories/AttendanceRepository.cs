@@ -14,6 +14,8 @@ public interface IAttendanceRepository
     Task DecideEditRequestAsync(int requestId, string decision, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<OutboxNotificationItem>> DequeueOutboxAsync(int batchSize, string workerId, CancellationToken ct = default);
     Task RecordNotificationDeliveryAsync(long notificationId, bool success, string? providerMessageId, string? error, string workerId, CancellationToken ct = default);
+    Task<BiometricSyncLogDto> SyncBiometricBatchAsync(BiometricSyncBatchRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<List<BiometricSyncLogDto>> ListBiometricSyncLogsAsync(int userId, string roleCode, CancellationToken ct = default);
 }
 
 public sealed class AttendanceRepository : IAttendanceRepository
@@ -211,4 +213,80 @@ public sealed class AttendanceRepository : IAttendanceRepository
                 SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, workerId)
             ],
             ct);
+
+    public async Task<BiometricSyncLogDto> SyncBiometricBatchAsync(
+        BiometricSyncBatchRequest req, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var rowsJson = JsonSerializer.Serialize(req.Punches.Select(p => new
+        {
+            employeeCode = p.EmployeeCode.Trim(),
+            punchTime = p.PunchTime.ToString("yyyy-MM-ddTHH:mm:ss")
+        }));
+        var outSyncId = SqlHelper.OutputParam("@SyncLogId", SqlDbType.BigInt);
+        BiometricSyncLogDto? log = null;
+
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.AttBiometricSyncBatch,
+            [
+                SqlHelper.Param("@DeviceId", SqlDbType.NVarChar, req.DeviceId.Trim()),
+                SqlHelper.Param("@SourceType", SqlDbType.VarChar, req.SourceType),
+                SqlHelper.Param("@BatchRef", SqlDbType.NVarChar, req.BatchRef.Trim()),
+                SqlHelper.Param("@RowsJson", SqlDbType.NVarChar, rowsJson),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId),
+                outSyncId
+            ],
+            async (r, token) =>
+            {
+                if (await r.ReadAsync(token))
+                    log = MapSyncLog(r);
+            },
+            ct);
+
+        return log ?? new BiometricSyncLogDto
+        {
+            SyncLogId = outSyncId.Value is null or DBNull ? 0 : (long)outSyncId.Value,
+            DeviceId = req.DeviceId,
+            SourceType = req.SourceType,
+            BatchRef = req.BatchRef,
+            Status = "Completed"
+        };
+    }
+
+    public async Task<List<BiometricSyncLogDto>> ListBiometricSyncLogsAsync(
+        int userId, string roleCode, CancellationToken ct = default)
+    {
+        var list = new List<BiometricSyncLogDto>();
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.AttReportsAndStaffQuery,
+            [
+                SqlHelper.Param("@ReportType", SqlDbType.VarChar, "BiometricSyncLogs"),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, roleCode)
+            ],
+            async (r, token) =>
+            {
+                while (await r.ReadAsync(token))
+                    list.Add(MapSyncLog(r));
+            },
+            ct);
+        return list;
+    }
+
+    private static BiometricSyncLogDto MapSyncLog(Microsoft.Data.SqlClient.SqlDataReader r) => new()
+    {
+        SyncLogId = r.GetInt64("SyncLogId"),
+        DeviceId = r.GetString("DeviceId"),
+        SourceType = r.GetString("SourceType"),
+        BatchRef = r.GetString("BatchRef"),
+        WatermarkTimestamp = r.GetNullableDateTime("WatermarkTimestamp"),
+        RecordsRead = r.GetInt32("RecordsRead"),
+        RecordsInserted = r.GetInt32("RecordsInserted"),
+        RecordsSkippedDuplicate = r.GetInt32("RecordsSkippedDuplicate"),
+        RecordsFailed = r.GetInt32("RecordsFailed"),
+        Status = r.GetString("Status"),
+        ErrorSummary = r.GetNullableString("ErrorSummary"),
+        SyncedOn = r.GetDateTime("SyncedOn")
+    };
 }

@@ -11,6 +11,8 @@ public interface IAttendanceService
     Task<List<AttendanceEditRequestViewDto>> ListEditRequestsAsync(string? status, int userId, string roleCode, CancellationToken ct = default);
     Task<int> SubmitEditRequestAsync(SubmitEditRequestDto request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task DecideEditRequestAsync(int requestId, DecideEditRequestDto request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<BiometricSyncLogDto> SyncBiometricBatchAsync(BiometricSyncBatchRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<List<BiometricSyncLogDto>> ListBiometricSyncLogsAsync(int userId, string roleCode, CancellationToken ct = default);
 }
 
 public sealed class AttendanceService : IAttendanceService
@@ -49,4 +51,16 @@ public sealed class AttendanceService : IAttendanceService
     public Task DecideEditRequestAsync(
         int requestId, DecideEditRequestDto request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
         _repo.DecideEditRequestAsync(requestId, request.Decision, userId, roleCode, actingUserName, correlationId, ct);
+
+    public Task<BiometricSyncLogDto> SyncBiometricBatchAsync(
+        BiometricSyncBatchRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.DeviceId) || string.IsNullOrWhiteSpace(request.BatchRef) || request.Punches.Count == 0)
+            throw DomainException.Validation("DeviceId, BatchRef, and at least one biometric punch are required.", "INVALID_BIOMETRIC_BATCH");
+        return _repo.SyncBiometricBatchAsync(request, userId, actingUserName, correlationId, ct);
+    }
+
+    public Task<List<BiometricSyncLogDto>> ListBiometricSyncLogsAsync(
+        int userId, string roleCode, CancellationToken ct = default) =>
+        _repo.ListBiometricSyncLogsAsync(userId, roleCode, ct);
 }
