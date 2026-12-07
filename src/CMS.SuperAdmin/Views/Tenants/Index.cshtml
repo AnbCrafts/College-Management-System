@@ -34,7 +34,13 @@
                         <tr>
                             <td class="px-4 py-3 font-medium">@t.Name <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@(t.Slug).yourcms.com · @t.CollegeCode</div></td>
                             <td class="px-4 py-3 text-xs">@t.PlanName <div class="tabular-nums text-[var(--cms-text-muted)]">Ends @t.SubscriptionEndsOn.ToString("dd-MMM-yyyy")</div></td>
-                            <td class="px-4 py-3 text-right text-xs tabular-nums">@t.ActiveStudents/@t.MaxStudents stu · ₹@t.CollegeFeeCollectedInr.ToString("N0")</td>
+                            <td class="px-4 py-3 text-right text-xs tabular-nums">
+                                <div class="inline-flex flex-wrap justify-end gap-1.5">
+                                    <span class="px-2 py-0.5 rounded font-medium" style="background: var(--cms-surface-2);">@t.ActiveStudents / @t.MaxStudents stu</span>
+                                    <span class="px-2 py-0.5 rounded font-medium" style="background: var(--cms-surface-2);">@t.ActiveStaff / @t.MaxStaff staff</span>
+                                    <span class="px-2 py-0.5 rounded font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">₹@t.CollegeFeeCollectedInr.ToString("N0")</span>
+                                </div>
+                            </td>
                             <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: @(t.Status == "Active" ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(t.Status == "Active" ? "var(--cms-success)" : "var(--cms-error)");">@t.Status</span></td>
                             <td class="px-4 py-3 text-right whitespace-nowrap">
                                 <form asp-action="Update" method="post" class="inline-flex items-center gap-1.5">
@@ -53,6 +59,9 @@
                                     </select>
                                     <button type="submit" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Apply</button>
                                 </form>
+                                <button type="button"
+                                        onclick="openPlanModal(@t.TenantId, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.Name))', '@t.SubscriptionEndsOn.ToString("yyyy-MM-dd")', '@rv')"
+                                        class="cms-btn-secondary !h-8 !px-2.5 !text-xs ml-1">Plan / Expiry</button>
                             </td>
                         </tr>
                     }
@@ -61,4 +70,35 @@
         </div>
         @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
     </div>
+
+    <div id="plan-modal" class="hidden cms-card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+            <h2 id="plan-modal-title" class="font-semibold text-sm">Change Subscription Plan &amp; Expiry</h2>
+            <button type="button" onclick="document.getElementById('plan-modal').classList.add('hidden')" class="text-xs text-[var(--cms-text-muted)]">Close &times;</button>
+        </div>
+        <form asp-action="Update" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="pm-tenantId" name="tenantId" />
+            <input type="hidden" id="pm-rv" name="rowVersionBase64" />
+            <div>
+                <label class="block text-xs font-semibold mb-1">New Plan</label>
+                <select name="newPlanId" class="cms-select">
+                    <option value="">Keep Current</option>
+                    @foreach (var p in plans) { <option value="@p.PlanId">@p.Code — @p.Name</option> }
+                </select>
+            </div>
+            <div><label class="block text-xs font-semibold mb-1">Subscription Ends On</label><input id="pm-ends" name="subscriptionEndsOn" type="date" class="cms-input" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Reason</label><input name="reason" class="cms-input" placeholder="Upgrade / renewal..." /></div>
+            <button type="submit" class="cms-btn-primary">Update Subscription</button>
+        </form>
+    </div>
 </div>
+<script>
+function openPlanModal(id, name, endsOn, rv) {
+  document.getElementById('plan-modal').classList.remove('hidden');
+  document.getElementById('plan-modal-title').textContent = `Change Plan & Expiry — ${name}`;
+  document.getElementById('pm-tenantId').value = id;
+  document.getElementById('pm-ends').value = endsOn || '';
+  document.getElementById('pm-rv').value = rv || '';
+}
+</script>

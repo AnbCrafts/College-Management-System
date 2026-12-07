@@ -31,6 +31,32 @@ public sealed class NoticesController : Controller
     }
 
     [HttpPost]
+    [Authorize(Roles = "SA,RG,MG,HOD,EXC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateNotice(string title, string body, IFormFile? attachment, CancellationToken ct)
+    {
+        try
+        {
+            string? attachmentPath = null;
+            if (attachment is { Length: > 0 })
+            {
+                var uploaded = await _api.PostFileAsync<UploadedFileDto>("files/upload?category=notice", attachment, ct);
+                attachmentPath = uploaded?.StorageKey;
+            }
+            await _api.PostAsync<NoticeUpsertResultDto>("communication/notices", new NoticeUpsertRequest
+            {
+                Title = title,
+                Body = body,
+                AttachmentPath = attachmentPath,
+                Status = "Published"
+            }, ct);
+            TempData["ToastSuccess"] = "Notice published.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> MarkRead(long id, CancellationToken ct)
     {

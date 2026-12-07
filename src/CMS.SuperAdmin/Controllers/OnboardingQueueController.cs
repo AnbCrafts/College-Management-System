@@ -50,6 +50,8 @@ public sealed class OnboardingQueueController : Controller
                 ReviewRemarks = reviewRemarks,
                 RowVersion = rv
             }, ct);
+            TempData["ProvisionedAdminUser"] = res?.AdminUserName ?? adminUserName;
+            TempData["ProvisionedTempPassword"] = adminTempPassword;
             TempData["ToastSuccess"] = $"Provisioned Tenant #{res?.ProvisionedTenantId} with admin '{res?.AdminUserName}'.";
         }
         catch (PlatformApiException ex) { TempData["ToastError"] = ex.Message; }

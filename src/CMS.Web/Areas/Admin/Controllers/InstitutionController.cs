@@ -23,10 +23,16 @@ public sealed class InstitutionController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Index(InstitutionProfile model, CancellationToken ct)
+    public async Task<IActionResult> Index(InstitutionProfile model, IFormFile? logoFile, CancellationToken ct)
     {
         try
         {
+            if (logoFile is { Length: > 0 })
+            {
+                var uploaded = await _api.PostFileAsync<UploadedFileDto>("files/upload?category=general", logoFile, ct);
+                if (uploaded != null)
+                    model.LogoPath = uploaded.StorageKey;
+            }
             await _api.PutAsync<object?>("institution-profile", model, ct);
             TempData["ToastSuccess"] = "Institution branding & profile updated.";
         }

@@ -1,10 +1,12 @@
 @using System.Text.Json
+@using CMS.Models.Platform
 @{
     ViewData["Title"] = "Dashboard";
     ViewData["Breadcrumb"] = "Dashboard";
     var roles = (HashSet<string>)(ViewBag.Roles ?? new HashSet<string>());
     var admin = ViewBag.AdminDashboard as AdminDashboardDto;
     var portal = ViewBag.PortalDashboard as PortalDashboardDto;
+    var usage = ViewBag.PlanUsage as TenantPlanUsageDto;
     bool Is(params string[] r) => r.Any(roles.Contains);
 }
 
@@ -120,6 +122,46 @@
                 <div class="text-xs text-[var(--cms-text-muted)] mt-1">@admin.Kpis.PublishedExams Published Exams · @admin.Kpis.OpenGrievances Grievances</div>
             </div>
         </div>
+
+        @if (usage != null)
+        {
+            var stuPct = usage.MaxStudents > 0 ? Math.Min(100, (int)Math.Round(usage.ActiveStudents * 100.0 / usage.MaxStudents)) : 0;
+            var staffPct = usage.MaxStaff > 0 ? Math.Min(100, (int)Math.Round(usage.ActiveStaff * 100.0 / usage.MaxStaff)) : 0;
+            var usedMb = usage.UsedStorageBytes / (1024.0 * 1024.0);
+            var storPct = usage.MaxStorageMb > 0 ? Math.Min(100, (int)Math.Round(usedMb * 100.0 / usage.MaxStorageMb)) : 0;
+            <div class="cms-card p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-semibold">Subscription &amp; Quotas</h2>
+                        <p class="text-xs text-[var(--cms-text-muted)]">
+                            Plan: <strong class="text-[var(--cms-text)]">@usage.PlanName</strong> (<span class="cms-mono">@usage.PlanCode</span>)
+                            · Status: <strong>@usage.TenantStatus</strong>
+                            · Valid until <strong class="tabular-nums">@usage.SubscriptionEndsOn.ToString("dd-MMM-yyyy")</strong>
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                        @foreach (var mod in usage.EnabledModules)
+                        {
+                            <span class="px-2 py-0.5 rounded text-[11px] font-semibold cms-mono" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@mod</span>
+                        }
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                    <div class="space-y-1.5">
+                        <div class="flex justify-between font-medium"><span>Students</span><span class="tabular-nums @(stuPct >= 85 ? "text-[var(--cms-warning)] font-semibold" : "")">@usage.ActiveStudents / @usage.MaxStudents (@stuPct%)</span></div>
+                        <div class="h-2 rounded-full overflow-hidden" style="background: var(--cms-surface-2);"><div class="h-full rounded-full" style="width: @(stuPct)%; background: @(stuPct >= 95 ? "var(--cms-error)" : stuPct >= 85 ? "var(--cms-warning)" : "var(--cms-primary)");"></div></div>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="flex justify-between font-medium"><span>Staff</span><span class="tabular-nums @(staffPct >= 85 ? "text-[var(--cms-warning)] font-semibold" : "")">@usage.ActiveStaff / @usage.MaxStaff (@staffPct%)</span></div>
+                        <div class="h-2 rounded-full overflow-hidden" style="background: var(--cms-surface-2);"><div class="h-full rounded-full" style="width: @(staffPct)%; background: @(staffPct >= 95 ? "var(--cms-error)" : staffPct >= 85 ? "var(--cms-warning)" : "var(--cms-primary)");"></div></div>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="flex justify-between font-medium"><span>Storage</span><span class="tabular-nums @(storPct >= 85 ? "text-[var(--cms-warning)] font-semibold" : "")">@usedMb.ToString("0.0") MB / @usage.MaxStorageMb MB (@storPct%)</span></div>
+                        <div class="h-2 rounded-full overflow-hidden" style="background: var(--cms-surface-2);"><div class="h-full rounded-full" style="width: @(storPct)%; background: @(storPct >= 95 ? "var(--cms-error)" : storPct >= 85 ? "var(--cms-warning)" : "var(--cms-primary)");"></div></div>
+                    </div>
+                </div>
+            </div>
+        }
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div class="cms-card p-5">

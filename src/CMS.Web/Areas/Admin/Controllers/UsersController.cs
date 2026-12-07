@@ -19,9 +19,15 @@ public sealed class UsersController : Controller
         if (!string.IsNullOrWhiteSpace(search)) q += $"&search={Uri.EscapeDataString(search)}";
 
         PagedResult<UserListItemDto>? res = null;
-        try { res = await _api.GetAsync<PagedResult<UserListItemDto>>(q, ct); }
+        RoleMatrixDto? matrix = null;
+        try
+        {
+            res = await _api.GetAsync<PagedResult<UserListItemDto>>(q, ct);
+            matrix = await _api.GetAsync<RoleMatrixDto>("roles", ct);
+        }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
 
+        ViewBag.Roles = matrix?.Roles ?? [];
         ViewBag.Search = search ?? "";
         return View(res ?? new PagedResult<UserListItemDto>());
     }
@@ -49,12 +55,39 @@ public sealed class UsersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(string userName, string email, string password, int roleId = 3, CancellationToken ct = default)
+    public async Task<IActionResult> Create(string userName, string email, string password, int[]? roleIds, int? roleId, CancellationToken ct = default)
     {
+        var selectedRoles = roleIds is { Length: > 0 } ? roleIds : (roleId.HasValue ? [roleId.Value] : Array.Empty<int>());
         try
         {
-            await _api.PostAsync<object?>("users", new { userName, email, temporaryPassword = password, roleIds = new[] { roleId } }, ct);
+            await _api.PostAsync<object?>("users", new { userName, email, temporaryPassword = password, roleIds = selectedRoles }, ct);
             TempData["ToastSuccess"] = $"User '{userName}' created.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Update(int userId, string userName, string? email, int[]? roleIds, bool twoFactorEnabled = false, string? rowVersionBase64 = null, CancellationToken ct = default)
+    {
+        byte[]? rv = null;
+        if (!string.IsNullOrWhiteSpace(rowVersionBase64))
+        {
+            try { rv = Convert.FromBase64String(rowVersionBase64); } catch { /* ignore invalid base64 */ }
+        }
+        try
+        {
+            await _api.PutAsync<object?>($"users/{userId}", new
+            {
+                userId,
+                userName,
+                email,
+                twoFactorEnabled,
+                roleIds = roleIds ?? [],
+                rowVersion = rv
+            }, ct);
+            TempData["ToastSuccess"] = $"User '{userName}' updated.";
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));

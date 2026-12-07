@@ -6,9 +6,18 @@
 <div class="max-w-2xl space-y-6">
     <h1 class="text-2xl font-bold">Institution Profile &amp; Branding</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null)) }
-    <form asp-action="Index" method="post" class="cms-card p-6 space-y-4">
+    <form asp-action="Index" method="post" enctype="multipart/form-data" class="cms-card p-6 space-y-4">
         @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="LogoPath" />
         <div><label asp-for="Name" class="block text-xs font-semibold mb-1">Institution Name *</label><input asp-for="Name" class="cms-input" required /></div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Institution Logo (PNG / JPG / WebP — scanned via API)</label>
+            <input type="file" name="logoFile" accept="image/png,image/jpeg,image/webp" class="cms-input !py-2" />
+            @if (!string.IsNullOrWhiteSpace(Model.LogoPath))
+            {
+                <div class="text-[11px] mt-1 text-[var(--cms-text-muted)]">Current stored key: <span class="cms-mono">@Model.LogoPath</span></div>
+            }
+        </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div><label asp-for="Email" class="block text-xs font-semibold mb-1">Official Email</label><input asp-for="Email" class="cms-input" /></div>
             <div><label asp-for="Phone" class="block text-xs font-semibold mb-1">Phone</label><input asp-for="Phone" class="cms-input" /></div>

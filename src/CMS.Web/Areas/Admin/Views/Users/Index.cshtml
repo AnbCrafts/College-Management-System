@@ -3,6 +3,7 @@
     ViewData["Title"] = "Users & RBAC";
     ViewData["Breadcrumb"] = "Admin / Users & RBAC";
     var baseUrl = Url.Action("Index", new { search = ViewBag.Search }) ?? "/Admin/Users";
+    var roles = ViewBag.Roles as List<Roles> ?? [];
 }
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -17,15 +18,12 @@
         <div><label class="block text-xs font-semibold mb-1">Email *</label><input name="email" type="email" class="cms-input" required /></div>
         <div><label class="block text-xs font-semibold mb-1">Temp Password *</label><input name="password" type="password" class="cms-input" required /></div>
         <div>
-            <label class="block text-xs font-semibold mb-1">Role</label>
-            <select name="roleId" class="cms-select">
-                <option value="3">RG — Registrar</option>
-                <option value="4">HOD — Head of Dept</option>
-                <option value="5">FAC — Faculty</option>
-                <option value="6">EXC — Exam Controller</option>
-                <option value="7">ACC — Accountant</option>
-                <option value="8">LIB — Librarian</option>
-                <option value="9">WRD — Warden</option>
+            <label class="block text-xs font-semibold mb-1">Role *</label>
+            <select name="roleId" class="cms-select" required>
+                @foreach (var r in roles)
+                {
+                    <option value="@r.RoleId">@r.RoleCode — @r.RoleName</option>
+                }
             </select>
         </div>
         <button type="submit" class="cms-btn-primary">Create User</button>
@@ -37,6 +35,7 @@
                 <thead>
                     <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);">
                         <th class="px-4 py-3">User</th>
+                        <th class="px-4 py-3">Roles</th>
                         <th class="px-4 py-3">Status</th>
                         <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
@@ -44,14 +43,34 @@
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
                     @foreach (var u in Model.Items)
                     {
+                        var rv = u.RowVersion != null ? Convert.ToBase64String(u.RowVersion) : "";
+                        var roleTags = (u.RolesSummary ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                         <tr>
                             <td class="px-4 py-3 font-medium">@u.UserName <div class="text-xs text-[var(--cms-text-muted)]">@u.Email</div></td>
+                            <td class="px-4 py-3">
+                                <div class="flex flex-wrap gap-1">
+                                    @if (roleTags.Length == 0)
+                                    {
+                                        <span class="text-xs text-[var(--cms-text-muted)]">—</span>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var tag in roleTags)
+                                        {
+                                            <span class="px-2 py-0.5 rounded text-xs font-semibold cms-mono" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@tag</span>
+                                        }
+                                    }
+                                </div>
+                            </td>
                             <td class="px-4 py-3">
                                 <span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: @(u.IsActive ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(u.IsActive ? "var(--cms-success)" : "var(--cms-error)");">
                                     @(u.IsActive ? "Active" : "Inactive")
                                 </span>
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                <button type="button"
+                                        onclick="openEditUser(@u.UserId, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.UserName))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.Email ?? ""))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.RolesSummary ?? ""))', @(u.TwoFactorEnabled ? "true" : "false"), '@rv')"
+                                        class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Edit</button>
                                 <button type="button" onclick="loadUserSecurity(@u.UserId, '@u.UserName')" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Sessions / Logins</button>
                                 <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="Unlock" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Unlock</button></form>
                                 <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="ForceReset" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Force Reset</button></form>
@@ -65,6 +84,36 @@
         @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
     </div>
 
+    <div id="user-edit-panel" class="hidden cms-card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+            <h2 id="user-edit-title" class="font-semibold text-sm">Edit User &amp; Reassign Roles</h2>
+            <button type="button" onclick="document.getElementById('user-edit-panel').classList.add('hidden')" class="text-xs text-[var(--cms-text-muted)]">Close &times;</button>
+        </div>
+        <form asp-action="Update" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-start">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="edit-userId" name="userId" />
+            <input type="hidden" id="edit-rv" name="rowVersionBase64" />
+            <div><label class="block text-xs font-semibold mb-1">Username *</label><input id="edit-userName" name="userName" class="cms-input" required /></div>
+            <div><label class="block text-xs font-semibold mb-1">Email</label><input id="edit-email" name="email" type="email" class="cms-input" /></div>
+            <div>
+                <label class="block text-xs font-semibold mb-1">Assigned Roles</label>
+                <div class="grid grid-cols-2 gap-1.5 max-h-28 overflow-y-auto p-2 rounded border text-xs" style="border-color: var(--cms-border);">
+                    @foreach (var r in roles)
+                    {
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" name="roleIds" value="@r.RoleId" data-role-code="@r.RoleCode" class="edit-role-cb rounded" />
+                            <span class="cms-mono">@r.RoleCode</span>
+                        </label>
+                    }
+                </div>
+            </div>
+            <div class="space-y-2 pt-5">
+                <label class="inline-flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" id="edit-2fa" name="twoFactorEnabled" value="true" /> <span>2FA Enabled</span></label>
+                <div><button type="submit" class="cms-btn-primary w-full">Save Changes</button></div>
+            </div>
+        </form>
+    </div>
+
     <div id="user-sec-panel" class="hidden cms-card p-5 space-y-3">
         <div class="flex items-center justify-between">
             <h2 id="user-sec-title" class="font-semibold text-sm">Sessions &amp; Login History</h2>
@@ -75,6 +124,19 @@
 </div>
 @section Scripts {
 <script>
+function openEditUser(id, name, email, rolesSummary, twoFa, rv) {
+  document.getElementById('user-edit-panel').classList.remove('hidden');
+  document.getElementById('user-edit-title').textContent = `Edit User — ${name}`;
+  document.getElementById('edit-userId').value = id;
+  document.getElementById('edit-userName').value = name;
+  document.getElementById('edit-email').value = email;
+  document.getElementById('edit-2fa').checked = !!twoFa;
+  document.getElementById('edit-rv').value = rv || '';
+  const active = new Set((rolesSummary || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean));
+  document.querySelectorAll('.edit-role-cb').forEach(cb => {
+    cb.checked = active.has((cb.dataset.roleCode || '').toUpperCase());
+  });
+}
 async function loadUserSecurity(id, name) {
   const panel = document.getElementById('user-sec-panel');
   const title = document.getElementById('user-sec-title');

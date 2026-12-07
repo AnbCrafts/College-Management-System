@@ -24,10 +24,19 @@ public sealed class ApiClientException : Exception
     }
 }
 
+public sealed record UploadedFileDto(
+    string StorageKey,
+    string OriginalFileName,
+    string ContentType,
+    long SizeBytes,
+    string Sha256Hex,
+    string DownloadUrl);
+
 public interface ICmsApiClient
 {
     Task<T?> GetAsync<T>(string relativeUrl, CancellationToken ct = default, bool allowAnonymous = false);
     Task<T?> PostAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default, string? idempotencyKey = null);
+    Task<T?> PostFileAsync<T>(string relativeUrl, IFormFile file, CancellationToken ct = default, bool allowAnonymous = false);
     Task<T?> PutAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default);
     Task<T?> PatchAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default);
     Task<T?> DeleteAsync<T>(string relativeUrl, CancellationToken ct = default);
@@ -55,6 +64,41 @@ public sealed class CmsApiClient : ICmsApiClient
 
     public Task<T?> PostAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default, string? idempotencyKey = null)
         => SendAsync<T>(HttpMethod.Post, relativeUrl, body, ct, idempotencyKey);
+
+    public async Task<T?> PostFileAsync<T>(string relativeUrl, IFormFile file, CancellationToken ct = default, bool allowAnonymous = false)
+    {
+        var skipAuth = allowAnonymous || !_session.IsAuthenticated || IsPublicOrAnonymousAuthRoute(relativeUrl);
+        if (!skipAuth)
+            await EnsureFreshTokenAsync(ct);
+
+        using var req = BuildFileRequest(relativeUrl, file, includeBearer: !skipAuth);
+        using var res = await _http.SendAsync(req, ct);
+
+        if (!skipAuth && res.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
+        {
+            var refreshed = await TryRefreshAsync(_session.GetAccessToken(), ct);
+            if (refreshed)
+            {
+                using var retryReq = BuildFileRequest(relativeUrl, file, includeBearer: true);
+                using var retryRes = await _http.SendAsync(retryReq, ct);
+                return await HandleResponseAsync<T>(retryRes, ct);
+            }
+        }
+
+        return await HandleResponseAsync<T>(res, ct);
+    }
+
+    private HttpRequestMessage BuildFileRequest(string relativeUrl, IFormFile file, bool includeBearer)
+    {
+        var req = BuildRequest(HttpMethod.Post, relativeUrl, null, null, includeBearer);
+        var form = new MultipartFormDataContent();
+        var streamContent = new StreamContent(file.OpenReadStream());
+        if (!string.IsNullOrWhiteSpace(file.ContentType))
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
+        form.Add(streamContent, "file", file.FileName);
+        req.Content = form;
+        return req;
+    }
 
     public Task<T?> PutAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default)
         => SendAsync<T>(HttpMethod.Put, relativeUrl, body, ct);
@@ -84,6 +128,7 @@ public sealed class CmsApiClient : ICmsApiClient
     {
         var path = relativeUrl.TrimStart('/').Split('?')[0];
         return path.StartsWith("public/", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("files/public-upload", StringComparison.OrdinalIgnoreCase)
             || path.Equals("auth/login", StringComparison.OrdinalIgnoreCase)
             || path.Equals("auth/verify-otp", StringComparison.OrdinalIgnoreCase)
             || path.Equals("auth/resend-otp", StringComparison.OrdinalIgnoreCase)

@@ -12,11 +12,28 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="cms-card p-5 space-y-3">
             <h2 class="text-base font-semibold">Notices (@notices.TotalCount)</h2>
+            @if (User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG") || User.IsInRole("HOD") || User.IsInRole("EXC"))
+            {
+                <form asp-action="CreateNotice" method="post" enctype="multipart/form-data" class="p-3 rounded border space-y-2 text-xs" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                    @Html.AntiForgeryToken()
+                    <div class="font-semibold">Publish New Notice</div>
+                    <input name="title" placeholder="Notice Title *" class="cms-input" required />
+                    <textarea name="body" rows="2" placeholder="Notice Body *" class="cms-textarea" required></textarea>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <input type="file" name="attachment" accept=".pdf,.png,.jpg,.jpeg" class="text-xs" />
+                        <button type="submit" class="cms-btn-primary !h-8 !px-3 !text-xs">Publish Notice</button>
+                    </div>
+                </form>
+            }
             @foreach (var n in notices.Items)
             {
                 <div class="p-3 rounded border text-sm" style="border-color: var(--cms-border);">
                     <div class="font-semibold">@n.Title</div>
                     <div class="text-xs text-[var(--cms-text-muted)] mt-1">@n.Body</div>
+                    @if (!string.IsNullOrWhiteSpace(n.AttachmentPath))
+                    {
+                        <div class="text-[11px] mt-1 cms-mono text-[var(--cms-primary)]">Attachment: @n.AttachmentPath</div>
+                    }
                 </div>
             }
         </div>

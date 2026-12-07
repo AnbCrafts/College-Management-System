@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using CMS.Models.Platform;
 using CMS.Models.Portal;
 using CMS.Models.ReportsAudit;
 using CMS.Web.Services.ApiClient;
@@ -54,6 +55,15 @@ public sealed class HomeController : Controller
                 ViewBag.ErrorMsg = ex.Message;
                 ViewBag.TraceId = ex.TraceId;
             }
+        }
+
+        if (roles.Contains("SA") || roles.Contains("MG") || roles.Contains("RG") || roles.Contains("HOD") || roles.Contains("ACC"))
+        {
+            try
+            {
+                ViewBag.PlanUsage = await _api.GetAsync<TenantPlanUsageDto>("institution-profile/usage", ct);
+            }
+            catch (ApiClientException) { /* non-fatal quota widget */ }
         }
 
         return View();

@@ -30,14 +30,21 @@ public sealed class PublicApplyController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Index(PublicApplicationRequest model, CancellationToken ct)
+    public async Task<IActionResult> Index(PublicApplicationRequest model, IFormFile? documentFile, CancellationToken ct)
     {
         try
         {
+            string? docNote = null;
+            if (documentFile is { Length: > 0 })
+            {
+                var uploaded = await _api.PostFileAsync<UploadedFileDto>("files/public-upload?category=admission", documentFile, ct, allowAnonymous: true);
+                if (uploaded != null) docNote = $" Document scanned ({uploaded.OriginalFileName}).";
+            }
+
             var created = await _api.PostAsync<ApplicationCreatedResponse>("admissions/applications", model, ct);
             if (created != null)
             {
-                TempData["ToastSuccess"] = $"Application {created.ApplicationNo} created (PaymentPending).";
+                TempData["ToastSuccess"] = $"Application {created.ApplicationNo} created (PaymentPending).{docNote}";
                 return RedirectToAction(nameof(Payment), new { id = created.ApplicationId, applicationNo = created.ApplicationNo, token = created.ApplicationToken });
             }
         }

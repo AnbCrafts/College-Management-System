@@ -19,7 +19,7 @@
         @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
     }
 
-    <form asp-action="Index" method="post" class="cms-card p-6 sm:p-8 space-y-5">
+    <form asp-action="Index" method="post" enctype="multipart/form-data" class="cms-card p-6 sm:p-8 space-y-5">
         @Html.AntiForgeryToken()
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -91,6 +91,10 @@
             <div class="sm:col-span-2">
                 <label asp-for="Address" class="block text-xs font-semibold mb-1">Address *</label>
                 <textarea asp-for="Address" rows="2" class="cms-textarea" required></textarea>
+            </div>
+            <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold mb-1">Supporting Marksheet / ID Document (PDF / JPG / PNG — optional, max 5 MB)</label>
+                <input type="file" name="documentFile" accept=".pdf,image/png,image/jpeg" class="cms-input !py-2" />
             </div>
         </div>
         <label class="flex items-start gap-2 text-xs text-[var(--cms-text-muted)]">

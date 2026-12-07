@@ -36,14 +36,21 @@ public sealed class OnboardingController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Index(OnboardingSubmitRequest model, CancellationToken ct)
+    public async Task<IActionResult> Index(OnboardingSubmitRequest model, IFormFile? supportingDoc, CancellationToken ct)
     {
         try
         {
+            string? docNote = null;
+            if (supportingDoc is { Length: > 0 })
+            {
+                var uploaded = await _api.PostFileAsync<UploadedFileDto>("files/public-upload?category=onboarding", supportingDoc, ct, allowAnonymous: true);
+                if (uploaded != null) docNote = $" Supporting doc scanned ({uploaded.OriginalFileName}).";
+            }
+
             var res = await _api.PostAsync<OnboardingSubmitResult>("public/onboarding-requests", model, ct);
             if (res != null)
             {
-                TempData["ToastSuccess"] = $"Onboarding request submitted! Request No: {res.RequestNo}";
+                TempData["ToastSuccess"] = $"Onboarding request submitted! Request No: {res.RequestNo}.{docNote}";
                 return RedirectToAction(nameof(Track), new { requestNo = res.RequestNo });
             }
         }

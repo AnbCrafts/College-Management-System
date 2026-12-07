@@ -181,18 +181,18 @@
                         </div>
                     }
 
-                    @if (HasRole("SA", "MG", "RG", "HOD", "FAC", "EXC") && (HasMod("SIS") || HasMod("FAC") || HasMod("TT") || HasMod("ATT") || HasMod("EXM")))
+                    @if (HasRole("SA", "MG", "RG", "HOD", "FAC", "EXC") && (HasMod("STU") || HasMod("SIS") || HasMod("FAC") || HasMod("TT") || HasMod("ATT") || HasMod("EXM")))
                     {
                         <div>
                             <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Academics</div>
                             <div class="space-y-1">
-                                @if (HasRole("SA", "MG", "RG", "HOD") && HasMod("SIS"))
+                                @if (HasRole("SA", "MG", "RG", "HOD") && (HasMod("STU") || HasMod("SIS")))
                                 {
                                     <a asp-area="Academic" asp-controller="Students" asp-action="Index" class="@NavCls("Academic", "Students")" style="@NavSty("Academic", "Students")">
                                         <i data-lucide="graduation-cap" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Students 360°</span>
                                     </a>
                                 }
-                                @if (HasRole("SA", "RG") && HasMod("SIS"))
+                                @if (HasRole("SA", "RG") && (HasMod("STU") || HasMod("SIS")))
                                 {
                                     <a asp-area="Academic" asp-controller="Promotions" asp-action="Index" class="@NavCls("Academic", "Promotions")" style="@NavSty("Academic", "Promotions")">
                                         <i data-lucide="arrow-up-circle" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Promotions</span>

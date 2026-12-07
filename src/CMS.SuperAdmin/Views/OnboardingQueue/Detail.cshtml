@@ -54,10 +54,55 @@
                     </form>
                 </div>
             }
-            else if (Model.ProvisionedTenantId.HasValue)
+            else if (Model.Status == "Approved" || Model.ProvisionedTenantId.HasValue)
             {
-                <div class="p-4 rounded-lg text-sm" style="background: var(--cms-success-soft); color: var(--cms-success);">
-                    Provisioned Tenant ID: <strong class="cms-mono">#@Model.ProvisionedTenantId</strong> · Slug: <strong class="cms-mono">@Model.ProvisionedSlug</strong>
+                var slug = Model.ProvisionedSlug ?? Model.DesiredSlug;
+                var portalUrl = $"https://{slug}.yourcms.com/Account/Login";
+                var adminUser = TempData["ProvisionedAdminUser"] as string ?? $"admin.{slug}";
+                var tempPwd = TempData["ProvisionedTempPassword"] as string;
+                <div class="p-5 rounded-lg border space-y-4" style="background: var(--cms-success-soft); border-color: var(--cms-success);">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="font-semibold text-sm" style="color: var(--cms-success);">Provisioned College Credential Handoff</h3>
+                        <span class="cms-mono text-xs px-2 py-0.5 rounded" style="background: var(--cms-surface); color: var(--cms-text);">Tenant #@Model.ProvisionedTenantId</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div class="p-3 rounded" style="background: var(--cms-surface);">
+                            <div class="text-[var(--cms-text-muted)]">Subdomain Slug / Code</div>
+                            <div class="cms-mono font-bold mt-0.5">@slug · @Model.DesiredCollegeCode</div>
+                        </div>
+                        <div class="p-3 rounded sm:col-span-2 flex items-center justify-between gap-2" style="background: var(--cms-surface);">
+                            <div>
+                                <div class="text-[var(--cms-text-muted)]">Login Portal URL</div>
+                                <div class="cms-mono font-semibold mt-0.5">@portalUrl</div>
+                            </div>
+                            <button type="button" onclick="navigator.clipboard?.writeText('@portalUrl')" class="cms-btn-secondary !h-7 !px-2 !text-[11px]">Copy</button>
+                        </div>
+                        <div class="p-3 rounded flex items-center justify-between gap-2" style="background: var(--cms-surface);">
+                            <div>
+                                <div class="text-[var(--cms-text-muted)]">Admin Username</div>
+                                <div class="cms-mono font-bold mt-0.5">@adminUser</div>
+                            </div>
+                            <button type="button" onclick="navigator.clipboard?.writeText('@adminUser')" class="cms-btn-secondary !h-7 !px-2 !text-[11px]">Copy</button>
+                        </div>
+                        <div class="p-3 rounded sm:col-span-2 flex items-center justify-between gap-2" style="background: var(--cms-surface);">
+                            <div>
+                                <div class="text-[var(--cms-text-muted)]">Temporary Password</div>
+                                @if (!string.IsNullOrEmpty(tempPwd))
+                                {
+                                    <div class="cms-mono font-bold mt-0.5">@tempPwd</div>
+                                }
+                                else
+                                {
+                                    <div class="text-[var(--cms-text-muted)] mt-0.5">Shown once at approval time (ask College Admin to use Forgot Password if lost).</div>
+                                }
+                            </div>
+                            @if (!string.IsNullOrEmpty(tempPwd))
+                            {
+                                <button type="button" onclick="navigator.clipboard?.writeText('@tempPwd')" class="cms-btn-secondary !h-7 !px-2 !text-[11px]">Copy</button>
+                            }
+                        </div>
+                    </div>
+                    <div class="text-xs font-medium" style="color: var(--cms-warning);">Security note: Instruct the College Super Admin to rotate this temporary password on first sign-in.</div>
                 </div>
             }
         </div>

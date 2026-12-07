@@ -16,7 +16,7 @@
         @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null))
     }
 
-    <form asp-action="Index" method="post" class="cms-card p-6 space-y-5">
+    <form asp-action="Index" method="post" enctype="multipart/form-data" class="cms-card p-6 space-y-5">
         @Html.AntiForgeryToken()
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2">
@@ -72,6 +72,10 @@
                     <option value="Annual">Annual</option>
                     <option value="Monthly">Monthly</option>
                 </select>
+            </div>
+            <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold mb-1">Authorization / Payment Proof Document (PDF / JPG / PNG — optional, max 5 MB)</label>
+                <input type="file" name="supportingDoc" accept=".pdf,image/png,image/jpeg" class="cms-input !py-2" />
             </div>
         </div>
         <label class="flex items-start gap-2 text-xs text-[var(--cms-text-muted)]">
