@@ -13,7 +13,7 @@
 <section id="section-unfold" class="cosmic-hero" data-anim-section="unfold">
 
     <div class="w-full max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
-        <div class="text-left max-w-3xl space-y-5 mb-12">
+        <div class="text-left max-w-3xl space-y-5 mb-5">
             <h1 class="cosmic-hero-title">
                 One unified campus OS from<br class="hidden sm:inline" />
                 Admission to Alumni
@@ -46,7 +46,7 @@
         }
 
         <!-- 3D Perspective Opening Laptop Stage -->
-        <div id="cosmicLaptopStage" class="cosmic-laptop-stage mt-4">
+        <div id="cosmicLaptopStage" class="cosmic-laptop-stage mt-2">
             <div class="cosmic-laptop-sticky">
                 <div class="cosmic-watermark-bg" aria-hidden="true">AcademixOne</div>
 
@@ -915,16 +915,21 @@
                 </linearGradient>
             }
             <path id="tpfS" class="tpf-sheet-path" />
+            <mask id="tpfBelowTearMask">
+                <rect width="100%" height="100%" fill="#ffffff" />
+                <use href="#tpfS" fill="#000000" />
+            </mask>
         </defs>
-        <rect class="tpf-paper" width="100%" height="100%" />
-        <rect width="100%" height="100%" fill="url(#tpfV)" style="mix-blend-mode:multiply;" />
-        <rect width="100%" height="100%" fill="url(#tpfG)" opacity=".08" />
+        <g mask="url(#tpfBelowTearMask)">
+            <rect class="tpf-paper" width="100%" height="100%" />
+            <rect width="100%" height="100%" fill="url(#tpfV)" style="mix-blend-mode:multiply;" />
+            <rect width="100%" height="100%" fill="url(#tpfG)" opacity=".06" />
+        </g>
         <g class="tpf-sheet-g" filter="url(#tpfD)">
-            <path class="tpf-rim" />
+            <path class="tpf-rim" mask="url(#tpfBelowTearMask)" />
             <use href="#tpfS" class="tpf-sheet" />
         </g>
-        <use href="#tpfS" fill="url(#tpfL)" opacity=".35" />
-        <use href="#tpfS" fill="url(#tpfG)" opacity=".12" />
+        <use href="#tpfS" fill="url(#tpfG)" opacity=".05" />
         <g filter="url(#tpfF)">
             @for (int k = 0; k < 12; k++)
             {

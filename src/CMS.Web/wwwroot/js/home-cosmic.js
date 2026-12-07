@@ -43,6 +43,8 @@
             return;
         }
 
+        var hinge = document.querySelector('.cosmic-laptop-hinge');
+
         function updateLaptop() {
             var progress = 0;
             if (stage && window.innerWidth >= 1024) {
@@ -61,21 +63,29 @@
             var eased = progress < 0.5
                 ? 2 * progress * progress
                 : 1 - Math.pow(-2 * progress + 2, 2) / 2;
-            var angle = -178 * (1 - eased);
-            var scale = 0.94 + 0.06 * eased;
+            var angle = -176 * (1 - eased);
+            var rad = (angle * Math.PI) / 180;
+            var scale = 0.92 + 0.08 * eased;
+            var lidHeight = lid.offsetHeight || 440;
+            var offsetY = -(lidHeight * 0.90) * ((1 - Math.cos(rad)) / 2);
 
-            lid.style.transform = 'rotateX(' + angle.toFixed(2) + 'deg) scale(' + scale.toFixed(3) + ')';
+            wrapper.style.transform = 'translateY(' + offsetY.toFixed(1) + 'px) scale(' + scale.toFixed(3) + ')';
+            lid.style.transform = 'rotateX(' + angle.toFixed(2) + 'deg)';
             if (screen) {
                 screen.style.opacity = angle > -90 ? '1' : '0';
             }
+
+            var deckProg = angle > -95 ? Math.max(0, Math.min(1, (angle + 95) / 95)) : 0;
+            if (hinge) {
+                hinge.style.opacity = deckProg > 0.02 ? Math.min(1, deckProg * 1.6).toFixed(2) : '0';
+            }
             if (deck) {
-                if (angle > -90) {
-                    var deckProg = Math.max(0, Math.min(1, (angle + 90) / 90));
-                    deck.style.opacity = deckProg.toFixed(2);
-                    deck.style.transform = 'rotateX(52deg) scaleY(' + (0.25 + 0.75 * deckProg).toFixed(2) + ')';
+                if (deckProg > 0) {
+                    deck.style.opacity = Math.min(1, deckProg * 1.35).toFixed(2);
+                    deck.style.transform = 'rotateX(' + (78 - 26 * deckProg).toFixed(1) + 'deg) scaleY(' + (0.2 + 0.8 * deckProg).toFixed(3) + ')';
                 } else {
                     deck.style.opacity = '0';
-                    deck.style.transform = 'rotateX(85deg) scaleY(0.15)';
+                    deck.style.transform = 'rotateX(78deg) scaleY(0.15)';
                 }
             }
         }
