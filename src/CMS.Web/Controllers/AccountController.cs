@@ -31,7 +31,7 @@ public sealed class AccountController : Controller
     ];
 
     private const string DevSeedPassword = "Cms@12345";
-    private const string DevDefaultCollegeCode = "anbcrafts";
+    private const string DevDefaultCollegeCode = "academixone";
 
     private readonly ICmsApiClient _api;
     private readonly IAuthSessionStore _session;

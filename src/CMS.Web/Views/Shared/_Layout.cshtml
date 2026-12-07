@@ -119,6 +119,10 @@
             : (rawTenant3 ?? slug?.ToUpperInvariant() ?? "Campus Portal");
         <header id="cms-internal-header" class="cms-glass-header sticky top-0 z-40 h-16 border-b px-4 lg:px-6 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
+                <button type="button" onclick="cmsUI.toggleSidebar()" aria-label="Open navigation menu"
+                        class="inline-flex lg:hidden w-9 h-9 rounded-lg border items-center justify-center text-xs" style="border-color: var(--cms-border);">
+                    <i data-lucide="menu" class="w-4 h-4"></i>
+                </button>
                 <button type="button" onclick="cmsUI.toggleRail()" aria-label="Pin or collapse sidebar" data-magnet
                         class="hidden lg:inline-flex w-9 h-9 rounded-lg border items-center justify-center text-xs" style="border-color: var(--cms-border);">
                     <i data-lucide="panel-left-close" class="w-4 h-4"></i>

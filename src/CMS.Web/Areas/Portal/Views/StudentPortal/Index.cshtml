@@ -60,7 +60,7 @@
 {
     <div class="cms-card p-5 space-y-2 mt-4">
         <h2 class="text-base font-semibold">Downloads Hub (Receipts: @downloads.Receipts.Count · Hall Tickets: @downloads.HallTickets.Count · Grade Cards: @downloads.GradeCards.Count)</h2>
-        @if (hallTicket is not null)
+        @if (hallTicket?.Header is not null)
         {
             <div class="text-xs p-2 rounded border" style="border-color: var(--cms-border);">
                 Hall Ticket <strong>@hallTicket.Header.HallTicketNo</strong> — @(hallTicket.Header.IsEligible ? "Eligible" : $"Withheld: {hallTicket.Header.WithheldReason}")
