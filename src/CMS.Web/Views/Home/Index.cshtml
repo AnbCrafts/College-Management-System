@@ -450,6 +450,84 @@
 </section>
 
 <!-- ==========================================================================
+     3B. STATS BAND (Hairline Grid + Count-Up + Inline Micro-Charts)
+     ========================================================================== -->
+<section id="section-stats-band" class="py-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <div class="stats-band-grid">
+            <div class="stats-band-cell">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium" style="color: var(--cosmic-text-muted);">Core Campus Modules</span>
+                    <svg class="w-12 h-5 text-blue-400" viewBox="0 0 48 20" fill="none" aria-hidden="true">
+                        <path d="M2 16 L12 12 L22 14 L32 6 L46 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="text-3xl font-extrabold tabular-nums" style="color: var(--cosmic-text);">
+                        <span class="stats-band-num" data-target="14" data-suffix="+">14+</span>
+                    </div>
+                    <div class="stats-band-context mt-1">Admissions, SIS, CBCS, Fees &amp; Portals</div>
+                </div>
+            </div>
+
+            <div class="stats-band-cell">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium" style="color: var(--cosmic-text-muted);">Result Turnaround</span>
+                    <svg class="w-12 h-5 text-emerald-400" viewBox="0 0 48 20" fill="currentColor" aria-hidden="true">
+                        <rect x="2" y="10" width="6" height="8" rx="1.5" opacity=".45" />
+                        <rect x="11" y="7" width="6" height="11" rx="1.5" opacity=".6" />
+                        <rect x="20" y="5" width="6" height="13" rx="1.5" opacity=".75" />
+                        <rect x="29" y="3" width="6" height="15" rx="1.5" opacity=".9" />
+                        <rect x="38" y="2" width="6" height="16" rx="1.5" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="text-3xl font-extrabold tabular-nums" style="color: var(--cosmic-text);">
+                        <span class="stats-band-num" data-target="7" data-prefix="&le; " data-suffix=" Days">&le; 7 Days</span>
+                    </div>
+                    <div class="stats-band-context mt-1">Automated 10-point SGPA/CGPA</div>
+                </div>
+            </div>
+
+            <div class="stats-band-cell">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium" style="color: var(--cosmic-text-muted);">RLS Data Isolation</span>
+                    <svg class="w-12 h-5 text-cyan-400" viewBox="0 0 48 20" fill="currentColor" aria-hidden="true">
+                        <rect x="2" y="4" width="4" height="14" rx="1.5" />
+                        <rect x="9" y="4" width="4" height="14" rx="1.5" />
+                        <rect x="16" y="4" width="4" height="14" rx="1.5" />
+                        <rect x="23" y="4" width="4" height="14" rx="1.5" />
+                        <rect x="30" y="4" width="4" height="14" rx="1.5" />
+                        <rect x="37" y="4" width="4" height="14" rx="1.5" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="text-3xl font-extrabold tabular-nums" style="color: var(--cosmic-text);">
+                        <span class="stats-band-num" data-target="100" data-suffix="%">100%</span>
+                    </div>
+                    <div class="stats-band-context mt-1">SQL Server Row-Level Security</div>
+                </div>
+            </div>
+
+            <div class="stats-band-cell">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium" style="color: var(--cosmic-text-muted);">Platform Uptime</span>
+                    <svg class="w-12 h-5 text-indigo-400" viewBox="0 0 48 20" fill="none" aria-hidden="true">
+                        <path d="M2 12 L10 12 L15 4 L21 16 L27 8 L33 12 L46 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="text-3xl font-extrabold tabular-nums" style="color: var(--cosmic-text);">
+                        <span class="stats-band-num" data-target="99.95" data-decimals="2" data-suffix="%">99.95%</span>
+                    </div>
+                    <div class="stats-band-context mt-1">Zero-downtime multi-campus SLA</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ==========================================================================
      4. PUBLIC SUBSCRIPTION PLANS (Live API Data)
      ========================================================================== -->
 <section id="section-plans" class="py-20">
@@ -631,44 +709,100 @@
 </section>
 
 <!-- ==========================================================================
-     6. FAQ ACCORDION & CONTACT CARD (Clip 3 Part 1)
+     6. CATEGORIZED FAQ (faq-9) & SUPPORT CARD
      ========================================================================== -->
-<section class="py-16">
+<section id="section-faq" class="py-16">
     <div class="max-w-6xl mx-auto px-4 sm:px-6">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div class="lg:col-span-7 space-y-3">
-                <div class="cosmic-faq-item open">
-                    <button type="button" class="cosmic-faq-btn">
-                        <span>How does multi-tenant isolation work per college?</span>
-                        <span class="cosmic-faq-icon text-lg font-normal">&minus;</span>
-                    </button>
-                    <div class="cosmic-faq-answer">
-                        Every college runs on its own isolated workspace at <span class="cms-mono">{slug}.academixone.com</span> backed by SQL Server Row-Level Security (RLS) so student, fee, and exam records are strictly scoped to your institution.
-                    </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div class="lg:col-span-8 space-y-6">
+                <div class="space-y-2">
+                    <p class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-400">
+                        <span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
+                        <span>Platform FAQ</span>
+                    </p>
+                    <h2 class="text-2xl sm:text-3xl font-bold tracking-tight" style="color: var(--cosmic-text);">
+                        Plans, onboarding, and security
+                    </h2>
+                    <p class="text-sm" style="color: var(--cosmic-text-muted);">
+                        Use the rail to switch topics. Each question opens in place.
+                    </p>
                 </div>
 
-                <div class="cosmic-faq-item">
-                    <button type="button" class="cosmic-faq-btn">
-                        <span>How quickly can we onboard our institution?</span>
-                        <span class="cosmic-faq-icon text-lg font-normal">+</span>
-                    </button>
-                    <div class="cosmic-faq-answer">
-                        Submit your college onboarding request online in under 5 minutes. Once approved by the platform team, your branded portal and admin credentials are provisioned automatically.
+                <div class="grid grid-cols-1 md:grid-cols-[11rem_1fr] gap-6 items-start">
+                    <div class="faq9-rail" role="tablist" aria-label="FAQ categories">
+                        <button type="button" class="faq9-tab is-active" data-faq-cat="General" role="tab" aria-selected="true">General</button>
+                        <button type="button" class="faq9-tab" data-faq-cat="Onboarding" role="tab" aria-selected="false">Onboarding</button>
+                        <button type="button" class="faq9-tab" data-faq-cat="Academics" role="tab" aria-selected="false">Academics &amp; Fees</button>
                     </div>
-                </div>
 
-                <div class="cosmic-faq-item">
-                    <button type="button" class="cosmic-faq-btn">
-                        <span>Does it support CBCS grading and Tally XML export?</span>
-                        <span class="cosmic-faq-icon text-lg font-normal">+</span>
-                    </button>
-                    <div class="cosmic-faq-answer">
-                        Yes. Built-in 10-point SGPA/CGPA CBCS tabulation publishes results within 7 days, and fee receipts reconcile directly for Tally XML and NAAC/AICTE exports.
+                    <div>
+                        <div class="faq9-group is-active" data-faq-group="General">
+                            <div class="faq9-item open">
+                                <button type="button" class="faq9-trigger">
+                                    <span>How does multi-tenant isolation work per college?</span>
+                                    <svg class="faq9-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                                <div class="faq9-content">
+                                    Every college runs on its own isolated workspace at <span class="cms-mono">{slug}.academixone.com</span> backed by SQL Server Row-Level Security (RLS) so student, fee, and exam records are strictly scoped to your institution.
+                                </div>
+                            </div>
+                            <div class="faq9-item">
+                                <button type="button" class="faq9-trigger">
+                                    <span>Can each college use its own logo and theme colors?</span>
+                                    <svg class="faq9-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                                <div class="faq9-content">
+                                    Yes. Institution branding lets admins configure custom primary colors, college logos, and portal titles per tenant.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="faq9-group" data-faq-group="Onboarding">
+                            <div class="faq9-item open">
+                                <button type="button" class="faq9-trigger">
+                                    <span>How quickly can we onboard our institution?</span>
+                                    <svg class="faq9-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                                <div class="faq9-content">
+                                    Submit your college onboarding request online in under 5 minutes. Once approved by the platform team, your branded portal and admin credentials are provisioned automatically.
+                                </div>
+                            </div>
+                            <div class="faq9-item">
+                                <button type="button" class="faq9-trigger">
+                                    <span>How do we track an existing onboarding request?</span>
+                                    <svg class="faq9-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                                <div class="faq9-content">
+                                    Use the Track Request page with your application code to view live approval status and provisioning details.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="faq9-group" data-faq-group="Academics">
+                            <div class="faq9-item open">
+                                <button type="button" class="faq9-trigger">
+                                    <span>Does it support CBCS grading and Tally XML export?</span>
+                                    <svg class="faq9-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                                <div class="faq9-content">
+                                    Yes. Built-in 10-point SGPA/CGPA CBCS tabulation publishes results within 7 days, and fee receipts reconcile directly for Tally XML and NAAC/AICTE exports.
+                                </div>
+                            </div>
+                            <div class="faq9-item">
+                                <button type="button" class="faq9-trigger">
+                                    <span>Can we upgrade plans as student enrollment grows?</span>
+                                    <svg class="faq9-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                                <div class="faq9-content">
+                                    Yes. Upgrade from Starter Campus to Growth Campus or University Suite anytime to unlock higher student/staff limits and additional modules.
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <div class="lg:col-span-5">
+            <div class="lg:col-span-4">
                 <div class="cosmic-glass-card p-7 h-full flex flex-col justify-between gap-6">
                     <div>
                         <div class="text-xs font-semibold text-blue-400 mb-2">Onboarding &amp; Support</div>
@@ -688,63 +822,236 @@
 </section>
 
 <!-- ==========================================================================
-     7. CLOSING CTA & GIANT WATERMARK FOOTER (Clip 3 Part 2)
+     7. ABOVE-FOOTER CLOSING CTA — MetalSignetCta (3D Extruded Mark)
      ========================================================================== -->
-<section class="cosmic-closing-cta">
-    <div class="cosmic-light-rays" aria-hidden="true"></div>
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 relative z-10">
-        <h2 class="cosmic-hero-title mb-4">
-            Close the registers with your<br class="hidden sm:inline" />
-            entire campus unified
-        </h2>
-        <p class="cosmic-hero-subtitle mb-8">
-            Launch your isolated college ERP in minutes with Admissions, SIS 360&deg;, Attendance, CBCS Exams, and Fees.
-        </p>
-        <div class="flex flex-wrap items-center justify-center gap-3">
-            <a asp-controller="Onboarding" asp-action="Index" class="btn-cosmic-primary">Onboard Your College &rarr;</a>
-            <a asp-controller="Account" asp-action="Login" class="btn-cosmic-ghost">Sign In to Portal</a>
+<section id="anbMetalSignetCta" class="px-3 py-16 sm:px-6 md:py-24">
+    <div class="msc-card msc-tone relative mx-auto max-w-[1240px] overflow-hidden rounded-[16px] md:rounded-[20px] border" style="border-color: var(--cosmic-border-strong);">
+        <div aria-hidden="true" class="msc-grain pointer-events-none absolute inset-0" style="background-image: url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E&quot;);"></div>
+        <div aria-hidden="true" class="msc-glow pointer-events-none absolute inset-0"></div>
+
+        <div class="relative grid items-center gap-10 px-6 py-14 sm:px-10 md:grid-cols-[1.08fr_0.92fr] md:gap-6 md:px-16 md:py-24 lg:px-20">
+            <div class="order-2 md:order-1">
+                <p class="msc-kicker msc-reveal text-[13px] tracking-[0.02em] msc-tone" style="--r:0;">
+                    AcademixOne &middot; Multi-Tenant Campus OS
+                </p>
+                <h2 class="msc-reveal mt-5 max-w-[14ch] text-[2.5rem] font-semibold leading-[1.04] tracking-[-0.025em] sm:text-5xl lg:text-[4rem]" style="--r:1;">
+                    Your unified campus
+                    <span class="msc-accent msc-tone">starts on one platform.</span>
+                </h2>
+                <p class="msc-body msc-reveal mt-6 max-w-[44ch] text-base leading-relaxed md:text-[17px] msc-tone" style="--r:2;">
+                    Launch an isolated college workspace with Admissions, SIS 360&deg;, Attendance, CBCS Examinations, Fees &amp; Tally &mdash; ready in minutes.
+                </p>
+
+                <div class="msc-reveal mt-9 flex flex-wrap items-center gap-x-7 gap-y-4" style="--r:3;">
+                    <a asp-controller="Onboarding" asp-action="Index" class="msc-primary msc-tone inline-flex items-center rounded-[8px] px-5 py-3 text-[14px] font-medium">
+                        <span class="sr-only">Onboard Your College</span>
+                        <span class="msc-roll" aria-hidden="true">
+                            @{ var ctaTxt = "Onboard Your College"; }
+                            @for (int i = 0; i < ctaTxt.Length; i++)
+                            {
+                                <span data-c="@ctaTxt[i]" style="--i:@i">@ctaTxt[i]</span>
+                            }
+                        </span>
+                    </a>
+                    <a asp-controller="Account" asp-action="Login" class="msc-secondary relative inline-flex items-center gap-1.5 pb-1 text-[14px] font-medium">
+                        Sign In to Portal
+                        <svg class="msc-arrow h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg>
+                        <span aria-hidden="true" class="msc-line absolute inset-x-0 bottom-0 h-px bg-current"></span>
+                    </a>
+                </div>
+
+                <ul class="msc-facts msc-reveal mt-12 flex flex-wrap gap-x-6 gap-y-2 text-[13px] msc-tone" style="--r:4;">
+                    <li>SQL Server RLS Isolation</li>
+                    <li>14 Core Campus Modules</li>
+                    <li>CBCS Results in &le; 7 Days</li>
+                </ul>
+            </div>
+
+            <div class="order-1 flex flex-col items-center md:order-2">
+                <div class="msc-box relative aspect-square w-[min(62vw,240px)] select-none md:w-[min(34vw,380px)]" role="img" aria-label="AcademixOne 3D Mark">
+                    <div aria-hidden="true" class="msc-flat absolute inset-[12.5%] transition-opacity duration-500"></div>
+                    <div class="msc-stage absolute inset-0 cursor-grab transition-opacity duration-500 active:cursor-grabbing" style="opacity:0;touch-action:pan-y;"></div>
+                </div>
+
+                <p class="msc-hint msc-tone mt-4 inline-flex items-center gap-1.5 text-[12px]">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v18M3 12h18M5.5 7.5C8 5.5 16 5.5 18.5 7.5M5.5 16.5C8 18.5 16 18.5 18.5 16.5"/></svg>
+                    Drag to turn
+                </p>
+            </div>
         </div>
     </div>
 </section>
 
-<footer class="cosmic-footer">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
-        <div class="grid grid-cols-2 md:grid-cols-5 gap-8 mb-10">
-            <div class="col-span-2">
-                <div class="flex items-center gap-2.5 mb-3">
-                    @await Html.PartialAsync("_BrandLogo", 32)
-                    <span class="font-bold text-base tracking-tight" style="color: var(--cosmic-text);">Academix<span style="color: #38BDF8;">One</span></span>
-                </div>
-                <p class="text-xs max-w-xs leading-relaxed" style="color: var(--cosmic-text-muted);">
-                    Unified multi-tenant College ERP engineered on .NET 10 and SQL Server Row-Level Security.
-                </p>
-            </div>
-            <div>
-                <div class="text-xs font-semibold uppercase tracking-wider mb-3" style="color: var(--cosmic-text);">Platform</div>
-                <ul class="space-y-2 text-xs">
-                    <li><a href="#section-workspace" class="hover:underline">Workspace</a></li>
-                    <li><a href="#section-architecture" class="hover:underline">Architecture</a></li>
-                    <li><a href="#section-plans" class="hover:underline">Plans</a></li>
-                </ul>
-            </div>
-            <div>
-                <div class="text-xs font-semibold uppercase tracking-wider mb-3" style="color: var(--cosmic-text);">Onboarding</div>
-                <ul class="space-y-2 text-xs">
-                    <li><a asp-controller="Onboarding" asp-action="Index" class="hover:underline">Onboard College</a></li>
-                    <li><a asp-controller="Onboarding" asp-action="Track" class="hover:underline">Track Request</a></li>
-                    <li><a href="#section-finder" class="hover:underline">Find College</a></li>
-                </ul>
-            </div>
-            <div>
-                <div class="text-xs font-semibold uppercase tracking-wider mb-3" style="color: var(--cosmic-text);">Access</div>
-                <ul class="space-y-2 text-xs">
-                    <li><a asp-controller="Account" asp-action="Login" class="hover:underline">Sign In</a></li>
-                </ul>
-            </div>
+<!-- ==========================================================================
+     8. FOOTER — PushpinTearFooter (Torn Poster + Interactive Pushpin)
+     ========================================================================== -->
+<footer id="anbPushpinFooter" class="tpf">
+    <svg class="tpf-stage" aria-hidden="true">
+        <defs>
+            <radialGradient id="tpfV" cx=".5" cy=".78" r=".75">
+                <stop offset=".45" stop-color="#fff" stop-opacity="0" />
+                <stop offset="1" stop-color="#0d1c38" stop-opacity=".07" />
+            </radialGradient>
+            <linearGradient id="tpfL" x1="0" y1="0" x2=".35" y2="1">
+                <stop offset="0" stop-color="#fff" stop-opacity=".13" />
+                <stop offset=".55" stop-color="#fff" stop-opacity="0" />
+                <stop offset="1" stop-color="#001033" stop-opacity=".12" />
+            </linearGradient>
+            <pattern id="tpfG" width="160" height="160" patternUnits="userSpaceOnUse">
+                <image class="tpf-grain-img" width="160" height="160" />
+            </pattern>
+            <filter id="tpfD" x="-5%" y="-5%" width="110%" height="120%">
+                <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#0a1a3a" flood-opacity=".3" />
+            </filter>
+            <filter id="tpfF" x="-30%" y="-30%" width="160%" height="170%">
+                <feDropShadow dx="-2" dy="4" stdDeviation="4" flood-color="#0a1a3a" flood-opacity=".26" />
+            </filter>
+            @for (int k = 0; k < 12; k++)
+            {
+                <linearGradient id="@("tpfFG" + k)" class="tpf-flap-grad" gradientUnits="userSpaceOnUse">
+                    <stop offset="0" stop-color="#9ca6b8" />
+                    <stop offset=".5" stop-color="#e3e6eb" />
+                    <stop offset="1" stop-color="#ffffff" />
+                </linearGradient>
+            }
+            <path id="tpfS" class="tpf-sheet-path" />
+        </defs>
+        <rect class="tpf-paper" width="100%" height="100%" />
+        <rect width="100%" height="100%" fill="url(#tpfV)" style="mix-blend-mode:multiply;" />
+        <rect width="100%" height="100%" fill="url(#tpfG)" opacity=".08" />
+        <g class="tpf-sheet-g" filter="url(#tpfD)">
+            <path class="tpf-rim" />
+            <use href="#tpfS" class="tpf-sheet" />
+        </g>
+        <use href="#tpfS" fill="url(#tpfL)" opacity=".35" />
+        <use href="#tpfS" fill="url(#tpfG)" opacity=".12" />
+        <g filter="url(#tpfF)">
+            @for (int k = 0; k < 12; k++)
+            {
+                <path class="tpf-flap-path" fill="@("url(#tpfFG" + k + ")")" />
+            }
+        </g>
+    </svg>
+
+    <!-- On the blue sheet -->
+    <div class="tpf-z tpf-top">
+        <div class="tpf-row tpf-h" style="--i:0;">
+            <button type="button" class="tpf-ib tpf-up" aria-label="Back to top" title="Back to top">
+                <svg viewBox="0 0 24 24" class="tpf-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+            </button>
         </div>
-        <div class="text-xs pt-6 border-t" style="border-color: var(--cosmic-border); color: var(--cosmic-text-dim);">
-            &copy; @DateTime.UtcNow.Year AcademixOne. All rights reserved.
+        <a asp-controller="Home" asp-action="Index" class="tpf-logo tpf-h" aria-label="AcademixOne home" style="--i:1;">
+            <span class="font-bold tracking-tight text-lg">AcademixOne</span>
+        </a>
+        <div class="tpf-h" style="--i:2;position:relative;">
+            <button type="button" class="tpf-mail" aria-label="Copy hello@academixone.com" title="Copy email">
+                <span>hello@academixone.com</span>
+                <svg viewBox="0 0 24 24" class="tpf-ico" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13.5 4.5H7A2.5 2.5 0 0 0 4.5 7v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-6.5"/><circle cx="18.5" cy="5.5" r="2.3"/></svg>
+            </button>
+            <span class="tpf-toast" role="status" aria-live="polite"></span>
         </div>
+    </div>
+
+    <form class="tpf-z tpf-news tpf-h" style="--i:3;">
+        <label for="tpfEmail">campus product updates, once a month</label>
+        <div class="tpf-pill" data-sent="false">
+            <input id="tpfEmail" type="email" placeholder="registrar@college.edu" autocomplete="email" />
+            <span class="tpf-sent" aria-live="polite">you're on the list</span>
+            <button type="submit" class="tpf-knob" aria-label="Subscribe">
+                <svg viewBox="0 0 24 24" class="tpf-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6.5 18.5 12 13 17.5"/></svg>
+            </button>
+        </div>
+    </form>
+
+    <span class="tpf-z tpf-flank tpf-h" style="--i:4;left:24%;">AO / 2026</span>
+    <span class="tpf-z tpf-flank tpf-h" style="--i:4;left:76%;" title="Local time · Asia/Kolkata">
+        <span class="tpf-clock">IST <span class="tpf-clock-val">--:--</span></span>
+    </span>
+
+    <a asp-controller="Onboarding" asp-action="Index" class="tpf-z tpf-status tpf-h" style="--i:5;">
+        <i class="tpf-live" aria-hidden="true"></i>
+        <span>ready for campus onboarding</span>
+    </a>
+
+    <nav class="tpf-z tpf-col tpf-h l" style="--i:6;" aria-label="Platform">
+        <h3>platform</h3>
+        <ul>
+            <li><a href="#section-workspace">Workspace</a></li>
+            <li><a href="#section-architecture">Architecture</a></li>
+            <li><a href="#section-plans">Plans</a></li>
+        </ul>
+        <a asp-controller="Onboarding" asp-action="Index" class="tpf-big">onboard.</a>
+    </nav>
+
+    <nav class="tpf-z tpf-col tpf-h r" style="--i:7;" aria-label="Portals">
+        <h3>portals</h3>
+        <ul>
+            <li><a asp-controller="Onboarding" asp-action="Track">Track Request</a></li>
+            <li><a href="#section-finder">Find College</a></li>
+            <li><a asp-controller="Account" asp-action="Login">Campus Login</a></li>
+        </ul>
+        <a asp-controller="Account" asp-action="Login" class="tpf-big">sign in.</a>
+    </nav>
+
+    <!-- Glossy Pushpin -->
+    <button type="button" class="tpf-pin" data-pin="idle" aria-label="Re-pin: tear a new edge" title="Pull the pin">
+        <span class="tpf-shadow" aria-hidden="true"></span>
+        <span class="tpf-tilt">
+            <span class="tpf-drop">
+                <span class="tpf-body">
+                    <svg viewBox="0 0 100 200" class="tpf-pin-svg" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="tpfPinS" x1="0" x2="1" y1="0" y2="0">
+                                <stop offset="0" stop-color="#09090b" />
+                                <stop offset=".24" stop-color="#1e293b" />
+                                <stop offset=".4" stop-color="#64748b" />
+                                <stop offset=".58" stop-color="#1e293b" />
+                                <stop offset="1" stop-color="#020617" />
+                            </linearGradient>
+                            <radialGradient id="tpfPinT" cx=".38" cy=".3" r=".8">
+                                <stop offset="0" stop-color="#64748b" />
+                                <stop offset=".55" stop-color="#1e293b" />
+                                <stop offset="1" stop-color="#09090b" />
+                            </radialGradient>
+                            <linearGradient id="tpfPinN" x1="0" x2="1" y1="0" y2="0">
+                                <stop offset="0" stop-color="#5b616b" />
+                                <stop offset=".4" stop-color="#f4f5f7" />
+                                <stop offset=".7" stop-color="#a3a9b2" />
+                                <stop offset="1" stop-color="#4a4f57" />
+                            </linearGradient>
+                        </defs>
+                        <path d="M48.3 112h3.4l-.7 76-1 4-1-4z" fill="url(#tpfPinN)" />
+                        <ellipse cx="50" cy="191.5" rx="3.2" ry="1.1" fill="#0b1a33" opacity=".35" />
+                        <path d="M28 103v6.5a22 7 0 0 0 44 0V103z" fill="url(#tpfPinS)" />
+                        <ellipse cx="50" cy="103" rx="22" ry="7" fill="url(#tpfPinT)" />
+                        <path d="M41.5 38c1.6 16 4.6 26 3 36-1.8 10-13 19-14.6 29h40.2c-1.6-10-12.8-19-14.6-29-1.6-10 1.4-20 3-36z" fill="url(#tpfPinS)" />
+                        <path d="M16 22v14a34 13 0 0 0 68 0V22z" fill="url(#tpfPinS)" />
+                        <ellipse cx="50" cy="22" rx="34" ry="13" fill="url(#tpfPinT)" />
+                        <ellipse cx="37" cy="17.5" rx="12" ry="4" fill="#fff" opacity=".7" />
+                    </svg>
+                </span>
+            </span>
+        </span>
+    </button>
+
+    <!-- Printed on the paper underneath -->
+    <div class="tpf-z tpf-brand tpf-ink">
+        <div class="tpf-brand-top tpf-p" style="--i:0;">
+            <span class="tpf-eye">AcademixOne</span>
+            <a asp-controller="Onboarding" asp-action="Index" class="tpf-bub" aria-label="Onboard">
+                <span class="tpf-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <b>onboard</b>
+            </a>
+        </div>
+        <a asp-controller="Home" asp-action="Index" class="tpf-word" aria-label="AcademixOne">
+            <span>academix.</span>
+        </a>
+    </div>
+
+    <div class="tpf-z tpf-foot tpf-ink">
+        <span class="tpf-p" style="--i:3;">&copy; @DateTime.UtcNow.Year AcademixOne</span>
+        <span class="tpf-credit tpf-p" style="--i:4;">.NET 10 + SQL Server RLS</span>
+        <a href="#section-finder" class="tpf-handle tpf-p" style="--i:5;">{slug}.yourcms.com</a>
     </div>
 </footer>
 
@@ -781,6 +1088,8 @@
 </script>
 <script type="module">
     import { mountSideRays } from '@Url.Content("~/js/side-rays.js")';
+    import { mountMetalSignetCta } from '@Url.Content("~/js/metal-signet-cta.js")';
+    import { mountPushpinTearFooter } from '@Url.Content("~/js/pushpin-tear-footer.js")';
 
     const isLight = () => document.documentElement.getAttribute('data-theme') === 'light';
     const raysHost = document.getElementById('sideRaysHost');
@@ -806,5 +1115,17 @@
         raysCtrl?.update({ lightMode: isLight() });
     });
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    mountMetalSignetCta(document.getElementById('anbMetalSignetCta'), {
+        finish: 'polished',
+        color: '#3b82f6',
+        tone: isLight() ? 'light' : 'dark'
+    });
+
+    mountPushpinTearFooter(document.getElementById('anbPushpinFooter'), {
+        email: 'hello@academixone.com',
+        timeZone: 'Asia/Kolkata',
+        seed: 7
+    });
 </script>
 }

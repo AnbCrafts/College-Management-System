@@ -7,7 +7,9 @@
         initCosmicParticles();
         initWorkspaceTabs();
         initIsoStack();
+        initStatsBand();
         initPricing13();
+        initFaq9();
         initFaqAccordion();
     });
 
@@ -344,6 +346,75 @@
                     var ic = item.querySelector('.cosmic-faq-icon');
                     if (ic) ic.textContent = '−';
                 }
+            });
+        });
+    }
+
+    function initStatsBand() {
+        var nums = document.querySelectorAll('.stats-band-num');
+        if (!nums.length) return;
+        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduce || !('IntersectionObserver' in window)) return;
+
+        var band = document.getElementById('section-stats-band');
+        if (!band) return;
+
+        var io = new IntersectionObserver(function (entries) {
+            if (!entries.some(function (e) { return e.isIntersecting; })) return;
+            io.disconnect();
+
+            nums.forEach(function (el) {
+                var target = parseFloat(el.dataset.target || '0');
+                var decimals = parseInt(el.dataset.decimals || '0', 10);
+                var prefix = el.dataset.prefix || '';
+                var suffix = el.dataset.suffix || '';
+                var start = performance.now();
+                var dur = 900;
+
+                function step(now) {
+                    var p = Math.min(1, (now - start) / dur);
+                    var eased = 1 - Math.pow(1 - p, 3);
+                    var val = (target * eased).toFixed(decimals);
+                    el.textContent = prefix + val + suffix;
+                    if (p < 1) requestAnimationFrame(step);
+                }
+                requestAnimationFrame(step);
+            });
+        }, { threshold: 0.25 });
+        io.observe(band);
+    }
+
+    function initFaq9() {
+        var tabs = document.querySelectorAll('.faq9-tab');
+        var groups = document.querySelectorAll('.faq9-group');
+        if (!tabs.length || !groups.length) return;
+
+        tabs.forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                var cat = tab.getAttribute('data-faq-cat');
+                tabs.forEach(function (t) {
+                    var on = t === tab;
+                    t.classList.toggle('is-active', on);
+                    t.setAttribute('aria-selected', on ? 'true' : 'false');
+                });
+                groups.forEach(function (g) {
+                    g.classList.toggle('is-active', g.getAttribute('data-faq-group') === cat);
+                });
+            });
+        });
+
+        document.querySelectorAll('.faq9-item').forEach(function (item) {
+            var btn = item.querySelector('.faq9-trigger');
+            if (!btn) return;
+            btn.addEventListener('click', function () {
+                var group = item.closest('.faq9-group');
+                var wasOpen = item.classList.contains('open');
+                if (group) {
+                    group.querySelectorAll('.faq9-item').forEach(function (other) {
+                        other.classList.remove('open');
+                    });
+                }
+                if (!wasOpen) item.classList.add('open');
             });
         });
     }
