@@ -1,5 +1,5 @@
 /* ==========================================================================
-   AnbCrafts CMS — Cosmic Outer Main Dashboard (Dark-First + Light Toggle)
+   AcademixOne — Cosmic Outer Main Dashboard (Dark-First + Light Toggle)
    Scoped to body[data-cms-landing="true"] so inner tenant portals stay untouched.
    ========================================================================== */
 
@@ -901,12 +901,12 @@ html[data-theme="light"] body[data-cms-landing="true"] .pricing13-detail {
 }
 
 .cosmic-footer::after {
-    content: "AnbCrafts";
+    content: "AcademixOne";
     position: absolute;
     left: 50%;
-    bottom: -0.22em;
+    bottom: -0.2em;
     transform: translateX(-50%);
-    font-size: clamp(4.5rem, 15vw, 13rem);
+    font-size: clamp(3.5rem, 12.5vw, 10.5rem);
     font-weight: 800;
     letter-spacing: -0.04em;
     color: var(--cosmic-watermark);

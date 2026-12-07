@@ -11,8 +11,9 @@
 <div class="py-10 px-4 space-y-6">
     <div class="max-w-[400px] mx-auto">
         <div class="cms-card p-6 sm:p-8 space-y-5">
-            <div class="text-center space-y-1">
-                <h1 class="text-xl font-bold">Sign in to CMS</h1>
+            <div class="text-center space-y-2">
+                <div class="flex justify-center">@await Html.PartialAsync("_BrandLogo", 40)</div>
+                <h1 class="text-xl font-bold">Sign in to Academix<span style="color: #0EA5E9;">One</span></h1>
                 <p class="text-xs text-[var(--cms-text-muted)]">Enter your college code and institutional credentials.</p>
             </div>
 
@@ -90,7 +91,7 @@
                 </form>
 
                 <p class="text-[11px] text-[var(--cms-text-muted)] pt-1 border-t border-[var(--cms-border)]">
-                    Note: Platform SuperAdmin (<code class="cms-mono">PSA</code>) authenticates on the separate <code class="cms-mono">CMS.SuperAdmin</code> portal.
+                    Note: Platform SuperAdmin (<code class="cms-mono">PSA</code>) authenticates on the separate <code class="cms-mono">AcademixOne SuperAdmin</code> portal.
                 </p>
             </div>
         </div>

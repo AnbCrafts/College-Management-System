@@ -46,8 +46,8 @@ public sealed class ConfigurableNotificationSender : INotificationSender
 
         var port = int.TryParse(_config["Notifications:Smtp:Port"], out var p) && p > 0 ? p : 587;
         var useSsl = !bool.TryParse(_config["Notifications:Smtp:UseSsl"], out var ssl) || ssl;
-        var fromEmail = _config["Notifications:Smtp:FromEmail"] ?? "noreply@cms-campus.local";
-        var fromName = _config["Notifications:Smtp:FromName"] ?? "AnbCrafts CMS";
+        var fromEmail = _config["Notifications:Smtp:FromEmail"] ?? "noreply@academixone.com";
+        var fromName = _config["Notifications:Smtp:FromName"] ?? "AcademixOne";
         var user = _config["Notifications:Smtp:Username"];
         var password = _config["Notifications:Smtp:Password"];
 

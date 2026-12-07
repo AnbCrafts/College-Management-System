@@ -12,7 +12,7 @@
         <div class="cms-card p-6 space-y-5">
             <div class="flex flex-wrap justify-between gap-4 border-b pb-4" style="border-color: var(--cms-border);">
                 <div>
-                    <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@Model.RequestNo · @(Model.DesiredSlug).yourcms.com</div>
+                    <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@Model.RequestNo · @(Model.DesiredSlug).academixone.com</div>
                     <h2 class="text-xl font-bold mt-1">@Model.CollegeName</h2>
                     <div class="text-sm text-[var(--cms-text-muted)]">@Model.ContactName · @Model.OfficialEmail · @Model.ContactPhone</div>
                 </div>
@@ -38,7 +38,7 @@
                         <div><label class="block text-xs font-semibold mb-1">Admin Temp Password * (min 8 chars, upper+lower+digit)</label><input name="adminTempPassword" value="Temp@Cms2026" class="cms-input cms-mono" required /></div>
                         <div><label class="block text-xs font-semibold mb-1">Review Remarks</label><input name="reviewRemarks" value="UTR payment verified" class="cms-input" /></div>
                         <button type="button"
-                                onclick="cmsUI.confirmAction({ title: 'Provision College Tenant', text: 'Atomically create tenant @(Model.DesiredSlug).yourcms.com and initial College Super Admin?', confirmText: 'Approve & Provision', onConfirm: () => document.getElementById('approve-form').submit() })"
+                                onclick="cmsUI.confirmAction({ title: 'Provision College Tenant', text: 'Atomically create tenant @(Model.DesiredSlug).academixone.com and initial College Super Admin?', confirmText: 'Approve & Provision', onConfirm: () => document.getElementById('approve-form').submit() })"
                                 class="cms-btn-primary w-full">Approve &amp; Provision</button>
                     </form>
 
@@ -57,7 +57,7 @@
             else if (Model.Status == "Approved" || Model.ProvisionedTenantId.HasValue)
             {
                 var slug = Model.ProvisionedSlug ?? Model.DesiredSlug;
-                var portalUrl = $"https://{slug}.yourcms.com/Account/Login";
+                var portalUrl = $"https://{slug}.academixone.com/Account/Login";
                 var adminUser = TempData["ProvisionedAdminUser"] as string ?? $"admin.{slug}";
                 var tempPwd = TempData["ProvisionedTempPassword"] as string;
                 <div class="p-5 rounded-lg border space-y-4" style="background: var(--cms-success-soft); border-color: var(--cms-success);">

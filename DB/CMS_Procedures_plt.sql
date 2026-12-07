@@ -813,7 +813,7 @@ BEGIN
         )
         VALUES (
             @ProvisionedTenantId, @AdminUserId, 'Email',
-            N'Welcome to AnbCrafts CMS — Your College Portal Is Ready',
+            N'Welcome to AcademixOne — Your College Portal Is Ready',
             N'Your college (' + @CollegeName + N') has been provisioned. Slug: ' + @Slug + N', Admin Username: ' + @AdminUserName + N'. Please sign in and change your temporary password.',
             'Queued', N'TENANT_WELCOME:' + CAST(@ProvisionedTenantId AS NVARCHAR(20)),
             @ActingUserName, @CorrelationId, N'Onboarding welcome notification queued'

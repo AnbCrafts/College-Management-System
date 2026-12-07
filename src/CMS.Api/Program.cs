@@ -104,7 +104,7 @@ var corsOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<s
     ?? ["https://localhost:7001", "http://localhost:5173", "http://localhost:5174", "http://localhost:3000"])
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-var saasRootDomain = (builder.Configuration["CMS:SaaS:RootDomain"] ?? "yourcms.com").Trim().Trim('.').ToLowerInvariant();
+var saasRootDomain = (builder.Configuration["CMS:SaaS:RootDomain"] ?? "academixone.com").Trim().Trim('.').ToLowerInvariant();
 var slugPattern = new Regex(@"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", RegexOptions.Compiled);
 
 builder.Services.AddCors(options =>

@@ -25,8 +25,8 @@
             </div>
             <div>
                 <label asp-for="DesiredSlug" class="block text-xs font-semibold mb-1">Desired Subdomain Slug *</label>
-                <input asp-for="DesiredSlug" id="slug-input" class="cms-input cms-mono" placeholder="mitaoe" required oninput="document.getElementById('slug-preview').textContent = (this.value || 'slug').toLowerCase() + '.yourcms.com'" />
-                <div class="text-[11px] mt-1 cms-mono text-[var(--cms-primary)]" id="slug-preview">slug.yourcms.com</div>
+                <input asp-for="DesiredSlug" id="slug-input" class="cms-input cms-mono" placeholder="mitaoe" required oninput="document.getElementById('slug-preview').textContent = (this.value || 'slug').toLowerCase() + '.academixone.com'" />
+                <div class="text-[11px] mt-1 cms-mono text-[var(--cms-primary)]" id="slug-preview">slug.academixone.com</div>
             </div>
             <div>
                 <label asp-for="DesiredCollegeCode" class="block text-xs font-semibold mb-1">College Code *</label>
@@ -80,7 +80,7 @@
         </div>
         <label class="flex items-start gap-2 text-xs text-[var(--cms-text-muted)]">
             <input type="checkbox" required class="mt-0.5" />
-            <span>I confirm institutional authorization and agree to AnbCrafts CMS terms &amp; DPDP data processing guidelines.</span>
+            <span>I confirm institutional authorization and agree to AcademixOne terms &amp; DPDP data processing guidelines.</span>
         </label>
         <div class="flex justify-end gap-2 pt-2">
             <a asp-action="Track" class="cms-btn-secondary">Track Existing Request</a>

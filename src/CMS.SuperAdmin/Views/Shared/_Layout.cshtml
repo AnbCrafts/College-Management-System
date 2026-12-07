@@ -15,7 +15,9 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@title — AnbCrafts Platform SuperAdmin</title>
+    <title>@title — AcademixOne SuperAdmin</title>
+    <link rel="icon" type="image/png" sizes="256x256" href="~/images/academixone-icon.png" asp-append-version="true" />
+    <link rel="icon" type="image/svg+xml" href="~/favicon.svg" asp-append-version="true" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -39,11 +41,10 @@
                 </button>
             }
             <a asp-controller="Dashboard" asp-action="Index" class="flex items-center gap-2.5">
-                <span class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs"
-                      style="background: var(--cms-primary); color: var(--cms-on-primary);">PSA</span>
+                @await Html.PartialAsync("_BrandLogo", 36)
                 <div class="leading-tight">
-                    <div class="font-semibold text-sm">Platform SuperAdmin Console</div>
-                    <div class="text-xs cms-mono text-[var(--cms-text-muted)]">admin.yourcms.com</div>
+                    <div class="font-semibold text-sm">Academix<span style="color: #0EA5E9;">One</span> SuperAdmin</div>
+                    <div class="text-xs cms-mono text-[var(--cms-text-muted)]">admin.academixone.com</div>
                 </div>
             </a>
         </div>
@@ -88,12 +89,29 @@
                     </a>
                 </nav>
             </aside>
-            <main class="flex-1 min-w-0 p-4 sm:p-6">@RenderBody()</main>
+            <main class="flex-1 min-w-0 p-4 sm:p-6 flex flex-col">
+                <div class="flex-1">@RenderBody()</div>
+                <footer class="mt-10 pt-4 border-t flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cms-text-muted)]" style="border-color: var(--cms-border);">
+                    <div class="flex items-center gap-2">
+                        @await Html.PartialAsync("_BrandLogo", 20)
+                        <span>&copy; @DateTime.UtcNow.Year <strong>AcademixOne</strong> &middot; Platform SuperAdmin Control Plane</span>
+                    </div>
+                    <span class="cms-mono text-[11px]">admin.academixone.com</span>
+                </footer>
+            </main>
         </div>
     }
     else
     {
         <main class="flex-1 p-4 sm:p-6">@RenderBody()</main>
+        <footer class="border-t px-4 lg:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cms-text-muted)]"
+                style="background: var(--cms-surface); border-color: var(--cms-border);">
+            <div class="flex items-center gap-2">
+                @await Html.PartialAsync("_BrandLogo", 20)
+                <span>&copy; @DateTime.UtcNow.Year <strong>AcademixOne</strong> &middot; Platform Control Plane</span>
+            </div>
+            <span class="cms-mono text-[11px]">admin.academixone.com</span>
+        </footer>
     }
 
     <script src="~/js/cms-ui.js" asp-append-version="true"></script>

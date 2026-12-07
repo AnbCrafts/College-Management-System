@@ -382,10 +382,17 @@
 
                 if (modsEl) {
                     var mods = [];
+                    var labels = window.CMS_MODULE_LABELS || {};
                     try { mods = JSON.parse(opt.dataset.planModules || '[]'); } catch (e) { }
                     modsEl.innerHTML = mods.map(function (m) {
-                        return '<li class="flex items-center gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span class="cms-mono text-xs">' + m + '</span></li>';
+                        var text = labels[m] || labels[String(m).toUpperCase()] || m;
+                        return '<li class="flex items-center gap-2"><span class="text-emerald-500 font-bold">&#10003;</span><span class="text-xs font-medium"></span></li>';
                     }).join('');
+                    var items = modsEl.querySelectorAll('li span:last-child');
+                    for (var idx = 0; idx < items.length; idx++) {
+                        var code = mods[idx];
+                        items[idx].textContent = labels[code] || labels[String(code).toUpperCase()] || code;
+                    }
                 }
 
                 if (ctaEl) {

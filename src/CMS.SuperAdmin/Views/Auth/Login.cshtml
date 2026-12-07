@@ -2,9 +2,10 @@
 @{ ViewData["Title"] = "Platform SuperAdmin Sign In"; }
 <div class="max-w-[400px] mx-auto py-14">
     <div class="cms-card p-6 sm:p-8 space-y-5">
-        <div class="text-center space-y-1">
-            <span class="cms-mono text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background: var(--cms-primary-soft); color: var(--cms-primary);">PLATFORM MODE (PSA)</span>
-            <h1 class="text-xl font-bold pt-2">Platform SuperAdmin</h1>
+        <div class="text-center space-y-2">
+            <div class="flex justify-center">@await Html.PartialAsync("_BrandLogo", 40)</div>
+            <span class="inline-block cms-mono text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background: var(--cms-primary-soft); color: var(--cms-primary);">PLATFORM MODE (PSA)</span>
+            <h1 class="text-xl font-bold pt-1">Academix<span style="color: #0EA5E9;">One</span> SuperAdmin</h1>
             <p class="text-xs text-[var(--cms-text-muted)]">Sign in to manage college onboarding, tenants &amp; plans.</p>
         </div>
         @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null)) }

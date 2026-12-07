@@ -14,11 +14,6 @@
 
     <div class="w-full max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
         <div class="text-left max-w-3xl space-y-5 mb-12">
-            <div class="cosmic-pill-badge">
-                <span class="dot-live"></span>
-                <span>Multi-Tenant College ERP &middot; .NET 10 + SQL Server RLS</span>
-            </div>
-
             <h1 class="cosmic-hero-title">
                 One unified campus OS from<br class="hidden sm:inline" />
                 Admission to Alumni
@@ -26,7 +21,7 @@
 
             <p class="cosmic-hero-subtitle !mx-0">
                 Admissions, SIS 360&deg;, Attendance, CBCS Examinations, Fees &amp; Tally, Library, Hostels, and Portals &mdash;
-                isolated per college at <span class="cms-mono">{slug}.yourcms.com</span>.
+                isolated per college at <span class="cms-mono">{slug}.academixone.com</span>.
             </p>
 
             <div class="flex flex-wrap items-center justify-start gap-3 pt-2">
@@ -53,15 +48,13 @@
         <!-- 3D Perspective Opening Laptop Stage -->
         <div id="cosmicLaptopStage" class="cosmic-laptop-stage mt-4">
             <div class="cosmic-laptop-sticky">
-                <div class="cosmic-watermark-bg" aria-hidden="true">AnbCrafts</div>
+                <div class="cosmic-watermark-bg" aria-hidden="true">AcademixOne</div>
 
                 <div id="cosmicLaptopWrapper" class="cosmic-laptop-wrapper">
                 <div id="cosmicLaptopLid" class="cosmic-laptop-lid">
                     <div class="cosmic-laptop-back" aria-hidden="true">
                         <div class="cosmic-laptop-back-logo">
-                            <svg viewBox="0 0 24 24" class="w-16 h-16 fill-neutral-950" aria-hidden="true">
-                                <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.08-.52 2.72-1.3z"/>
-                            </svg>
+                            <img src="~/images/academixone-icon.png" asp-append-version="true" alt="AcademixOne emblem" class="w-16 h-16 rounded-2xl shadow-lg object-contain" />
                         </div>
                     </div>
                     <div class="cosmic-laptop-bezel">
@@ -72,14 +65,10 @@
                             <div class="laptop-app-window">
                                 <div class="flex items-center justify-between pb-3 mb-4 border-b border-white/10">
                                     <div class="flex items-center gap-3">
-                                        <div class="traffic-dots">
-                                            <span class="dot-r"></span>
-                                            <span class="dot-y"></span>
-                                            <span class="dot-g"></span>
-                                        </div>
+                                        @await Html.PartialAsync("_BrandLogo", 28)
                                         <div>
-                                            <div class="text-sm font-semibold text-white">AnbCrafts CMS &middot; Platform Overview</div>
-                                            <div class="text-[11px] text-slate-400">Multi-Tenant Campus OS &middot; .NET 10 + SQL Server RLS</div>
+                                            <div class="text-sm font-semibold text-white">AcademixOne &middot; Platform Overview</div>
+                                            <div class="text-[11px] text-slate-400">Unified Campus Operating System</div>
                                         </div>
                                     </div>
                                     <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">
@@ -171,7 +160,7 @@
 
                                 <div class="px-4 py-2 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-between text-xs text-slate-400">
                                     <span>One connected campus workspace &mdash; built for colleges &amp; universities</span>
-                                    <span class="px-2 py-0.5 rounded-full bg-white/10 text-slate-200 text-[10px]">AnbCrafts CMS</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-white/10 text-slate-200 text-[10px]">AcademixOne Cloud</span>
                                 </div>
                             </div>
                         </div>
@@ -282,7 +271,7 @@
                         <!-- Card 0: Admissions -->
                         <div class="workspace-cube-card" data-card-idx="0">
                             <div class="flex items-center justify-between px-5 py-3.5 border-b" style="border-color: var(--cosmic-border);">
-                                <div class="traffic-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+                                @await Html.PartialAsync("_BrandLogo", 22)
                                 <div class="text-xs font-medium" style="color: var(--cosmic-text-muted);">Admissions &middot; Merit List Engine</div>
                                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-400">Live</span>
                             </div>
@@ -314,7 +303,7 @@
                         <!-- Card 1: Student 360 -->
                         <div class="workspace-cube-card" data-card-idx="1">
                             <div class="flex items-center justify-between px-5 py-3.5 border-b" style="border-color: var(--cosmic-border);">
-                                <div class="traffic-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+                                @await Html.PartialAsync("_BrandLogo", 22)
                                 <div class="text-xs font-medium" style="color: var(--cosmic-text-muted);">Student 360&deg; &middot; Ananya Deshmukh</div>
                                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-400">Active</span>
                             </div>
@@ -345,7 +334,7 @@
                         <!-- Card 2: CBCS Exams -->
                         <div class="workspace-cube-card" data-card-idx="2">
                             <div class="flex items-center justify-between px-5 py-3.5 border-b" style="border-color: var(--cosmic-border);">
-                                <div class="traffic-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+                                @await Html.PartialAsync("_BrandLogo", 22)
                                 <div class="text-xs font-medium" style="color: var(--cosmic-text-muted);">CBCS Exams &middot; SGPA / CGPA</div>
                                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-400">Automated</span>
                             </div>
@@ -370,7 +359,7 @@
                         <!-- Card 3: Fees & Tally -->
                         <div class="workspace-cube-card" data-card-idx="3">
                             <div class="flex items-center justify-between px-5 py-3.5 border-b" style="border-color: var(--cosmic-border);">
-                                <div class="traffic-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+                                @await Html.PartialAsync("_BrandLogo", 22)
                                 <div class="text-xs font-medium" style="color: var(--cosmic-text-muted);">Fees &amp; Compliance &middot; Tally XML</div>
                                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/20 text-cyan-400">Synced</span>
                             </div>
@@ -410,7 +399,7 @@
                     <div class="iso-layer-card active" data-layer="1">
                         <div class="text-xs font-semibold text-blue-400 mb-1">Layer 01 &middot; Experience</div>
                         <div class="font-bold text-base" style="color: var(--cosmic-text);">Branded College Portals</div>
-                        <div class="text-xs mt-1" style="color: var(--cosmic-text-muted);">{slug}.yourcms.com &middot; Student, Faculty &amp; Parent</div>
+                        <div class="text-xs mt-1" style="color: var(--cosmic-text-muted);">{slug}.academixone.com &middot; Student, Faculty &amp; Parent</div>
                     </div>
                     <div class="iso-layer-card" data-layer="2">
                         <div class="text-xs font-semibold text-blue-400 mb-1">Layer 02 &middot; Engine</div>
@@ -469,7 +458,7 @@
             <div>
                 <h2 class="cosmic-section-title">Campus Subscription Plans</h2>
                 <p class="text-sm mt-2" style="color: var(--cosmic-text-muted);">
-                    Live plans from <span class="cms-mono">GET /api/v1/public/plans</span>
+                    Transparent annual &amp; monthly plans built to scale with your campus.
                 </p>
             </div>
             <div class="inline-flex rounded-full border p-1 self-start" style="border-color: var(--cosmic-border-strong); background: var(--cosmic-surface);">
@@ -540,11 +529,34 @@
 
                 <!-- Right: Live Detail Panel -->
                 @{
+                    var moduleLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["AUTH"] = "Role-Based Access & 2FA",
+                        ["MST"]  = "Academic Masters & Branding",
+                        ["ADM"]  = "Admissions & Merit Lists",
+                        ["STU"]  = "Student 360\u00b0 & Promotions",
+                        ["SIS"]  = "Student 360\u00b0 & Promotions",
+                        ["FAC"]  = "Faculty & Leave Management",
+                        ["TT"]   = "Timetable & Rooms",
+                        ["ATT"]  = "Attendance & Shortage Alerts",
+                        ["EXM"]  = "CBCS Exams & Results",
+                        ["FEE"]  = "Fees, UPI & Tally XML",
+                        ["LIB"]  = "Library OPAC & Circulation",
+                        ["HST"]  = "Hostel & Mess Billing",
+                        ["TRN"]  = "Transport Routes & Passes",
+                        ["COM"]  = "Notices, SMS & Grievances",
+                        ["POR"]  = "Student & Parent Portals",
+                        ["RPT"]  = "NAAC Reports & Audit Logs",
+                        ["BIO"]  = "Biometric Staff Sync"
+                    };
+                    string FormatMod(string code) => moduleLabels.TryGetValue(code, out var lbl) ? lbl : code;
+
                     var activePlan = Model[defaultIdx];
                     bool activeRec = defaultIdx == 1 || string.Equals(activePlan.Code, "GROWTH", StringComparison.OrdinalIgnoreCase);
                     List<string> activeMods = [];
                     try { activeMods = JsonSerializer.Deserialize<List<string>>(activePlan.EnabledModulesJson) ?? []; } catch { }
                 }
+                <script>window.CMS_MODULE_LABELS = @Html.Raw(JsonSerializer.Serialize(moduleLabels));</script>
                 <div class="lg:col-span-6">
                     <div id="pricing13Detail" class="pricing13-detail">
                         <div class="flex flex-wrap items-center gap-2.5">
@@ -575,10 +587,10 @@
 
                         <div class="py-5">
                             <div class="text-xs font-semibold mb-3" style="color: var(--cosmic-text);">Included modules &amp; capabilities:</div>
-                            <ul id="p13Modules" class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm" style="color: var(--cosmic-text-muted);">
+                            <ul id="p13Modules" class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-sm" style="color: var(--cosmic-text-muted);">
                                 @foreach (var m in activeMods)
                                 {
-                                    <li class="flex items-center gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span class="cms-mono text-xs">@m</span></li>
+                                    <li class="flex items-center gap-2"><span class="text-emerald-500 font-bold">&#10003;</span><span class="text-xs font-medium">@FormatMod(m)</span></li>
                                 }
                             </ul>
                         </div>
@@ -631,7 +643,7 @@
                         <span class="cosmic-faq-icon text-lg font-normal">&minus;</span>
                     </button>
                     <div class="cosmic-faq-answer">
-                        Every college runs on its own isolated workspace at <span class="cms-mono">{slug}.yourcms.com</span> backed by SQL Server Row-Level Security (RLS) so student, fee, and exam records are strictly scoped to your institution.
+                        Every college runs on its own isolated workspace at <span class="cms-mono">{slug}.academixone.com</span> backed by SQL Server Row-Level Security (RLS) so student, fee, and exam records are strictly scoped to your institution.
                     </div>
                 </div>
 
@@ -700,9 +712,8 @@
         <div class="grid grid-cols-2 md:grid-cols-5 gap-8 mb-10">
             <div class="col-span-2">
                 <div class="flex items-center gap-2.5 mb-3">
-                    <span class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs"
-                          style="background: var(--cosmic-pill-bg); color: var(--cosmic-pill-text);">CMS</span>
-                    <span class="font-bold text-base" style="color: var(--cosmic-text);">AnbCrafts CMS</span>
+                    @await Html.PartialAsync("_BrandLogo", 32)
+                    <span class="font-bold text-base tracking-tight" style="color: var(--cosmic-text);">Academix<span style="color: #38BDF8;">One</span></span>
                 </div>
                 <p class="text-xs max-w-xs leading-relaxed" style="color: var(--cosmic-text-muted);">
                     Unified multi-tenant College ERP engineered on .NET 10 and SQL Server Row-Level Security.
@@ -732,7 +743,7 @@
             </div>
         </div>
         <div class="text-xs pt-6 border-t" style="border-color: var(--cosmic-border); color: var(--cosmic-text-dim);">
-            &copy; @DateTime.UtcNow.Year AnbCrafts CMS. All rights reserved.
+            &copy; @DateTime.UtcNow.Year AcademixOne. All rights reserved.
         </div>
     </div>
 </footer>

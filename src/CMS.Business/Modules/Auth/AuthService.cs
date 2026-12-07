@@ -150,7 +150,7 @@ public sealed class AuthService : IAuthService
             {
                 await _notifications.SendEmailAsync(
                     user.Email,
-                    "CMS Login Verification Code",
+                    "AcademixOne Login Verification Code",
                     $"Your one-time verification code is <strong>{otp}</strong>. It expires in 5 minutes.",
                     ct);
             }
@@ -222,7 +222,7 @@ public sealed class AuthService : IAuthService
         {
             await _notifications.SendEmailAsync(
                 profile.Email,
-                "CMS Login Verification Code (Resent)",
+                "AcademixOne Login Verification Code (Resent)",
                 $"Your one-time verification code is <strong>{otp}</strong>. It expires in 5 minutes.",
                 ct);
         }
@@ -358,7 +358,7 @@ public sealed class AuthService : IAuthService
             {
                 await _notifications.SendEmailAsync(
                     profile.Email,
-                    "CMS Password Reset",
+                    "AcademixOne Password Reset",
                     $"Use this single-use token to reset your password within 30 minutes: <code>{rawToken}</code>",
                     ct);
             }

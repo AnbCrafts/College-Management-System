@@ -1,0 +1,11 @@
+@model int
+@{
+    var size = Model > 0 ? Model : 36;
+}
+<img src="~/images/academixone-icon.png"
+     asp-append-version="true"
+     width="@size"
+     height="@size"
+     alt="AcademixOne"
+     style="width:@(size)px;height:@(size)px;"
+     class="shrink-0 rounded-lg object-contain select-none" />
