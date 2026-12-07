@@ -256,6 +256,61 @@ BEGIN TRY
         INSERT INTO CMS.FeedbackCycles (AcademicYearId, SemesterNo, Name, StartDate, EndDate, IsActive, QuestionsJson, TenantId, createdBy)
         VALUES (@T1_YearId, 1, N'Sem 1 Mid-Term Faculty Feedback 2026-27', '2026-10-01', '2026-12-31', 1, N'[{"q":"Clarity of concepts and lectures","scale":"1-5"},{"q":"Practical lab guidance & doubt resolution","scale":"1-5"}]', @T1, N'seed');
 
+    -- Clean leftover empty Postman-generated MeritLists (0 candidates on test programs) & seed 2026-27 BTECH-CSE MeritList
+    UPDATE ml
+    SET ml.isDeleted = 1, ml.updatedBy = N'seed'
+    FROM CMS.MeritLists ml
+    WHERE ml.TenantId = @T1 AND ml.isDeleted = 0
+      AND NOT EXISTS (SELECT 1 FROM CMS.MeritListItems mli WHERE mli.MeritListId = ml.MeritListId AND mli.isDeleted = 0);
+
+    IF @T1_ProgCseId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CMS.MeritLists WHERE TenantId = @T1 AND ProgramId = @T1_ProgCseId AND AcademicYearId = @T1_YearId AND isDeleted = 0)
+    BEGIN
+        INSERT INTO CMS.MeritLists (ProgramId, AcademicYearId, CriteriaJson, Status, TenantId, createdBy)
+        VALUES (@T1_ProgCseId, @T1_YearId, N'{"prevMarksWeight":0.4,"entranceWeight":0.6,"round":1}', 'Published', @T1, N'seed');
+
+        DECLARE @T1_Ml INT = SCOPE_IDENTITY();
+        INSERT INTO CMS.MeritListItems (MeritListId, ApplicationId, [Rank], Score, Category, QuotaType, TenantId, createdBy)
+        SELECT @T1_Ml, ap.ApplicationId,
+               ROW_NUMBER() OVER (ORDER BY (ap.PreviousMarksPercent * 0.4 + COALESCE(ap.EntranceScore, 0) * 0.6) DESC, ap.ApplicationId),
+               CAST((ap.PreviousMarksPercent * 0.4 + COALESCE(ap.EntranceScore, 0) * 0.6) AS DECIMAL(7,2)),
+               ap.Category, 'Merit', @T1, N'seed'
+        FROM CMS.Applications ap
+        WHERE ap.TenantId = @T1 AND ap.ProgramId = @T1_ProgCseId AND ap.AcademicYearId = @T1_YearId
+          AND ap.Status IN ('Verified','Shortlisted') AND ap.isDeleted = 0;
+    END
+
+    -- Multi-month Payments so MonthlyCollectionTrend renders a full trend line on Dashboard
+    ;WITH PaidSample AS (
+        SELECT TOP 4 ROW_NUMBER() OVER (ORDER BY d.DemandId) AS Rn, d.DemandId, d.StudentId, d.PaidAmount
+        FROM CMS.StudentFeeDemands d
+        WHERE d.TenantId = @T1 AND d.Status = 'Paid' AND d.PaidAmount > 0 AND d.isDeleted = 0
+          AND NOT EXISTS (SELECT 1 FROM CMS.PaymentDetails pd WHERE pd.DemandId = d.DemandId AND pd.isDeleted = 0)
+        ORDER BY d.DemandId
+    )
+    INSERT INTO CMS.Payments (ReceiptNo, StudentId, Mode, TotalAmount, PaymentDate, Status, CollectedBy, TenantId, createdBy)
+    SELECT CONCAT(N'RCP26A-0', CAST(7 + ps.Rn AS VARCHAR(2)), N'01'),
+           ps.StudentId,
+           CASE ps.Rn WHEN 1 THEN 'Online' WHEN 2 THEN 'DD' WHEN 3 THEN 'Online' ELSE 'Cash' END,
+           ps.PaidAmount,
+           CASE ps.Rn WHEN 1 THEN '2026-08-14' WHEN 2 THEN '2026-09-12' WHEN 3 THEN '2026-10-16' ELSE '2026-11-18' END,
+           'Success',
+           @T1_AccUid,
+           @T1,
+           N'seed'
+    FROM PaidSample ps
+    WHERE NOT EXISTS (SELECT 1 FROM CMS.Payments p WHERE p.TenantId = @T1 AND p.ReceiptNo = CONCAT(N'RCP26A-0', CAST(7 + ps.Rn AS VARCHAR(2)), N'01') AND p.isDeleted = 0);
+
+    INSERT INTO CMS.PaymentDetails (PaymentId, DemandId, Amount, TenantId, createdBy)
+    SELECT p.PaymentId,
+           (SELECT TOP 1 d.DemandId FROM CMS.StudentFeeDemands d WHERE d.TenantId = @T1 AND d.StudentId = p.StudentId AND d.Status = 'Paid' AND d.PaidAmount = p.TotalAmount AND d.isDeleted = 0),
+           p.TotalAmount,
+           @T1,
+           N'seed'
+    FROM CMS.Payments p
+    WHERE p.TenantId = @T1 AND p.ReceiptNo LIKE N'RCP26A-0%' AND p.isDeleted = 0
+      AND NOT EXISTS (SELECT 1 FROM CMS.PaymentDetails pd WHERE pd.PaymentId = p.PaymentId AND pd.isDeleted = 0)
+      AND EXISTS (SELECT 1 FROM CMS.StudentFeeDemands d WHERE d.TenantId = @T1 AND d.StudentId = p.StudentId AND d.Status = 'Paid' AND d.PaidAmount = p.TotalAmount AND d.isDeleted = 0);
+
     -- Sync TenantSequences safely above existing row counts
     UPDATE CMS.TenantSequences SET CurrentValue = CASE WHEN CurrentValue < 500 THEN 500 ELSE CurrentValue END WHERE TenantId = @T1 AND SequenceName IN ('ReceiptNo','ApplicationNo','EnrolmentNo','HallTicketNo');
 
@@ -744,6 +799,32 @@ BEGIN TRY
         INSERT INTO CMS.PaymentDetails (PaymentId, DemandId, Amount, TenantId, createdBy) VALUES (@T2_Pay1, @T2_DemPaid, 75000.00, @T2, N'seed');
     END
 
+    -- Additional monthly receipts for MITPUNE trend chart
+    IF NOT EXISTS (SELECT 1 FROM CMS.Payments WHERE TenantId = @T2 AND ReceiptNo = N'RCP26M-0002' AND isDeleted = 0)
+    BEGIN
+        UPDATE TOP (1) CMS.StudentFeeDemands SET PaidAmount = 3500.00, Status = 'Paid' WHERE TenantId = @T2 AND StudentId = @T2_S2 AND FeeHeadId = @T2_FhExm AND Status = 'Pending' AND isDeleted = 0;
+        INSERT INTO CMS.Payments (ReceiptNo, StudentId, Mode, TotalAmount, PaymentDate, Status, CollectedBy, TenantId, createdBy)
+        VALUES (N'RCP26M-0002', @T2_S2, 'Online', 3500.00, '2026-09-14', 'Success', @T2_AccUid, @T2, N'seed');
+        INSERT INTO CMS.PaymentDetails (PaymentId, DemandId, Amount, TenantId, createdBy)
+        SELECT SCOPE_IDENTITY(), DemandId, 3500.00, @T2, N'seed' FROM CMS.StudentFeeDemands WHERE TenantId = @T2 AND StudentId = @T2_S2 AND FeeHeadId = @T2_FhExm AND isDeleted = 0;
+    END
+    IF NOT EXISTS (SELECT 1 FROM CMS.Payments WHERE TenantId = @T2 AND ReceiptNo = N'RCP26M-0003' AND isDeleted = 0)
+    BEGIN
+        UPDATE TOP (1) CMS.StudentFeeDemands SET PaidAmount = 95000.00, Status = 'Paid' WHERE TenantId = @T2 AND StudentId = @T2_S3 AND FeeHeadId = @T2_FhTui AND Status = 'Pending' AND isDeleted = 0;
+        INSERT INTO CMS.Payments (ReceiptNo, StudentId, Mode, TotalAmount, PaymentDate, Status, CollectedBy, TenantId, createdBy)
+        VALUES (N'RCP26M-0003', @T2_S3, 'DD', 95000.00, '2026-10-18', 'Success', @T2_AccUid, @T2, N'seed');
+        INSERT INTO CMS.PaymentDetails (PaymentId, DemandId, Amount, TenantId, createdBy)
+        SELECT SCOPE_IDENTITY(), DemandId, 95000.00, @T2, N'seed' FROM CMS.StudentFeeDemands WHERE TenantId = @T2 AND StudentId = @T2_S3 AND FeeHeadId = @T2_FhTui AND isDeleted = 0;
+    END
+    IF NOT EXISTS (SELECT 1 FROM CMS.Payments WHERE TenantId = @T2 AND ReceiptNo = N'RCP26M-0004' AND isDeleted = 0)
+    BEGIN
+        UPDATE TOP (1) CMS.StudentFeeDemands SET PaidAmount = 3500.00, Status = 'Paid' WHERE TenantId = @T2 AND StudentId = @T2_S4 AND FeeHeadId = @T2_FhExm AND Status = 'Pending' AND isDeleted = 0;
+        INSERT INTO CMS.Payments (ReceiptNo, StudentId, Mode, TotalAmount, PaymentDate, Status, CollectedBy, TenantId, createdBy)
+        VALUES (N'RCP26M-0004', @T2_S4, 'Cash', 3500.00, '2026-11-22', 'Success', @T2_AccUid, @T2, N'seed');
+        INSERT INTO CMS.PaymentDetails (PaymentId, DemandId, Amount, TenantId, createdBy)
+        SELECT SCOPE_IDENTITY(), DemandId, 3500.00, @T2, N'seed' FROM CMS.StudentFeeDemands WHERE TenantId = @T2 AND StudentId = @T2_S4 AND FeeHeadId = @T2_FhExm AND isDeleted = 0;
+    END
+
     -- GROWTH MODULES: Library (Books, Copies, Members, Issues, Reservations)
     INSERT INTO CMS.Books (Isbn, Title, Author, Publisher, Category, Edition, Type, TenantId, createdBy)
     SELECT b.Isbn, b.Title, b.Auth, b.Pub, b.Cat, N'4th Ed', b.BType, @T2, N'seed'
@@ -1087,13 +1168,27 @@ BEGIN TRY
     IF NOT EXISTS (SELECT 1 FROM CMS.Quotas WHERE TenantId = @T3 AND ProgramId = @T3_PrgBca AND isDeleted = 0)
         INSERT INTO CMS.Quotas (ProgramId, AcademicYearId, Category, Seats, TenantId, createdBy) VALUES (@T3_PrgBca, @T3_Yr, 'General', 60, @T3, N'seed');
 
-    INSERT INTO CMS.Applications (ApplicationNo, AcademicYearId, ProgramId, FirstName, LastName, DOB, Gender, Email, Mobile, Category, GuardianName, GuardianMobile, Address, PreviousMarksPercent, SourceChannel, Status, ConsentGivenOn, SubmittedOn, TenantId, createdBy)
-    SELECT a.AppNo, @T3_Yr, a.PrgId, a.Fn, a.Ln, a.Dob, a.Gen, a.Email, a.Mob, 'General', N'Rajesh Shetty', N'9845099001', N'Malleshwaram, Bengaluru', a.Marks, 'WalkIn', a.Status, SYSUTCDATETIME(), SYSUTCDATETIME(), @T3, N'seed'
+    INSERT INTO CMS.Applications (ApplicationNo, AcademicYearId, ProgramId, FirstName, LastName, DOB, Gender, Email, Mobile, Category, GuardianName, GuardianMobile, Address, PreviousMarksPercent, EntranceScore, SourceChannel, Status, ConsentGivenOn, SubmittedOn, TenantId, createdBy)
+    SELECT a.AppNo, @T3_Yr, a.PrgId, a.Fn, a.Ln, a.Dob, a.Gen, a.Email, a.Mob, 'General', N'Rajesh Shetty', N'9845099001', N'Malleshwaram, Bengaluru', a.Marks, a.Ent, 'WalkIn', a.Status, SYSUTCDATETIME(), SYSUTCDATETIME(), @T3, N'seed'
     FROM (VALUES
-        (N'VDPAPP26-001', @T3_PrgBca, N'Ananya', N'Shetty', '2008-05-12', 'Female', N'ananya.s@vidyapeeth.edu.in', N'9845500001', 90.20, 'Admitted'),
-        (N'VDPAPP26-002', @T3_PrgBcom, N'Varun', N'Gowda',  '2008-08-19', 'Male',   N'varun.g@vidyapeeth.edu.in',  N'9845500002', 84.50, 'Submitted')
-    ) a(AppNo, PrgId, Fn, Ln, Dob, Gen, Email, Mob, Marks, Status)
+        (N'VDPAPP26-001', @T3_PrgBca, N'Ananya',  N'Shetty', '2008-05-12', 'Female', N'ananya.s@vidyapeeth.edu.in',  N'9845500001', 90.20, 91.50, 'Admitted'),
+        (N'VDPAPP26-002', @T3_PrgBcom, N'Varun',  N'Gowda',  '2008-08-19', 'Male',   N'varun.g@vidyapeeth.edu.in',   N'9845500002', 84.50, 80.00, 'Submitted'),
+        (N'VDPAPP26-003', @T3_PrgBca, N'Karthik', N'Hegde',  '2008-02-28', 'Male',   N'karthik.h@vidyapeeth.edu.in', N'9845500012', 89.40, 88.00, 'Verified'),
+        (N'VDPAPP26-004', @T3_PrgBca, N'Meghana', N'Naidu',  '2008-07-04', 'Female', N'meghana.n@vidyapeeth.edu.in', N'9845500013', 92.10, 90.50, 'Shortlisted')
+    ) a(AppNo, PrgId, Fn, Ln, Dob, Gen, Email, Mob, Marks, Ent, Status)
     WHERE NOT EXISTS (SELECT 1 FROM CMS.Applications ap WHERE ap.TenantId = @T3 AND ap.ApplicationNo = a.AppNo AND ap.isDeleted = 0);
+
+    IF NOT EXISTS (SELECT 1 FROM CMS.MeritLists WHERE TenantId = @T3 AND ProgramId = @T3_PrgBca AND AcademicYearId = @T3_Yr AND isDeleted = 0)
+    BEGIN
+        INSERT INTO CMS.MeritLists (ProgramId, AcademicYearId, CriteriaJson, Status, TenantId, createdBy)
+        VALUES (@T3_PrgBca, @T3_Yr, N'{"prevMarksWeight":0.4,"entranceWeight":0.6,"round":1}', 'Published', @T3, N'seed');
+        DECLARE @T3_Ml INT = SCOPE_IDENTITY();
+        DECLARE @T3_Ap3 INT = (SELECT ApplicationId FROM CMS.Applications WHERE TenantId = @T3 AND ApplicationNo = N'VDPAPP26-003' AND isDeleted = 0);
+        DECLARE @T3_Ap4 INT = (SELECT ApplicationId FROM CMS.Applications WHERE TenantId = @T3 AND ApplicationNo = N'VDPAPP26-004' AND isDeleted = 0);
+        INSERT INTO CMS.MeritListItems (MeritListId, ApplicationId, [Rank], Score, Category, QuotaType, TenantId, createdBy)
+        VALUES (@T3_Ml, @T3_Ap4, 1, 91.14, 'General', 'Merit', @T3, N'seed'),
+               (@T3_Ml, @T3_Ap3, 2, 88.56, 'General', 'Merit', @T3, N'seed');
+    END
 
     INSERT INTO CMS.Students (EnrolmentNo, RollNo, FirstName, LastName, DOB, Gender, Email, Mobile, Address, ProgramId, BatchId, SectionId, CurrentSemesterNo, Status, AdmissionDate, ConsentGivenOn, TenantId, createdBy)
     SELECT s.Enr, s.Roll, s.Fn, s.Ln, s.Dob, s.Gen, s.Email, s.Mob, N'Bengaluru, Karnataka', s.Prg, s.Bat, s.Sec, 1, 'Active', '2026-08-01', SYSUTCDATETIME(), @T3, N'seed'
@@ -1192,6 +1287,15 @@ BEGIN TRY
         DECLARE @T3_Pay1 BIGINT = SCOPE_IDENTITY();
         DECLARE @T3_DemPaid BIGINT = (SELECT TOP 1 DemandId FROM CMS.StudentFeeDemands WHERE TenantId = @T3 AND StudentId = @T3_S1 AND FeeHeadId = @T3_FhTui AND isDeleted = 0);
         INSERT INTO CMS.PaymentDetails (PaymentId, DemandId, Amount, TenantId, createdBy) VALUES (@T3_Pay1, @T3_DemPaid, 45000.00, @T3, N'seed');
+    END
+
+    IF NOT EXISTS (SELECT 1 FROM CMS.Payments WHERE TenantId = @T3 AND ReceiptNo = N'RCP26V-0002' AND isDeleted = 0)
+    BEGIN
+        UPDATE TOP (1) CMS.StudentFeeDemands SET PaidAmount = 45000.00, Status = 'Paid' WHERE TenantId = @T3 AND StudentId = @T3_S2 AND FeeHeadId = @T3_FhTui AND Status = 'Pending' AND isDeleted = 0;
+        INSERT INTO CMS.Payments (ReceiptNo, StudentId, Mode, TotalAmount, PaymentDate, Status, CollectedBy, TenantId, createdBy)
+        VALUES (N'RCP26V-0002', @T3_S2, 'Online', 45000.00, '2026-09-12', 'Success', @T3_AccUid, @T3, N'seed');
+        INSERT INTO CMS.PaymentDetails (PaymentId, DemandId, Amount, TenantId, createdBy)
+        SELECT SCOPE_IDENTITY(), DemandId, 45000.00, @T3, N'seed' FROM CMS.StudentFeeDemands WHERE TenantId = @T3 AND StudentId = @T3_S2 AND FeeHeadId = @T3_FhTui AND isDeleted = 0;
     END
 
     IF NOT EXISTS (SELECT 1 FROM CMS.Notices WHERE TenantId = @T3 AND Title = N'Vidyapeeth Orientation Week Notice' AND isDeleted = 0)

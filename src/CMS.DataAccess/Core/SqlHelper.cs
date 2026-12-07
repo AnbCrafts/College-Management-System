@@ -229,10 +229,10 @@ public static class SqlDataReaderExtensions
     public static int? GetInt32OrNull(this SqlDataReader r, string col) => r.GetNullableInt32(col);
     public static long GetInt64(this SqlDataReader r, string col) => r.GetInt64(r.GetOrdinal(col));
     public static long? GetInt64OrNull(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetInt64(i); }
-    public static short? GetInt16OrNull(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetInt16(i); }
+    public static short? GetInt16OrNull(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : Convert.ToInt16(r.GetValue(i)); }
     public static decimal? GetDecimalOrNull(this SqlDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetDecimal(i); }
-    public static byte GetByte(this SqlDataReader r, string col) => r.GetByte(r.GetOrdinal(col));
-    public static short GetInt16(this SqlDataReader r, string col) => r.GetInt16(r.GetOrdinal(col));
+    public static byte GetByte(this SqlDataReader r, string col) => Convert.ToByte(r.GetValue(r.GetOrdinal(col)));
+    public static short GetInt16(this SqlDataReader r, string col) => Convert.ToInt16(r.GetValue(r.GetOrdinal(col)));
     public static decimal GetDecimal(this SqlDataReader r, string col) => r.GetDecimal(r.GetOrdinal(col));
     public static bool GetBoolean(this SqlDataReader r, string col) => r.GetBoolean(r.GetOrdinal(col));
     public static string GetString(this SqlDataReader r, string col) => r.GetString(r.GetOrdinal(col));

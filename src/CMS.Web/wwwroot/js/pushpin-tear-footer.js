@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PushpinTearFooter — Vanilla ES Module Port for AnbCrafts CMS
+   PushpinTearFooter — Vanilla ES Module Port for AcademixOne CMS
    Torn-poster footer with glossy pushpin, jagged fibre rim, curled flaps,
    live IST clock, copy-email toast, newsletter pill, and click-to-re-pin.
    ========================================================================== */
@@ -361,7 +361,7 @@ export function mountPushpinTearFooter(root, options = {}) {
   }
 
   emailBtn?.addEventListener('click', () => {
-    const email = options.email || 'hello@anbcrafts.com';
+    const email = options.email || 'hello@academixone.com';
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(email).then(() => flash('email copied'), () => flash(email));
     } else {

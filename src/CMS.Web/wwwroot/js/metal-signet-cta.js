@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MetalSignetCta — Vanilla ES Module Port for AnbCrafts CMS
+   MetalSignetCta — Vanilla ES Module Port for AcademixOne CMS
    Extruded, bevelled 3D metal brand mark powered by Three.js (lazy-loaded).
    ========================================================================== */
 

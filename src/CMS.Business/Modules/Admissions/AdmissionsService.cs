@@ -116,6 +116,7 @@ public sealed class AdmissionsService : IAdmissionsService
     {
         var criteriaJson = JsonSerializer.Serialize(new
         {
+            prevMarksWeight = request.MarksWeight,
             marksWeight = request.MarksWeight,
             entranceWeight = request.EntranceWeight
         });

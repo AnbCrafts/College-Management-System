@@ -18,16 +18,32 @@ public sealed class MeritListController : Controller
     {
         try
         {
-            var years = await _api.GetAsync<PagedResult<AcademicYears>>("masters/academic-years?pageSize=20", ct);
-            var progs = await _api.GetAsync<PagedResult<Programs>>("masters/programs?pageSize=50", ct);
-            ViewBag.Years = years?.Items ?? [];
-            ViewBag.Programs = progs?.Items ?? [];
+            var years = (await _api.GetAsync<PagedResult<AcademicYears>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
+            var progs = ((await _api.GetAsync<PagedResult<Programs>>("masters/programs?pageSize=50", ct))?.Items ?? [])
+                .OrderBy(p => p.ProgramId)
+                .ToList();
+            var meritLists = await _api.GetAsync<List<MeritListHeaderDto>>("admissions/merit-lists", ct) ?? [];
 
-            if (meritListId.HasValue)
+            ViewBag.Years = years;
+            ViewBag.Programs = progs;
+            ViewBag.MeritLists = meritLists;
+
+            var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId
+                ?? years.FirstOrDefault()?.AcademicYearId;
+
+            int? effectiveId = meritListId
+                ?? meritLists.FirstOrDefault(m => m.AcademicYearId == activeYearId)?.MeritListId
+                ?? meritLists.FirstOrDefault()?.MeritListId;
+
+            MeritListDetailDto? detail = null;
+            if (effectiveId.HasValue)
             {
-                var detail = await _api.GetAsync<MeritListDetailDto>($"admissions/merit-lists/{meritListId.Value}", ct);
+                detail = await _api.GetAsync<MeritListDetailDto>($"admissions/merit-lists/{effectiveId.Value}", ct);
                 ViewBag.MeritDetail = detail;
             }
+
+            ViewBag.SelectedYearId = detail?.Header.AcademicYearId ?? activeYearId;
+            ViewBag.SelectedProgramId = detail?.Header.ProgramId ?? progs.FirstOrDefault()?.ProgramId;
         }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View();

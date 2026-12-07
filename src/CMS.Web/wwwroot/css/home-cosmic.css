@@ -1022,7 +1022,7 @@ html[data-theme="light"] body[data-cms-landing="true"] .tpf{border-top:1px solid
 .tpf-bub b{font-weight:500;max-width:0;opacity:0;white-space:nowrap;transition:max-width .5s var(--ease),opacity .3s}
 .tpf-bub:hover,.tpf-bub:focus-visible{padding:0 .8em}
 .tpf-bub:hover b,.tpf-bub:focus-visible b{max-width:8em;opacity:1}
-.tpf-word{display:block;overflow:hidden;padding:0 .04em .14em;font-size:max(44px,min(12.4cqmin,16cqw));font-weight:500;letter-spacing:-.055em;line-height:.98;white-space:nowrap}
+.tpf-word{display:block;overflow:hidden;padding:0 .04em .14em;font-size:max(38px,min(11.2cqmin,14.2cqw));font-weight:500;letter-spacing:-.055em;line-height:.98;white-space:nowrap}
 .tpf-word span{display:block;position:relative;transition:transform 1s var(--ease) .5s}
 .tpf-word span::after{content:'';position:absolute;left:.02em;right:.04em;bottom:-.02em;height:max(2px,.045em);background:currentColor;transform-origin:0 50%;transition:transform .9s var(--ease) 1.05s,height .3s var(--ease)}
 .tpf:not(.s3) .tpf-word span{transform:translateY(125%);transition-delay:0s}
