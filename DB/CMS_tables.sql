@@ -1,4 +1,4 @@
-/* ============================================================================
+	/* ============================================================================
    Project     : College Management System (CMS)
    File        : DB/CMS_tables.sql
    Purpose     : Creates the CMS database (if absent), CMS schema, partitioning
