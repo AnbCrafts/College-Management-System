@@ -12,6 +12,18 @@
     </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
+    <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end">
+        <div class="flex-1 min-w-[220px]">
+            <label class="block text-xs font-semibold mb-1">Search Users</label>
+            <input name="search" value="@ViewBag.Search" class="cms-input" placeholder="Search by username or email..." />
+        </div>
+        <button type="submit" class="cms-btn-secondary">Search</button>
+        @if (!string.IsNullOrWhiteSpace(ViewBag.Search as string))
+        {
+            <a asp-action="Index" class="cms-btn-secondary">Clear</a>
+        }
+    </form>
+
     <form asp-action="Create" method="post" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
         @Html.AntiForgeryToken()
         <div><label class="block text-xs font-semibold mb-1">Username *</label><input name="userName" class="cms-input" required /></div>

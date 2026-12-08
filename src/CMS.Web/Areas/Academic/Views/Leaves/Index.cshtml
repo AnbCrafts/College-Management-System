@@ -39,6 +39,24 @@
         }
     }
 
+    <form method="get" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+        <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold mb-1">Search Leaves</label>
+            <input name="search" value="@ViewBag.Search" class="cms-input" placeholder="Faculty name, code, leave type, reason..." />
+        </div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Status</label>
+            <select name="status" class="cms-select">
+                <option value="">All Statuses</option>
+                @foreach (var s in new[] { "Pending", "Approved", "Rejected" })
+                {
+                    <option value="@s" selected="@((string)(ViewBag.Status ?? "") == s)">@s</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="cms-btn-secondary">Filter</button>
+    </form>
+
     <div class="cms-card overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-sm">

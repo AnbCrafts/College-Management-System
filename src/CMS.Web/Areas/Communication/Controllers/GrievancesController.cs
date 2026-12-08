@@ -14,7 +14,7 @@ public sealed class GrievancesController : Controller
     private readonly ICmsApiClient _api;
     public GrievancesController(ICmsApiClient api) => _api = api;
 
-    public async Task<IActionResult> Index(int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? search = null, string? status = null, string? category = null, int page = 1, CancellationToken ct = default)
     {
         var roles = User.Claims.Where(c => c.Type == ClaimTypes.Role)
             .Select(c => c.Value)
@@ -28,9 +28,25 @@ public sealed class GrievancesController : Controller
         try
         {
             var list = await _api.GetAsync<List<GrievanceDto>>("communication/grievances", ct) ?? [];
+            if (!string.IsNullOrWhiteSpace(status))
+                list = list.Where(g => string.Equals(g.Status, status.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            if (!string.IsNullOrWhiteSpace(category))
+                list = list.Where(g => string.Equals(g.Category, category.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var s = search.Trim();
+                list = list.Where(g =>
+                    (g.TicketNo ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)
+                    || (g.Subject ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)
+                    || (g.Description ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)
+                    || (g.Category ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
             res = new PagedResult<GrievanceDto> { Items = list, Page = 1, PageSize = Math.Max(1, list.Count), TotalCount = list.Count };
         }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        ViewBag.Search = search ?? "";
+        ViewBag.Status = status ?? "";
+        ViewBag.Category = category ?? "";
         return View(res ?? new PagedResult<GrievanceDto>());
     }
 

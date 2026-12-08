@@ -33,7 +33,6 @@
             }
         </div>
     }
-</div>
 
 @{
     var wards = ViewBag.Wards as List<PortalWardDto> ?? [];
@@ -47,7 +46,7 @@
 
 @if (wards.Count > 1)
 {
-    <form asp-action="SwitchWard" method="post" class="cms-card p-4 flex items-center gap-3 mt-4">
+    <form asp-action="SwitchWard" method="post" class="cms-card p-4 flex items-center gap-3">
         @Html.AntiForgeryToken()
         <label class="text-xs font-semibold">Switch Ward:</label>
         <select name="studentId" class="cms-select w-64" onchange="this.form.submit()">
@@ -58,12 +57,35 @@
 
 @if (downloads is not null)
 {
-    <div class="cms-card p-5 space-y-2 mt-4">
+    <div class="cms-card p-5 space-y-3">
         <h2 class="text-base font-semibold">Downloads Hub (Receipts: @downloads.Receipts.Count · Hall Tickets: @downloads.HallTickets.Count · Grade Cards: @downloads.GradeCards.Count)</h2>
-        @if (hallTicket?.Header is not null)
+        @if (downloads.HallTickets.Any())
         {
-            <div class="text-xs p-2 rounded border" style="border-color: var(--cms-border);">
-                Hall Ticket <strong>@hallTicket.Header.HallTicketNo</strong> — @(hallTicket.Header.IsEligible ? "Eligible" : $"Withheld: {hallTicket.Header.WithheldReason}")
+            <div class="space-y-2">
+                @foreach (var ht in downloads.HallTickets)
+                {
+                    <div class="text-xs p-3 rounded-lg border flex flex-wrap items-center justify-between gap-3" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                        <div>
+                            <span class="font-semibold">@ht.ExamName</span> · Hall Ticket <strong class="cms-mono">@ht.HallTicketNo</strong>
+                            @if (hallTicket?.Header != null && hallTicket.Header.ExamId == ht.ExamId)
+                            {
+                                <span class="ml-2 px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background: @(hallTicket.Header.IsEligible ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(hallTicket.Header.IsEligible ? "var(--cms-success)" : "var(--cms-error)");">
+                                    @(hallTicket.Header.IsEligible ? "Eligible" : $"Withheld: {hallTicket.Header.WithheldReason}")
+                                </span>
+                            }
+                        </div>
+                        <a asp-action="HallTicket" asp-route-examId="@ht.ExamId" asp-route-studentId="@selWard" target="_blank" data-no-ajax class="cms-btn-primary !h-8 !px-3 !text-xs">
+                            Download Hall Ticket
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+        else if (hallTicket?.Header is not null)
+        {
+            <div class="text-xs p-3 rounded-lg border flex flex-wrap items-center justify-between gap-3" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                <div>Hall Ticket <strong class="cms-mono">@hallTicket.Header.HallTicketNo</strong> — @(hallTicket.Header.IsEligible ? "Eligible" : $"Withheld: {hallTicket.Header.WithheldReason}")</div>
+                <a asp-action="HallTicket" asp-route-examId="@hallTicket.Header.ExamId" asp-route-studentId="@selWard" target="_blank" data-no-ajax class="cms-btn-primary !h-8 !px-3 !text-xs">Download Hall Ticket</a>
             </div>
         }
     </div>
@@ -71,11 +93,11 @@
 
 @if (studentResults is not null && studentResults.Results.Any())
 {
-    <div class="cms-card p-5 space-y-2 mt-4">
+    <div class="cms-card p-5 space-y-2">
         <h2 class="text-base font-semibold">Published Results (@studentResults.Results.Count)</h2>
         @foreach (var r in studentResults.Results)
         {
-            <div class="text-xs flex justify-between py-1 border-b" style="border-color: var(--cms-border);">
+            <div class="text-xs flex justify-between py-1.5 border-b last:border-b-0" style="border-color: var(--cms-border);">
                 <span>@r.ExamName (Sem @r.SemesterNo)</span>
                 <span>SGPA: <strong>@r.Sgpa</strong> · CGPA: <strong>@r.Cgpa</strong> · @r.ResultStatus</span>
             </div>
@@ -83,7 +105,7 @@
     </div>
 }
 
-<div id="approval-queue" class="cms-card p-5 space-y-4 mt-4">
+<div id="approval-queue" class="cms-card p-5 space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-base font-semibold">
             @if (User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG"))
@@ -200,4 +222,5 @@
             });
         })();
     </script>
+</div>
 </div>

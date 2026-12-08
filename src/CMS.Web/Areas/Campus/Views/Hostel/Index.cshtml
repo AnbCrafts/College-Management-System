@@ -58,7 +58,7 @@
     <div class="cms-card p-5 space-y-3 text-xs">
         <div class="flex justify-between items-center">
             <h2 class="text-base font-semibold">Active Bed Allocations (@allocations.Count)</h2>
-            <form asp-action="PostMessCharges" method="post" class="inline-flex gap-1">@Html.AntiForgeryToken()<input name="billingMonth" value="@DateTime.Today.ToString("yyyy-MM")" class="cms-input !h-7 w-24" /><button class="cms-btn-secondary !h-7 !px-2">Bill Mess</button></form>
+            <form asp-action="PostMessCharges" method="post" class="inline-flex items-center gap-1.5">@Html.AntiForgeryToken()<input name="billingMonth" value="@DateTime.Today.ToString("yyyy-MM")" class="cms-input !h-7 !w-24" /><button class="cms-btn-secondary !h-7 !px-2.5 whitespace-nowrap">Bill Mess</button></form>
         </div>
         @if (canWrite && students.Any() && rooms.Any())
         {

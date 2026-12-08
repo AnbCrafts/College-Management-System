@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace CMS.Web.Areas.Portal.Controllers;
 
 [Area("Portal")]
-[Authorize(Roles = "SA,RG,STU,PAR")]
+[Authorize(Roles = "SA,MG,RG,STU,PAR")]
 public sealed class StudentPortalController : Controller
 {
     private readonly ICmsApiClient _api;
@@ -38,15 +38,17 @@ public sealed class StudentPortalController : Controller
             {
                 var q = wardId.HasValue ? $"portal/dashboard?studentId={wardId.Value}" : "portal/dashboard";
                 dto = await _api.GetAsync<PortalDashboardDto>(q, ct);
-                ViewBag.Downloads = await _api.GetAsync<PortalDownloadsDto>(wardId.HasValue ? $"portal/downloads?studentId={wardId.Value}" : "portal/downloads", ct);
-                ViewBag.ProfileUpdates = await _api.GetAsync<List<ProfileUpdateRequestDto>>(wardId.HasValue ? $"portal/profile-updates?studentId={wardId.Value}" : "portal/profile-updates", ct) ?? [];
-                ViewBag.StudentResults = await _api.GetAsync<StudentResultViewDto>(wardId.HasValue ? $"exams/results/student?studentId={wardId.Value}" : "exams/results/student", ct);
+                try { ViewBag.Downloads = await _api.GetAsync<PortalDownloadsDto>(wardId.HasValue ? $"portal/downloads?studentId={wardId.Value}" : "portal/downloads", ct); } catch { }
+                try { ViewBag.ProfileUpdates = await _api.GetAsync<List<ProfileUpdateRequestDto>>(wardId.HasValue ? $"portal/profile-updates?studentId={wardId.Value}" : "portal/profile-updates", ct) ?? []; } catch { }
+                try { ViewBag.StudentResults = await _api.GetAsync<StudentResultViewDto>(wardId.HasValue ? $"exams/results/student?studentId={wardId.Value}" : "exams/results/student", ct); } catch { }
                 var targetExamId = examId ?? (ViewBag.Downloads as PortalDownloadsDto)?.HallTickets.FirstOrDefault()?.ExamId;
                 if (targetExamId.HasValue)
-                    ViewBag.HallTicket = await _api.GetAsync<StudentHallTicketDto>($"exams/{targetExamId.Value}/hall-tickets/student" + (wardId.HasValue ? $"?studentId={wardId.Value}" : ""), ct);
+                {
+                    try { ViewBag.HallTicket = await _api.GetAsync<StudentHallTicketDto>($"exams/{targetExamId.Value}/hall-tickets/student" + (wardId.HasValue ? $"?studentId={wardId.Value}" : ""), ct); } catch { }
+                }
             }
 
-            if (User.IsInRole("SA") || User.IsInRole("RG"))
+            if (User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG"))
                 ViewBag.ProfileQueue = (await _api.GetAsync<CMS.Models.Core.PagedResult<ProfileUpdateRequestDto>>("portal/profile-updates/queue?status=Pending&pageSize=20", ct))?.Items ?? [];
         }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
@@ -74,6 +76,23 @@ public sealed class StudentPortalController : Controller
         var wardId = _session.GetSelectedWardId();
         try { return await _api.GetAsync<PortalDashboardDto>(wardId.HasValue ? $"portal/dashboard?studentId={wardId.Value}" : "portal/dashboard", ct); }
         catch { return null; }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> HallTicket(int examId, int? studentId = null, CancellationToken ct = default)
+    {
+        var wardId = studentId ?? _session.GetSelectedWardId();
+        try
+        {
+            var ticket = await _api.GetAsync<StudentHallTicketDto>(
+                $"exams/{examId}/hall-tickets/student" + (wardId.HasValue ? $"?studentId={wardId.Value}" : ""), ct);
+            return View(ticket);
+        }
+        catch (ApiClientException ex)
+        {
+            TempData["ToastError"] = ex.Message;
+            return RedirectToAction(nameof(Index));
+        }
     }
 
     [HttpGet]

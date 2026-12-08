@@ -103,7 +103,13 @@
                     : "general";
                 var targetUrl = (nf.Title ?? "").StartsWith("Approval Request", StringComparison.OrdinalIgnoreCase) && isApprover
                     ? "/Portal/StudentPortal#approval-queue"
-                    : ((nf.Title ?? "").StartsWith("Request ", StringComparison.OrdinalIgnoreCase) ? "/Account/Profile#change-request" : "/Communication/Notices");
+                    : ((nf.Title ?? "").StartsWith("Request ", StringComparison.OrdinalIgnoreCase)
+                        ? "/Account/Profile#change-request"
+                        : (txt.Contains("grievance") || txt.Contains("ticket")
+                            ? "/Communication/Grievances"
+                            : (txt.Contains("hall ticket") || txt.Contains("exam") || txt.Contains("result")
+                                ? "/Portal/StudentPortal/Academics"
+                                : "/Communication/Notices")));
                 <div class="nf-item p-3 rounded-xl border flex items-center justify-between gap-3 transition hover:border-sky-400/50 @(nf.ReadOn.HasValue ? "opacity-65" : "")"
                      data-nf-read="@(nf.ReadOn.HasValue ? "1" : "0")"
                      data-nf-cat="@cat"
@@ -135,7 +141,7 @@
                     }
                 </div>
             }
-            <div id="nfEmptyState" class="hidden h-full flex flex-col items-center justify-center text-center py-12 text-xs" style="color: var(--cms-text-muted);">
+            <div id="nfEmptyState" style="display:none;" class="h-full flex-col items-center justify-center text-center py-12 text-xs" style="color: var(--cms-text-muted);">
                 <i data-lucide="check-circle-2" class="w-7 h-7 mb-2 opacity-60"></i>
                 <p class="font-semibold">All caught up!</p>
                 <p class="mt-0.5">No notifications match this filter.</p>
@@ -186,7 +192,7 @@
                         if (idx >= start && idx < end) el.style.display = 'flex';
                     });
 
-                    if (emptyEl) emptyEl.classList.toggle('hidden', total > 0);
+                    if (emptyEl) emptyEl.style.display = total > 0 ? 'none' : 'flex';
                     if (pageInfo) pageInfo.textContent = total === 0
                         ? '0 notifications'
                         : 'Page ' + page + ' of ' + totalPages + ' (' + total + ' total)';

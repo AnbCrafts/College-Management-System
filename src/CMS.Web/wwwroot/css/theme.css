@@ -72,7 +72,7 @@ html, body {
   background-color: var(--cms-bg);
   color: var(--cms-text);
   line-height: 1.5;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Hide all horizontal and vertical scrollbars globally while preserving scroll */

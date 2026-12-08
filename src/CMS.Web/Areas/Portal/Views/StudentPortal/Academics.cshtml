@@ -122,10 +122,13 @@
                     @if (!downloads.GradeCards.Any()) { <div class="text-[var(--cms-text-muted)]">None</div> }
                 </div>
                 <div class="p-3 rounded border" style="border-color: var(--cms-border);">
-                    <div class="font-semibold mb-1">Hall Tickets (@downloads.HallTickets.Count)</div>
+                    <div class="font-semibold mb-2">Hall Tickets (@downloads.HallTickets.Count)</div>
                     @foreach (var h in downloads.HallTickets)
                     {
-                        <div class="py-1 border-b last:border-b-0" style="border-color: var(--cms-border);">@h.ExamName · <span class="cms-mono">@h.HallTicketNo</span></div>
+                        <div class="py-1.5 border-b last:border-b-0 flex items-center justify-between gap-2" style="border-color: var(--cms-border);">
+                            <span>@h.ExamName · <span class="cms-mono">@h.HallTicketNo</span></span>
+                            <a asp-action="HallTicket" asp-route-examId="@h.ExamId" target="_blank" data-no-ajax class="cms-btn-primary !h-6 !px-2 !text-[11px]">Download</a>
+                        </div>
                     }
                     @if (hallTicket?.Header != null)
                     {

@@ -23,8 +23,11 @@ public sealed class HostelController : Controller
             ViewBag.Rooms = await _api.GetAsync<List<HostelRoomDto>>("hostels/rooms", ct) ?? [];
             ViewBag.Occupancy = await _api.GetAsync<List<HostelOccupancySummaryDto>>("hostels/occupancy", ct) ?? [];
             ViewBag.Allocations = await _api.GetAsync<List<HostelAllocationDto>>("hostels/allocations?activeOnly=true", ct) ?? [];
-            ViewBag.Students = (await _api.GetAsync<PagedResult<StudentListItemDto>>("students?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Staff = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=100", ct))?.Items ?? [];
+            if (User.IsInRole("SA") || User.IsInRole("WRD"))
+            {
+                ViewBag.Students = (await _api.GetAsync<PagedResult<StudentListItemDto>>("students?pageSize=100", ct))?.Items ?? [];
+                ViewBag.Staff = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=100", ct))?.Items ?? [];
+            }
             return View(hostels);
         }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; return View(new List<HostelDto>()); }

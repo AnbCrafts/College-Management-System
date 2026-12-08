@@ -14,21 +14,42 @@ public sealed class MasterDataController : Controller
     private readonly ICmsApiClient _api;
     public MasterDataController(ICmsApiClient api) => _api = api;
 
-    public async Task<IActionResult> Index(string tab = "years", CancellationToken ct = default)
+    public async Task<IActionResult> Index(string tab = "years", string? search = null, CancellationToken ct = default)
     {
         ViewBag.Tab = tab;
+        ViewBag.Search = search ?? "";
         var token = TempData["MasterBulkToken"] as string;
         ViewBag.MasterBulkToken = token;
         ViewBag.MasterBulkResult = BulkImportTempStore.TryGet(token);
         try
         {
-            ViewBag.Years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Depts = (await _api.GetAsync<PagedResult<DepartmentDto>>("masters/departments?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Programs = (await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Batches = (await _api.GetAsync<PagedResult<BatchDto>>("masters/batches?pageSize=100", ct))?.Items ?? [];
-            ViewBag.GradeSchemes = await _api.GetAsync<List<GradeSchemes>>("masters/grade-schemes", ct) ?? [];
+            var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=100", ct))?.Items ?? [];
+            var depts = (await _api.GetAsync<PagedResult<DepartmentDto>>("masters/departments?pageSize=100", ct))?.Items ?? [];
+            var progs = (await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=100", ct))?.Items ?? [];
+            var courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct))?.Items ?? [];
+            var sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=100", ct))?.Items ?? [];
+            var batches = (await _api.GetAsync<PagedResult<BatchDto>>("masters/batches?pageSize=100", ct))?.Items ?? [];
+            var schemes = await _api.GetAsync<List<GradeSchemes>>("masters/grade-schemes", ct) ?? [];
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var s = search.Trim();
+                years = years.Where(x => x.Name.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+                depts = depts.Where(x => x.Code.Contains(s, StringComparison.OrdinalIgnoreCase) || x.Name.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+                progs = progs.Where(x => x.Code.Contains(s, StringComparison.OrdinalIgnoreCase) || x.Name.Contains(s, StringComparison.OrdinalIgnoreCase) || x.DepartmentCode.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+                courses = courses.Where(x => x.Code.Contains(s, StringComparison.OrdinalIgnoreCase) || x.Name.Contains(s, StringComparison.OrdinalIgnoreCase) || x.ProgramCode.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+                sections = sections.Where(x => x.Name.Contains(s, StringComparison.OrdinalIgnoreCase) || x.ProgramCode.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+                batches = batches.Where(x => x.Name.Contains(s, StringComparison.OrdinalIgnoreCase) || x.ProgramCode.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+                schemes = schemes.Where(x => x.Code.Contains(s, StringComparison.OrdinalIgnoreCase) || x.Name.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+
+            ViewBag.Years = years;
+            ViewBag.Depts = depts;
+            ViewBag.Programs = progs;
+            ViewBag.Courses = courses;
+            ViewBag.Sections = sections;
+            ViewBag.Batches = batches;
+            ViewBag.GradeSchemes = schemes;
         }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View();

@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Faculty & Staff";
     ViewData["Breadcrumb"] = "Academics / Faculty";
-    var baseUrl = Url.Action("Index") ?? "/Academic/Staff";
+    var baseUrl = Url.Action("Index", new { search = ViewBag.Search, departmentId = ViewBag.DepartmentId }) ?? "/Academic/Staff";
     var allEmployees = (List<EmployeeListItemDto>)(ViewBag.AllEmployees ?? Model.Items);
     var departments = (List<DepartmentDto>)(ViewBag.Departments ?? new List<DepartmentDto>());
     var allocations = (List<SubjectAllocationViewDto>)(ViewBag.Allocations ?? new List<SubjectAllocationViewDto>());
@@ -143,6 +143,24 @@
             @await Html.PartialAsync("_EntityBulkUploadBar", ("Faculty / Staff", "employees", "BulkImport", "DownloadBulkTemplate", "DownloadFailedImportCsv", "EmployeeCode, FirstName, LastName, Email, Mobile, DOB, Gender, DepartmentCode, Designation, JoiningDate, ExperienceYears, EmployeeType, PortalRoleCode, PortalUserName, TempPassword", bulkResult, bulkToken, (Dictionary<string, string>?)null))
         </div>
     }
+
+    <form method="get" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+        <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold mb-1">Search Faculty / Staff</label>
+            <input name="search" value="@ViewBag.Search" class="cms-input" placeholder="Code, name, email, designation..." />
+        </div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Department</label>
+            <select name="departmentId" class="cms-select">
+                <option value="">All Departments</option>
+                @foreach (var d in departments)
+                {
+                    <option value="@d.DepartmentId" selected="@(ViewBag.DepartmentId is int did && did == d.DepartmentId)">@d.Code — @d.Name</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="cms-btn-secondary">Filter</button>
+    </form>
 
     <div class="cms-card overflow-hidden">
         <div class="overflow-x-auto">
