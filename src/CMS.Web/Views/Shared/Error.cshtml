@@ -1,6 +1,9 @@
 @{
     ViewData["Title"] = "Error";
+    var errMsg = ViewData["ErrorMsg"] as string ?? "An unexpected error occurred while processing your request.";
+    var traceId = ViewData["TraceId"] as string ?? Context.TraceIdentifier;
+    var retryUrl = ViewData["RetryUrl"] as string ?? "/";
 }
 <div class="max-w-lg mx-auto py-16">
-    @await Html.PartialAsync("_ErrorAlert", ("An unexpected error occurred while processing your request.", Context.TraceIdentifier, "/"))
+    @await Html.PartialAsync("_ErrorAlert", (errMsg, traceId, retryUrl))
 </div>

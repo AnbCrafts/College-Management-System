@@ -38,9 +38,24 @@ public sealed class StudentPortalController : Controller
             {
                 var q = wardId.HasValue ? $"portal/dashboard?studentId={wardId.Value}" : "portal/dashboard";
                 dto = await _api.GetAsync<PortalDashboardDto>(q, ct);
+                ViewBag.StudentDashboard = dto;
                 try { ViewBag.Downloads = await _api.GetAsync<PortalDownloadsDto>(wardId.HasValue ? $"portal/downloads?studentId={wardId.Value}" : "portal/downloads", ct); } catch { }
                 try { ViewBag.ProfileUpdates = await _api.GetAsync<List<ProfileUpdateRequestDto>>(wardId.HasValue ? $"portal/profile-updates?studentId={wardId.Value}" : "portal/profile-updates", ct) ?? []; } catch { }
-                try { ViewBag.StudentResults = await _api.GetAsync<StudentResultViewDto>(wardId.HasValue ? $"exams/results/student?studentId={wardId.Value}" : "exams/results/student", ct); } catch { }
+                try
+                {
+                    var resBase = wardId.HasValue ? $"exams/results/student?studentId={wardId.Value}" : "exams/results/student";
+                    var resView = await _api.GetAsync<StudentResultViewDto>(examId.HasValue ? (wardId.HasValue ? $"exams/results/student?examId={examId.Value}&studentId={wardId.Value}" : $"exams/results/student?examId={examId.Value}") : resBase, ct);
+                    var targetResultExamId = examId ?? resView?.Results.FirstOrDefault()?.ExamId;
+                    if (targetResultExamId.HasValue && (resView?.Details.Count ?? 0) == 0)
+                    {
+                        var detailUrl = $"exams/results/student?examId={targetResultExamId.Value}" + (wardId.HasValue ? $"&studentId={wardId.Value}" : "");
+                        var detailView = await _api.GetAsync<StudentResultViewDto>(detailUrl, ct);
+                        if (detailView is not null) resView = detailView;
+                    }
+                    ViewBag.StudentResults = resView;
+                    ViewBag.SelectedResultExamId = targetResultExamId;
+                }
+                catch { }
                 var targetExamId = examId ?? (ViewBag.Downloads as PortalDownloadsDto)?.HallTickets.FirstOrDefault()?.ExamId;
                 if (targetExamId.HasValue)
                 {

@@ -103,6 +103,11 @@ public sealed class AccountController : Controller
             ViewBag.TraceId = ex.TraceId;
             return View(model);
         }
+        catch (HttpRequestException)
+        {
+            ViewBag.ErrorMsg = "Unable to reach the AcademixOne API service. Please ensure CMS.Api is running.";
+            return View(model);
+        }
     }
 
     /// <summary>
@@ -484,7 +489,18 @@ public sealed class AccountController : Controller
     [Authorize]
     public async Task<IActionResult> MeJson(CancellationToken ct)
     {
-        var me = await _api.GetAsync<AuthenticatedUserDto>("auth/me", ct);
-        return Json(me);
+        try
+        {
+            var me = await _api.GetAsync<AuthenticatedUserDto>("auth/me", ct);
+            return Json(me);
+        }
+        catch (ApiClientException ex)
+        {
+            return StatusCode((int)ex.StatusCode, new { success = false, message = ex.Message, traceId = ex.TraceId });
+        }
+        catch (HttpRequestException)
+        {
+            return StatusCode(503, new { success = false, message = "API service unavailable." });
+        }
     }
 }

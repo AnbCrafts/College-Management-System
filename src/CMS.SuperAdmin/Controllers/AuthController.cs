@@ -54,6 +54,11 @@ public sealed class AuthController : Controller
             ViewBag.TraceId = ex.TraceId;
             return View(model);
         }
+        catch (HttpRequestException)
+        {
+            ViewBag.ErrorMsg = "Unable to reach the AcademixOne API service. Please ensure CMS.Api is running.";
+            return View(model);
+        }
     }
 
     [HttpPost]

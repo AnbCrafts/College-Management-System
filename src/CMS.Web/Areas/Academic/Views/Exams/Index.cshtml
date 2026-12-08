@@ -1,3 +1,4 @@
+@using CMS.Models.Faculty
 @using CMS.Models.Masters
 @model PagedResult<ExamDto>
 @{
@@ -8,19 +9,45 @@
     var courses = (List<CourseDto>)(ViewBag.Courses ?? new List<CourseDto>());
     var programs = (List<ProgramDto>)(ViewBag.Programs ?? new List<ProgramDto>());
     var years = (List<AcademicYearDto>)(ViewBag.Years ?? new List<AcademicYearDto>());
+    var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
+    var employees = (List<EmployeeListItemDto>)(ViewBag.Employees ?? new List<EmployeeListItemDto>());
+    var rooms = (List<CMS.Models.Timetable.Rooms>)(ViewBag.Rooms ?? new List<CMS.Models.Timetable.Rooms>());
+    var schedules = (List<ExamScheduleDto>)(ViewBag.Schedules ?? new List<ExamScheduleDto>());
+    var marksStatus = (List<MarksCompletionStatusDto>)(ViewBag.MarksStatus ?? new List<MarksCompletionStatusDto>());
+    var exceptions = (List<HallTicketExceptionDto>)(ViewBag.HallTicketExceptions ?? new List<HallTicketExceptionDto>());
+    var analytics = ViewBag.Analytics as ExamAnalyticsDto;
     var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId;
     var grid = (List<MarksGridRowDto>)(ViewBag.MarksGrid ?? new List<MarksGridRowDto>());
     int? selExamId = ViewBag.SelectedExamId as int?;
     int? selCourseId = ViewBag.SelectedCourseId as int?;
     int? selTypeId = ViewBag.SelectedExamTypeId as int?;
+    int? selSectionId = ViewBag.SelectedSectionId as int?;
+    var selExam = selExamId.HasValue ? Model.Items.FirstOrDefault(x => x.ExamId == selExamId.Value) : Model.Items.FirstOrDefault();
+    var examCourses = selExam is not null
+        ? courses.Where(c => c.ProgramId == selExam.ProgramId && c.SemesterNo == selExam.SemesterNo).ToList()
+        : courses;
+    if (examCourses.Count == 0) examCourses = courses;
+    var examSections = selExam is not null
+        ? sections.Where(s => s.ProgramId == selExam.ProgramId && s.SemesterNo == selExam.SemesterNo).ToList()
+        : sections;
+    if (examSections.Count == 0) examSections = sections;
     var canExc = User.IsInRole("SA") || User.IsInRole("EXC");
+    var canUnlock = User.IsInRole("SA") || User.IsInRole("EXC") || User.IsInRole("HOD");
 }
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold">Examinations, Marks, Results &amp; Revaluations</h1>
+        <div>
+            <h1 class="text-2xl font-bold">Examinations, Marks, Results &amp; Revaluations</h1>
+            @if (selExam is not null)
+            {
+                <div class="text-xs text-[var(--cms-text-muted)] mt-0.5">
+                    Selected Exam: <strong>@selExam.Name</strong> (@selExam.ProgramCode · Sem @selExam.SemesterNo · @selExam.AcademicYearName) — <span class="font-semibold">@selExam.Status</span>
+                </div>
+            }
+        </div>
         @if (canExc)
         {
-            <button type="button" onclick="document.getElementById('exm-create-box').classList.toggle('hidden')" class="cms-btn-primary !h-9 !px-3.5 !text-xs">+ Create Exam / Exam Type</button>
+            <button type="button" onclick="cmsToggleExamCreate()" class="cms-btn-primary !h-9 !px-3.5 !text-xs">+ Create Exam / Exam Type</button>
         }
     </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
@@ -28,66 +55,330 @@
     @if (canExc)
     {
         <div id="exm-create-box" class="@(Model.Items.Any() ? "hidden" : "") grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <form asp-action="CreateExam" method="post" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-5 gap-2 items-end text-xs">
+            <form asp-action="CreateExam" method="post" id="exm-exam-form" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-6 gap-2 items-end text-xs">
                 @Html.AntiForgeryToken()
-                <div class="col-span-2 sm:col-span-5 text-sm font-semibold">Create Exam Cycle</div>
-                <div>
-                    <label class="block text-[11px] font-semibold mb-1">Academic Year *</label>
-                    <select name="academicYearId" class="cms-select" required>@foreach (var y in years) { <option value="@y.AcademicYearId" selected="@(y.AcademicYearId == activeYearId)">@y.Name</option> }</select>
+                <input type="hidden" name="examId" id="exm-f-examId" value="" />
+                <input type="hidden" name="rowVersionBase64" id="exm-f-rowVer" value="" />
+                <div class="col-span-2 sm:col-span-6 flex items-center justify-between">
+                    <span class="text-sm font-semibold" id="exm-f-title">Create Exam Cycle</span>
+                    <button type="button" id="exm-f-reset" onclick="cmsResetExamForm()" class="hidden text-xs underline text-[var(--cms-text-muted)]">Cancel Edit</button>
                 </div>
-                <div>
+                <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-semibold mb-1">Academic Year *</label>
+                    <select name="academicYearId" id="exm-f-year" class="cms-select" required>@foreach (var y in years) { <option value="@y.AcademicYearId" selected="@(y.AcademicYearId == activeYearId)">@y.Name</option> }</select>
+                </div>
+                <div class="sm:col-span-2">
                     <label class="block text-[11px] font-semibold mb-1">Program *</label>
-                    <select name="programId" class="cms-select" required>@foreach (var p in programs) { <option value="@p.ProgramId">@p.Code — @p.Name</option> }</select>
+                    <select name="programId" id="exm-f-prog" class="cms-select" required>@foreach (var p in programs) { <option value="@p.ProgramId">@p.Code — @p.Name</option> }</select>
                 </div>
                 <div>
                     <label class="block text-[11px] font-semibold mb-1">Sem *</label>
-                    <input name="semesterNo" type="number" min="1" max="12" value="1" class="cms-input" required />
+                    <input name="semesterNo" id="exm-f-sem" type="number" min="1" max="12" value="1" class="cms-input" required />
                 </div>
                 <div>
-                    <label class="block text-[11px] font-semibold mb-1">Exam Name *</label>
-                    <input name="name" placeholder="Mid-Sem Oct 2026" class="cms-input" required />
+                    <label class="block text-[11px] font-semibold mb-1">Status</label>
+                    <select name="status" id="exm-f-status" class="cms-select">
+                        <option value="Draft">Draft</option>
+                        <option value="Scheduled" selected>Scheduled</option>
+                        <option value="MarksOpen">MarksOpen</option>
+                        <option value="MarksLocked">MarksLocked</option>
+                        <option value="Processed">Processed</option>
+                        <option value="Published">Published</option>
+                    </select>
                 </div>
-                <button type="submit" class="cms-btn-primary">Create Exam</button>
+                <div class="col-span-2 sm:col-span-4">
+                    <label class="block text-[11px] font-semibold mb-1">Exam Name *</label>
+                    <input name="name" id="exm-f-name" placeholder="Mid-Sem Oct 2026" class="cms-input" required />
+                </div>
+                <div class="col-span-2">
+                    <button type="submit" id="exm-f-submit" class="cms-btn-primary w-full">Create Exam</button>
+                </div>
             </form>
-            <form asp-action="CreateExamType" method="post" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-2 items-end text-xs">
+
+            <form asp-action="CreateExamType" method="post" id="exm-type-form" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-2 items-end text-xs">
                 @Html.AntiForgeryToken()
-                <div class="col-span-2 sm:col-span-4 text-sm font-semibold">Add Exam Type</div>
-                <div><label class="block text-[11px] font-semibold mb-1">Name *</label><input name="name" placeholder="Practical" class="cms-input" required /></div>
-                <div><label class="block text-[11px] font-semibold mb-1">Category *</label><select name="category" class="cms-select"><option value="Internal">Internal</option><option value="SemesterEnd">SemesterEnd</option></select></div>
-                <div><label class="block text-[11px] font-semibold mb-1">Weight % *</label><input name="weightagePercent" type="number" step="1" min="1" max="100" value="30" class="cms-input" required /></div>
-                <button type="submit" class="cms-btn-secondary">Add Type</button>
+                <input type="hidden" name="examTypeId" id="exm-t-id" value="" />
+                <input type="hidden" name="rowVersionBase64" id="exm-t-rowVer" value="" />
+                <div class="col-span-2 sm:col-span-4 flex items-center justify-between">
+                    <span class="text-sm font-semibold" id="exm-t-title">Add Exam Type</span>
+                    <button type="button" id="exm-t-reset" onclick="cmsResetExamTypeForm()" class="hidden text-xs underline text-[var(--cms-text-muted)]">Cancel Edit</button>
+                </div>
+                <div><label class="block text-[11px] font-semibold mb-1">Name *</label><input name="name" id="exm-t-name" placeholder="Practical" class="cms-input" required /></div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Category *</label>
+                    <select name="category" id="exm-t-cat" class="cms-select">
+                        <option value="Internal">Internal</option>
+                        <option value="MidTerm">MidTerm</option>
+                        <option value="Practical">Practical</option>
+                        <option value="SemesterEnd">SemesterEnd</option>
+                    </select>
+                </div>
+                <div><label class="block text-[11px] font-semibold mb-1">Weight % *</label><input name="weightagePercent" id="exm-t-weight" type="number" step="0.5" min="1" max="100" value="30" class="cms-input" required /></div>
+                <button type="submit" id="exm-t-submit" class="cms-btn-secondary">Add Type</button>
             </form>
         </div>
     }
 
+    <!-- Exam Types Directory -->
     <div class="cms-card overflow-hidden">
         <div class="px-5 py-3 border-b font-semibold text-sm flex justify-between items-center" style="border-color: var(--cms-border);">
-            <span>Exam Cycles</span>
-            <span class="text-xs text-[var(--cms-text-muted)]">Enter, lock &amp; approve marks below before processing results.</span>
+            <span>Exam Types (@examTypes.Count)</span>
+            <span class="text-xs text-[var(--cms-text-muted)]">Configured evaluation components &amp; weightages</span>
         </div>
-        <table class="w-full text-left border-collapse text-sm">
-            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Exam</th><th class="px-4 py-3">Program · Sem</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
-            <tbody class="divide-y" style="border-color: var(--cms-border);">
-                @foreach (var x in Model.Items)
-                {
-                    <tr>
-                        <td class="px-4 py-3 font-medium">@x.Name <div class="text-xs text-[var(--cms-text-muted)]">@x.AcademicYearName</div></td>
-                        <td class="px-4 py-3">@x.ProgramCode · Sem @x.SemesterNo</td>
-                        <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@x.Status</span></td>
-                        <td class="px-4 py-3 text-right space-x-1">
-                            <form asp-action="ProcessResults" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@x.ExamId" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Process</button></form>
-                            <form asp-action="PublishResults" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@x.ExamId" /><button class="cms-btn-primary !h-8 !px-2.5 !text-xs">Publish</button></form>
-                        </td>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                        <th class="px-4 py-2.5">Exam Type</th>
+                        <th class="px-4 py-2.5">Category</th>
+                        <th class="px-4 py-2.5 text-right">Weight %</th>
+                        @if (canExc) { <th class="px-4 py-2.5 text-right">Actions</th> }
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @if (examTypes.Count == 0)
+                    {
+                        <tr><td colspan="@(canExc ? 4 : 3)" class="px-4 py-4 text-xs text-[var(--cms-text-muted)]">No exam types configured yet.</td></tr>
+                    }
+                    @foreach (var t in examTypes)
+                    {
+                        var tRv = t.RowVersion is not null ? Convert.ToBase64String(t.RowVersion) : "";
+                        <tr>
+                            <td class="px-4 py-2.5 font-medium">@t.Name</td>
+                            <td class="px-4 py-2.5 text-xs">@t.Category</td>
+                            <td class="px-4 py-2.5 text-right tabular-nums">@t.WeightagePercent.ToString("0.##")%</td>
+                            @if (canExc)
+                            {
+                                <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+                                    <button type="button"
+                                            class="cms-btn-secondary !h-7 !px-2 !text-xs"
+                                            data-id="@t.ExamTypeId"
+                                            data-name="@t.Name"
+                                            data-cat="@t.Category"
+                                            data-weight="@t.WeightagePercent.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            data-rv="@tRv"
+                                            onclick="cmsEditExamType(this)">Edit</button>
+                                    <form asp-action="DeleteExamType" method="post" class="inline" onsubmit="return confirm('Delete exam type @t.Name?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@t.ExamTypeId" />
+                                        <button type="submit" class="cms-btn-secondary !h-7 !px-2 !text-xs">Delete</button>
+                                    </form>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
+
+    <!-- Exam Cycles -->
+    <div class="cms-card overflow-hidden">
+        <div class="px-5 py-3 border-b font-semibold text-sm flex justify-between items-center" style="border-color: var(--cms-border);">
+            <span>Exam Cycles (@Model.Items.Count)</span>
+            <span class="text-xs text-[var(--cms-text-muted)]">Select an exam to manage its date sheet, marks, results &amp; analytics.</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Exam</th><th class="px-4 py-3">Program · Sem</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
+                <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @if (!Model.Items.Any())
+                    {
+                        <tr><td colspan="4" class="px-4 py-4 text-xs text-[var(--cms-text-muted)]">No exams created yet.</td></tr>
+                    }
+                    @foreach (var x in Model.Items)
+                    {
+                        var isSel = selExamId == x.ExamId;
+                        var xRv = x.RowVersion is not null ? Convert.ToBase64String(x.RowVersion) : "";
+                        <tr style="@(isSel ? "background: var(--cms-primary-soft);" : "")">
+                            <td class="px-4 py-3 font-medium">
+                                <a asp-action="Index" asp-route-examId="@x.ExamId" class="hover:underline font-semibold">@x.Name</a>
+                                @if (isSel) { <span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded font-semibold" style="background: var(--cms-primary); color: #fff;">Selected</span> }
+                                <div class="text-xs text-[var(--cms-text-muted)]">@x.AcademicYearName</div>
+                            </td>
+                            <td class="px-4 py-3">@x.ProgramCode · Sem @x.SemesterNo</td>
+                            <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: var(--cms-surface-2); border: 1px solid var(--cms-border);">@x.Status</span></td>
+                            <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                                <a asp-action="Index" asp-route-examId="@x.ExamId" class="cms-btn-secondary !h-8 !px-2.5 !text-xs inline-flex items-center">Manage</a>
+                                @if (canExc)
+                                {
+                                    <button type="button"
+                                            class="cms-btn-secondary !h-8 !px-2.5 !text-xs"
+                                            data-id="@x.ExamId"
+                                            data-year="@x.AcademicYearId"
+                                            data-prog="@x.ProgramId"
+                                            data-sem="@x.SemesterNo"
+                                            data-name="@x.Name"
+                                            data-status="@x.Status"
+                                            data-rv="@xRv"
+                                            onclick="cmsEditExam(this)">Edit</button>
+                                }
+                                <form asp-action="ProcessResults" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@x.ExamId" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Process</button></form>
+                                <form asp-action="PublishResults" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@x.ExamId" /><button class="cms-btn-primary !h-8 !px-2.5 !text-xs">Publish</button></form>
+                                @if (canExc && x.Status != "Published" && x.Status != "Processed")
+                                {
+                                    <form asp-action="DeleteExam" method="post" class="inline" onsubmit="return confirm('Delete exam @x.Name?');">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@x.ExamId" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Delete</button></form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Exam Date Sheet & Schedules -->
+    @if (selExamId.HasValue)
+    {
+        <div class="cms-card p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-base font-semibold">Exam Date Sheet &amp; Schedules (@schedules.Count)</h2>
+                @if (canExc && selExam is not null)
+                {
+                    <form asp-action="GenerateHallTickets" method="post" class="inline-flex flex-wrap gap-3 items-center text-xs">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="examId" value="@selExamId" />
+                        <input type="hidden" name="programId" value="@selExam.ProgramId" />
+                        <label class="inline-flex items-center gap-1 cursor-pointer">
+                            <input type="checkbox" name="requireClearDues" value="true" checked />
+                            <span>Clear Dues</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1 cursor-pointer">
+                            <input type="checkbox" name="requireMinAttendance" value="true" checked />
+                            <span>Min Attendance (75%)</span>
+                        </label>
+                        <button type="submit" class="cms-btn-secondary !h-8 !text-xs">Generate Hall Tickets</button>
+                    </form>
+                }
+            </div>
+            @if (canExc)
+            {
+                <form asp-action="SaveSchedule" method="post" id="exm-sched-form" class="grid grid-cols-2 sm:grid-cols-8 gap-2 text-xs items-end p-3 rounded border" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="examId" value="@selExamId" />
+                    <input type="hidden" name="scheduleId" id="exm-s-id" value="" />
+                    <input type="hidden" name="rowVersionBase64" id="exm-s-rowVer" value="" />
+                    <div class="col-span-2 sm:col-span-8 flex items-center justify-between">
+                        <span class="font-semibold" id="exm-s-title">Add Date Sheet Slot</span>
+                        <button type="button" id="exm-s-reset" onclick="cmsResetScheduleForm()" class="hidden text-xs underline text-[var(--cms-text-muted)]">Cancel Edit</button>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-[11px] font-semibold mb-1">Course *</label>
+                        <select name="courseId" id="exm-s-course" class="cms-select" required>@foreach (var c in examCourses) { <option value="@c.CourseId">@c.Code — @c.Name (@c.ProgramCode Sem @c.SemesterNo)</option> }</select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1">Exam Type *</label>
+                        <select name="examTypeId" id="exm-s-type" class="cms-select" required>@foreach (var t in examTypes) { <option value="@t.ExamTypeId">@t.Name</option> }</select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1">Max Marks *</label>
+                        <input name="maxMarks" id="exm-s-max" type="number" step="0.5" min="1" max="500" value="100" class="cms-input" required />
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1">Room</label>
+                        <select name="roomId" id="exm-s-room" class="cms-select"><option value="">(Optional)</option>@foreach (var rm in rooms) { <option value="@rm.RoomId">@rm.Code (@rm.Capacity)</option> }</select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1">Invigilator</label>
+                        <select name="invigilatorEmployeeId" id="exm-s-invig" class="cms-select"><option value="">(Optional)</option>@foreach (var emp in employees) { <option value="@emp.EmployeeId">@emp.EmployeeCode — @emp.FirstName @emp.LastName</option> }</select>
+                    </div>
+                    <div><label class="block text-[11px] font-semibold mb-1">Date *</label><input name="examDate" id="exm-s-date" type="date" value="@DateTime.Today.AddDays(7).ToString("yyyy-MM-dd")" class="cms-input" required /></div>
+                    <div><label class="block text-[11px] font-semibold mb-1">Start – End *</label><div class="flex gap-1"><input name="startTime" id="exm-s-start" type="time" value="10:00" class="cms-input" required /><input name="endTime" id="exm-s-end" type="time" value="13:00" class="cms-input" required /></div></div>
+                    <div class="col-span-2 sm:col-span-8 text-right">
+                        <button type="submit" id="exm-s-submit" class="cms-btn-primary !h-8 !px-4">Add Schedule</button>
+                    </div>
+                </form>
+            }
+            @if (schedules.Count == 0)
+            {
+                <div class="text-xs text-[var(--cms-text-muted)]">No exam schedules added yet for this exam cycle.</div>
+            }
+            else
+            {
+                <div class="space-y-2">
+                    @foreach (var sc in schedules)
+                    {
+                        var sRv = sc.RowVersion is not null ? Convert.ToBase64String(sc.RowVersion) : "";
+                        <div class="p-2.5 rounded border text-xs flex flex-wrap justify-between items-center gap-2" style="border-color: var(--cms-border);">
+                            <div>
+                                <strong class="cms-mono">@sc.CourseCode</strong> — @sc.CourseName
+                                <span class="ml-1 px-1.5 py-0.5 rounded" style="background: var(--cms-surface-2);">@sc.ExamTypeName (@sc.Category)</span>
+                                · @sc.ExamDate.ToString("dd-MMM-yyyy") @sc.StartTime.ToString(@"hh\:mm")–@sc.EndTime.ToString(@"hh\:mm")
+                                · Max <strong>@sc.MaxMarks.ToString("0.##")</strong>
+                                @if (!string.IsNullOrWhiteSpace(sc.RoomCode)) { <span>· Room <strong>@sc.RoomCode</strong></span> }
+                                @if (!string.IsNullOrWhiteSpace(sc.InvigilatorName?.Trim())) { <span>· Invigilator: @sc.InvigilatorName</span> }
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <a asp-action="Index" asp-route-examId="@selExamId" asp-route-courseId="@sc.CourseId" asp-route-examTypeId="@sc.ExamTypeId" asp-route-sectionId="@selSectionId" class="cms-btn-primary !h-7 !px-2 !text-xs inline-flex items-center">Enter Marks</a>
+                                @if (canExc)
+                                {
+                                    <button type="button"
+                                            class="cms-btn-secondary !h-7 !px-2 !text-xs"
+                                            data-id="@sc.ScheduleId"
+                                            data-course="@sc.CourseId"
+                                            data-type="@sc.ExamTypeId"
+                                            data-max="@sc.MaxMarks.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            data-room="@(sc.RoomId?.ToString() ?? "")"
+                                            data-invig="@(sc.InvigilatorEmployeeId?.ToString() ?? "")"
+                                            data-date="@sc.ExamDate.ToString("yyyy-MM-dd")"
+                                            data-start="@sc.StartTime.ToString(@"hh\:mm")"
+                                            data-end="@sc.EndTime.ToString(@"hh\:mm")"
+                                            data-rv="@sRv"
+                                            onclick="cmsEditSchedule(this)">Edit</button>
+                                    <form asp-action="DeleteSchedule" method="post" class="inline" onsubmit="return confirm('Delete schedule for @sc.CourseCode?');">@Html.AntiForgeryToken()<input type="hidden" name="scheduleId" value="@sc.ScheduleId" /><input type="hidden" name="examId" value="@selExamId" /><button class="cms-btn-secondary !h-7 !px-2 !text-xs">Delete</button></form>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    <!-- Marks Completion Status Overview -->
+    @if (selExamId.HasValue && marksStatus.Count > 0)
+    {
+        <div class="cms-card overflow-hidden">
+            <div class="px-5 py-3 border-b font-semibold text-sm flex justify-between items-center" style="border-color: var(--cms-border);">
+                <span>Marks Completion Status (@marksStatus.Count)</span>
+                <span class="text-xs text-[var(--cms-text-muted)]">Progress per scheduled course &amp; exam type</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="border-b uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2">Course</th>
+                            <th class="px-4 py-2">Exam Type</th>
+                            <th class="px-4 py-2 text-right">Entered</th>
+                            <th class="px-4 py-2 text-right">Locked</th>
+                            <th class="px-4 py-2 text-right">Approved</th>
+                            <th class="px-4 py-2 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var ms in marksStatus)
+                        {
+                            <tr>
+                                <td class="px-4 py-2 font-medium"><span class="cms-mono">@ms.CourseCode</span> — @ms.CourseName</td>
+                                <td class="px-4 py-2">@ms.ExamTypeName</td>
+                                <td class="px-4 py-2 text-right tabular-nums">@ms.EnteredCount</td>
+                                <td class="px-4 py-2 text-right tabular-nums">@ms.LockedCount</td>
+                                <td class="px-4 py-2 text-right tabular-nums">@ms.ApprovedCount</td>
+                                <td class="px-4 py-2 text-right">
+                                    <a asp-action="Index" asp-route-examId="@selExamId" asp-route-courseId="@ms.CourseId" asp-route-examTypeId="@ms.ExamTypeId" class="cms-btn-secondary !h-7 !px-2 !text-xs inline-flex items-center">Open Grid</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
 
     <!-- Marks Entry & Moderation -->
     <div class="cms-card p-5 space-y-4">
         <h2 class="text-base font-semibold">Marks Entry, Lock &amp; Approval</h2>
-        <form method="get" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+        <form method="get" class="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
             <div>
                 <label class="block text-xs font-semibold mb-1">Exam</label>
                 <select name="examId" class="cms-select">
@@ -97,7 +388,7 @@
             <div>
                 <label class="block text-xs font-semibold mb-1">Course</label>
                 <select name="courseId" class="cms-select">
-                    @foreach (var c in courses) { <option value="@c.CourseId" selected="@(selCourseId == c.CourseId)">@c.Code — @c.Name (@c.ProgramCode Sem @c.SemesterNo)</option> }
+                    @foreach (var c in examCourses) { <option value="@c.CourseId" selected="@(selCourseId == c.CourseId)">@c.Code — @c.Name (@c.ProgramCode Sem @c.SemesterNo)</option> }
                 </select>
             </div>
             <div>
@@ -106,135 +397,358 @@
                     @foreach (var t in examTypes) { <option value="@t.ExamTypeId" selected="@(selTypeId == t.ExamTypeId)">@t.Name</option> }
                 </select>
             </div>
+            <div>
+                <label class="block text-xs font-semibold mb-1">Section</label>
+                <select name="sectionId" class="cms-select">
+                    <option value="">All Sections</option>
+                    @foreach (var sec in examSections) { <option value="@sec.SectionId" selected="@(selSectionId == sec.SectionId)">@sec.Name (@sec.ProgramCode Sem @sec.SemesterNo)</option> }
+                </select>
+            </div>
             <button type="submit" class="cms-btn-primary">Load Marks Grid</button>
         </form>
 
         @if (selExamId.HasValue && selCourseId.HasValue && selTypeId.HasValue)
         {
-            var schedulesList = ViewBag.Schedules as List<ExamScheduleDto> ?? [];
-            var activeSchedule = schedulesList.FirstOrDefault(s => s.ExamId == selExamId && s.CourseId == selCourseId && s.ExamTypeId == selTypeId);
+            var activeSchedule = schedules.FirstOrDefault(s => s.ExamId == selExamId && s.CourseId == selCourseId && s.ExamTypeId == selTypeId);
             if (activeSchedule is null)
             {
                 <div class="p-3 rounded-lg border text-xs" style="background: var(--cms-warning-soft); border-color: var(--cms-warning); color: var(--cms-warning);">
-                    No <strong>Exam Schedule</strong> exists yet for the selected exam, course, and exam type. Add it in <strong>Exam Date Sheet &amp; Schedules</strong> below before saving marks.
+                    No <strong>Exam Schedule</strong> exists yet for the selected exam, course, and exam type. Add it in <strong>Exam Date Sheet &amp; Schedules</strong> above before saving marks.
                 </div>
             }
             else
             {
-                <div class="flex flex-wrap gap-2">
-                    <form asp-action="LockMarks" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@selExamId" /><input type="hidden" name="courseId" value="@selCourseId" /><input type="hidden" name="examTypeId" value="@selTypeId" /><button class="cms-btn-secondary !h-8 !text-xs">Lock Course Marks</button></form>
-                    <form asp-action="ApproveMarks" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@selExamId" /><input type="hidden" name="courseId" value="@selCourseId" /><input type="hidden" name="examTypeId" value="@selTypeId" /><button class="cms-btn-primary !h-8 !text-xs">Approve Course Marks</button></form>
+                var hasUnlocked = grid.Any(r => !r.IsLocked);
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap gap-2">
+                        @if (hasUnlocked)
+                        {
+                            <button type="submit" form="exm-bulk-marks-form" class="cms-btn-primary !h-8 !text-xs">Save All Marks</button>
+                        }
+                        <form asp-action="LockMarks" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@selExamId" /><input type="hidden" name="courseId" value="@selCourseId" /><input type="hidden" name="examTypeId" value="@selTypeId" /><input type="hidden" name="sectionId" value="@selSectionId" /><button class="cms-btn-secondary !h-8 !text-xs">Lock Course Marks</button></form>
+                        <form asp-action="ApproveMarks" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@selExamId" /><input type="hidden" name="courseId" value="@selCourseId" /><input type="hidden" name="examTypeId" value="@selTypeId" /><input type="hidden" name="sectionId" value="@selSectionId" /><button class="cms-btn-secondary !h-8 !text-xs">Approve Course Marks</button></form>
+                        @if (canUnlock)
+                        {
+                            <form asp-action="UnlockMarks" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="examId" value="@selExamId" /><input type="hidden" name="courseId" value="@selCourseId" /><input type="hidden" name="examTypeId" value="@selTypeId" /><input type="hidden" name="sectionId" value="@selSectionId" /><button class="cms-btn-secondary !h-8 !text-xs">Unlock Marks</button></form>
+                        }
+                    </div>
+                    <span class="text-xs text-[var(--cms-text-muted)]">Max Marks: <strong>@activeSchedule.MaxMarks.ToString("0.##")</strong> · Students: <strong>@grid.Count</strong></span>
                 </div>
+
+                <form asp-action="SaveMarksBulk" method="post" id="exm-bulk-marks-form">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="examId" value="@selExamId" />
+                    <input type="hidden" name="courseId" value="@selCourseId" />
+                    <input type="hidden" name="examTypeId" value="@selTypeId" />
+                    <input type="hidden" name="sectionId" value="@selSectionId" />
+                    <input type="hidden" name="maxMarks" value="@activeSchedule.MaxMarks" />
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead>
+                                <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                                    <th class="px-3 py-2">Student</th>
+                                    <th class="px-3 py-2">Roll No</th>
+                                    <th class="px-3 py-2">Status</th>
+                                    <th class="px-3 py-2">Flags</th>
+                                    <th class="px-3 py-2 text-right">Marks (Max @activeSchedule.MaxMarks.ToString("0.##"))</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                                @if (grid.Count == 0)
+                                {
+                                    <tr><td colspan="5" class="px-3 py-4 text-xs text-[var(--cms-text-muted)]">No active students found matching this exam's program, semester, and section filter.</td></tr>
+                                }
+                                @foreach (var r in grid)
+                                {
+                                    <tr>
+                                        <td class="px-3 py-2">@r.StudentName <span class="cms-mono text-xs text-[var(--cms-text-muted)]">(@r.EnrolmentNo)</span></td>
+                                        <td class="px-3 py-2 cms-mono text-xs">@(r.RollNo ?? "—")</td>
+                                        <td class="px-3 py-2 text-xs">
+                                            @if (r.ApprovedBy.HasValue) { <span class="px-2 py-0.5 rounded font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">Approved</span> }
+                                            else if (r.IsLocked) { <span class="px-2 py-0.5 rounded font-semibold" style="background: var(--cms-surface-2);">Locked</span> }
+                                            else { <span class="text-[var(--cms-text-muted)]">Draft</span> }
+                                        </td>
+                                        <td class="px-3 py-2 text-xs space-x-3 whitespace-nowrap">
+                                            @if (r.IsLocked)
+                                            {
+                                                <span>@(r.IsMalpractice ? "Malpractice" : r.IsAbsent ? "Absent" : "Present")</span>
+                                            }
+                                            else
+                                            {
+                                                <label class="inline-flex items-center gap-1 cursor-pointer">
+                                                    <input type="checkbox" name="absentStudentIds" value="@r.StudentId" checked="@r.IsAbsent" />
+                                                    <span>Absent</span>
+                                                </label>
+                                                <label class="inline-flex items-center gap-1 cursor-pointer">
+                                                    <input type="checkbox" name="malpracticeStudentIds" value="@r.StudentId" checked="@r.IsMalpractice" />
+                                                    <span>Malpractice</span>
+                                                </label>
+                                            }
+                                        </td>
+                                        <td class="px-3 py-2 text-right">
+                                            @if (r.IsLocked)
+                                            {
+                                                <span class="tabular-nums font-semibold">@(r.MarksObtained?.ToString("0.##") ?? "—")</span>
+                                            }
+                                            else
+                                            {
+                                                <input type="hidden" name="studentIds" value="@r.StudentId" />
+                                                <input name="marksObtained" type="number" step="0.5" min="0" value="@r.MarksObtained" max="@(r.MaxMarks ?? activeSchedule.MaxMarks)" class="cms-input !h-8 w-24 tabular-nums inline-block" />
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </form>
+            }
+        }
+    </div>
+
+    <!-- Revaluation Requests -->
+    <div class="cms-card p-5 space-y-3">
+        <h2 class="text-base font-semibold">Revaluation Requests (@revals.Count)</h2>
+        @if (revals.Count == 0)
+        {
+            <div class="text-xs text-[var(--cms-text-muted)]">No revaluation requests submitted yet.</div>
+        }
+        else
+        {
+            <div class="space-y-2">
+                @foreach (var rv in revals)
+                {
+                    var rvVer = rv.RowVersion is not null ? Convert.ToBase64String(rv.RowVersion) : "";
+                    <div class="p-3 rounded border text-xs flex flex-wrap justify-between items-center gap-3" style="border-color: var(--cms-border);">
+                        <div>
+                            <strong class="cms-mono">@rv.EnrolmentNo</strong> — @rv.StudentName · <strong>@rv.CourseCode</strong> (@rv.CourseName)
+                            <span class="ml-1 px-2 py-0.5 rounded font-semibold" style="background: var(--cms-surface-2);">@rv.Status</span>
+                            <div class="text-[var(--cms-text-muted)] mt-0.5">
+                                Old: <strong class="tabular-nums">@rv.OldMarks</strong> → New: <strong class="tabular-nums">@(rv.NewMarks?.ToString("0.##") ?? "—")</strong>
+                                @if (!string.IsNullOrWhiteSpace(rv.Remarks)) { <span> · Remarks: @rv.Remarks</span> }
+                            </div>
+                        </div>
+                        @if (canExc && rv.Status == "Pending")
+                        {
+                            <div class="flex flex-wrap items-center gap-2">
+                                <form asp-action="DecideRevaluation" method="post" class="inline-flex flex-wrap items-center gap-1.5">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@rv.RevaluationId" />
+                                    <input type="hidden" name="examId" value="@(selExamId ?? rv.ExamId)" />
+                                    <input type="hidden" name="rowVersionBase64" value="@rvVer" />
+                                    <input name="newMarks" type="number" step="0.5" min="0" placeholder="New Marks" value="@rv.OldMarks" class="cms-input !h-7 w-24 tabular-nums" required />
+                                    <input name="remarks" type="text" placeholder="Remarks" class="cms-input !h-7 w-36" />
+                                    <button type="submit" name="decision" value="Approved" class="cms-btn-primary !h-7 !px-2.5 !text-xs">Approve</button>
+                                </form>
+                                <form asp-action="DecideRevaluation" method="post" class="inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@rv.RevaluationId" />
+                                    <input type="hidden" name="examId" value="@(selExamId ?? rv.ExamId)" />
+                                    <input type="hidden" name="rowVersionBase64" value="@rvVer" />
+                                    <input type="hidden" name="decision" value="Rejected" />
+                                    <input type="hidden" name="remarks" value="No change after review" />
+                                    <button type="submit" class="cms-btn-secondary !h-7 !px-2.5 !text-xs">Reject</button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Hall Ticket Exceptions & Exam Analytics -->
+    @if (exceptions.Count > 0)
+    {
+        <div class="cms-card overflow-hidden">
+            <div class="px-5 py-3 border-b font-semibold text-sm flex justify-between items-center" style="border-color: var(--cms-border);">
+                <span>Withheld Hall Tickets / Exceptions (@exceptions.Count)</span>
+                <span class="text-xs text-[var(--cms-text-muted)]">Students blocked by fee dues or attendance rules</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="border-b uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2">Enrolment</th>
+                            <th class="px-4 py-2">Student</th>
+                            <th class="px-4 py-2">Program</th>
+                            <th class="px-4 py-2">Withheld Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @foreach (var ex in exceptions)
+                        {
+                            <tr>
+                                <td class="px-4 py-2 cms-mono">@ex.EnrolmentNo</td>
+                                <td class="px-4 py-2">@ex.StudentName</td>
+                                <td class="px-4 py-2">@(ex.ProgramCode ?? "—")</td>
+                                <td class="px-4 py-2 text-[var(--cms-danger)]">@(ex.WithheldReason ?? "Ineligible")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @if (analytics is not null)
+    {
+        <div class="cms-card p-5 space-y-4">
+            <h2 class="text-base font-semibold">Exam Analytics &amp; Toppers</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 text-xs">
+                <div class="p-3 rounded border" style="border-color: var(--cms-border);">Appeared: <strong>@analytics.Overview.TotalStudents</strong></div>
+                <div class="p-3 rounded border" style="border-color: var(--cms-border);">Passed: <strong>@analytics.Overview.PassedCount</strong></div>
+                <div class="p-3 rounded border" style="border-color: var(--cms-border);">Failed: <strong>@analytics.Overview.FailedCount</strong></div>
+                <div class="p-3 rounded border" style="border-color: var(--cms-border);">Withheld: <strong>@analytics.Overview.WithheldCount</strong></div>
+                <div class="p-3 rounded border" style="border-color: var(--cms-border);">Pass %: <strong>@analytics.Overview.PassPercent.ToString("0.0")%</strong></div>
+                <div class="p-3 rounded border" style="border-color: var(--cms-border);">Avg SGPA: <strong>@((analytics.Overview.AverageSgpa ?? 0m).ToString("0.00"))</strong></div>
+            </div>
+
+            @if (analytics.GradeDistribution.Count > 0)
+            {
+                <div class="flex flex-wrap gap-2 text-xs">
+                    @foreach (var gd in analytics.GradeDistribution)
+                    {
+                        <span class="px-2.5 py-1 rounded border tabular-nums" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                            Grade <strong>@gd.Grade</strong>: @gd.SubjectGradeCount
+                        </span>
+                    }
+                </div>
+            }
+
+            @if (analytics.SubjectPerformance.Count > 0)
+            {
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse text-sm">
-                        <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-3 py-2">Student</th><th class="px-3 py-2">Status</th><th class="px-3 py-2 text-right">Save Marks (Max @activeSchedule.MaxMarks)</th></tr></thead>
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                                <th class="px-3 py-2">Subject</th>
+                                <th class="px-3 py-2 text-right">Appeared</th>
+                                <th class="px-3 py-2 text-right">Passed</th>
+                                <th class="px-3 py-2 text-right">Pass %</th>
+                                <th class="px-3 py-2 text-right">Avg Marks</th>
+                            </tr>
+                        </thead>
                         <tbody class="divide-y" style="border-color: var(--cms-border);">
-                            @foreach (var r in grid)
+                            @foreach (var sp in analytics.SubjectPerformance)
                             {
                                 <tr>
-                                    <td class="px-3 py-2">@r.StudentName <span class="cms-mono text-xs text-[var(--cms-text-muted)]">(@r.EnrolmentNo)</span></td>
-                                    <td class="px-3 py-2 text-xs">@(r.ApprovedBy.HasValue ? "Approved" : r.IsLocked ? "Locked" : "Draft")</td>
-                                    <td class="px-3 py-2 text-right">
-                                        <form asp-action="SaveMark" method="post" class="inline-flex items-center gap-2">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="examId" value="@selExamId" />
-                                            <input type="hidden" name="courseId" value="@selCourseId" />
-                                            <input type="hidden" name="examTypeId" value="@selTypeId" />
-                                            <input type="hidden" name="studentId" value="@r.StudentId" />
-                                            <input name="marksObtained" type="number" step="0.5" value="@r.MarksObtained" max="@(r.MaxMarks ?? activeSchedule.MaxMarks)" class="cms-input !h-8 w-24 tabular-nums" />
-                                            <button type="submit" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Save</button>
-                                        </form>
-                                    </td>
+                                    <td class="px-3 py-2"><span class="cms-mono">@sp.CourseCode</span> — @sp.CourseName</td>
+                                    <td class="px-3 py-2 text-right tabular-nums">@sp.AppearedCount</td>
+                                    <td class="px-3 py-2 text-right tabular-nums">@sp.PassedCount</td>
+                                    <td class="px-3 py-2 text-right tabular-nums">@sp.PassPercent.ToString("0.0")%</td>
+                                    <td class="px-3 py-2 text-right tabular-nums">@sp.AverageMarks.ToString("0.0")</td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
             }
-        }
-    </div>
 
-    <div class="cms-card p-5 space-y-2">
-        <h2 class="text-base font-semibold">Revaluation Requests (@revals.Count)</h2>
-        @foreach (var rv in revals)
-        {
-            <div class="p-3 rounded border text-xs flex justify-between" style="border-color: var(--cms-border);">
-                <span><strong>@rv.EnrolmentNo</strong> — @rv.CourseCode (@rv.Status)</span>
-                <span class="tabular-nums">Old: @rv.OldMarks → New: @(rv.NewMarks?.ToString() ?? "—")</span>
-            </div>
-        }
-    </div>
-</div>
-
-    @{
-        var schedules = ViewBag.Schedules as List<ExamScheduleDto> ?? [];
-        var marksStatus = ViewBag.MarksStatus as List<MarksCompletionStatusDto> ?? [];
-        var exceptions = ViewBag.HallTicketExceptions as List<HallTicketExceptionDto> ?? [];
-        var analytics = ViewBag.Analytics as ExamAnalyticsDto;
-        var rooms = ViewBag.Rooms as List<CMS.Models.Timetable.Rooms> ?? [];
-        var isExc = User.IsInRole("SA") || User.IsInRole("EXC");
-    }
-
-    @if (selExamId.HasValue)
-    {
-        <div class="cms-card p-5 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-base font-semibold">Exam Date Sheet &amp; Schedules (@schedules.Count)</h2>
-                @if (isExc)
-                {
-                    <form asp-action="GenerateHallTickets" method="post" class="inline-flex gap-2 items-center">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="examId" value="@selExamId" />
-                        <input type="hidden" name="programId" value="@(Model.Items.FirstOrDefault(e => e.ExamId == selExamId)?.ProgramId ?? 1)" />
-                        <button type="submit" class="cms-btn-secondary !h-8 !text-xs">Generate Hall Tickets</button>
-                    </form>
-                }
-            </div>
-            @if (isExc)
+            @if (analytics.Toppers.Count > 0)
             {
-                <form asp-action="SaveSchedule" method="post" class="grid grid-cols-2 sm:grid-cols-7 gap-2 text-xs items-end">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="examId" value="@selExamId" />
-                    <div class="sm:col-span-2">
-                        <label class="block text-[11px] font-semibold mb-1">Course *</label>
-                        <select name="courseId" class="cms-select" required>@foreach (var c in courses) { <option value="@c.CourseId">@c.Code — @c.Name (@c.ProgramCode Sem @c.SemesterNo)</option> }</select>
+                <div>
+                    <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)] mb-2">Toppers</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                        @foreach (var tp in analytics.Toppers)
+                        {
+                            <div class="p-2.5 rounded border flex justify-between items-center" style="border-color: var(--cms-border);">
+                                <div><strong>@tp.StudentName</strong> <span class="cms-mono text-[var(--cms-text-muted)]">(@tp.EnrolmentNo)</span></div>
+                                <div class="text-right tabular-nums"><strong>@tp.Sgpa.ToString("0.00")</strong> SGPA · @tp.Percentage.ToString("0.0")%</div>
+                            </div>
+                        }
                     </div>
-                    <div>
-                        <label class="block text-[11px] font-semibold mb-1">Exam Type *</label>
-                        <select name="examTypeId" class="cms-select" required>@foreach (var t in examTypes) { <option value="@t.ExamTypeId">@t.Name</option> }</select>
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-semibold mb-1">Room</label>
-                        <select name="roomId" class="cms-select"><option value="">(Optional)</option>@foreach (var rm in rooms) { <option value="@rm.RoomId">@rm.Code (@rm.Capacity)</option> }</select>
-                    </div>
-                    <div><label class="block text-[11px] font-semibold mb-1">Date *</label><input name="examDate" type="date" value="@DateTime.Today.AddDays(7).ToString("yyyy-MM-dd")" class="cms-input" required /></div>
-                    <div><label class="block text-[11px] font-semibold mb-1">Start – End</label><div class="flex gap-1"><input name="startTime" type="time" value="10:00" class="cms-input" required /><input name="endTime" type="time" value="13:00" class="cms-input" required /></div></div>
-                    <button type="submit" class="cms-btn-primary">Add Schedule</button>
-                </form>
-            }
-            @foreach (var sc in schedules)
-            {
-                <div class="p-2 rounded border text-xs flex justify-between items-center" style="border-color: var(--cms-border);">
-                    <span><strong class="cms-mono">@sc.CourseCode</strong> (@sc.ExamTypeName) · @sc.ExamDate.ToString("dd-MMM-yyyy") @sc.StartTime.ToString(@"hh\:mm")–@sc.EndTime.ToString(@"hh\:mm") · Max @sc.MaxMarks</span>
-                    @if (isExc)
-                    {
-                        <form asp-action="DeleteSchedule" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="scheduleId" value="@sc.ScheduleId" /><input type="hidden" name="examId" value="@selExamId" /><button class="cms-btn-secondary !h-7 !px-2 !text-xs">Delete</button></form>
-                    }
                 </div>
             }
         </div>
     }
-
-    @if (analytics is not null)
-    {
-        <div class="cms-card p-5 space-y-2">
-            <h2 class="text-base font-semibold">Exam Analytics &amp; Hall Ticket Exceptions (@exceptions.Count)</h2>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div class="p-3 rounded border" style="border-color: var(--cms-border);">Appeared: <strong>@analytics.Overview.TotalStudents</strong></div>
-                <div class="p-3 rounded border" style="border-color: var(--cms-border);">Passed: <strong>@analytics.Overview.PassedCount</strong></div>
-                <div class="p-3 rounded border" style="border-color: var(--cms-border);">Pass %: <strong>@analytics.Overview.PassPercent.ToString("0.0")%</strong></div>
-                <div class="p-3 rounded border" style="border-color: var(--cms-border);">Avg SGPA: <strong>@((analytics.Overview.AverageSgpa ?? 0m).ToString("0.00"))</strong></div>
-            </div>
-        </div>
-    }
 </div>
+
+<script>
+    function cmsToggleExamCreate() {
+        var box = document.getElementById('exm-create-box');
+        if (box) box.classList.toggle('hidden');
+    }
+
+    function cmsEditExam(btn) {
+        var box = document.getElementById('exm-create-box');
+        if (box) box.classList.remove('hidden');
+        document.getElementById('exm-f-examId').value = btn.dataset.id || '';
+        document.getElementById('exm-f-year').value = btn.dataset.year || '';
+        document.getElementById('exm-f-prog').value = btn.dataset.prog || '';
+        document.getElementById('exm-f-sem').value = btn.dataset.sem || '1';
+        document.getElementById('exm-f-name').value = btn.dataset.name || '';
+        document.getElementById('exm-f-status').value = btn.dataset.status || 'Scheduled';
+        document.getElementById('exm-f-rowVer').value = btn.dataset.rv || '';
+        document.getElementById('exm-f-title').textContent = 'Edit Exam #' + (btn.dataset.id || '');
+        document.getElementById('exm-f-submit').textContent = 'Update Exam';
+        document.getElementById('exm-f-reset').classList.remove('hidden');
+        document.getElementById('exm-exam-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function cmsResetExamForm() {
+        document.getElementById('exm-f-examId').value = '';
+        document.getElementById('exm-f-rowVer').value = '';
+        document.getElementById('exm-f-name').value = '';
+        document.getElementById('exm-f-sem').value = '1';
+        document.getElementById('exm-f-status').value = 'Scheduled';
+        document.getElementById('exm-f-title').textContent = 'Create Exam Cycle';
+        document.getElementById('exm-f-submit').textContent = 'Create Exam';
+        document.getElementById('exm-f-reset').classList.add('hidden');
+    }
+
+    function cmsEditExamType(btn) {
+        var box = document.getElementById('exm-create-box');
+        if (box) box.classList.remove('hidden');
+        document.getElementById('exm-t-id').value = btn.dataset.id || '';
+        document.getElementById('exm-t-name').value = btn.dataset.name || '';
+        document.getElementById('exm-t-cat').value = btn.dataset.cat || 'Internal';
+        document.getElementById('exm-t-weight').value = btn.dataset.weight || '30';
+        document.getElementById('exm-t-rowVer').value = btn.dataset.rv || '';
+        document.getElementById('exm-t-title').textContent = 'Edit Exam Type #' + (btn.dataset.id || '');
+        document.getElementById('exm-t-submit').textContent = 'Update Type';
+        document.getElementById('exm-t-reset').classList.remove('hidden');
+        document.getElementById('exm-type-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function cmsResetExamTypeForm() {
+        document.getElementById('exm-t-id').value = '';
+        document.getElementById('exm-t-rowVer').value = '';
+        document.getElementById('exm-t-name').value = '';
+        document.getElementById('exm-t-cat').value = 'Internal';
+        document.getElementById('exm-t-weight').value = '30';
+        document.getElementById('exm-t-title').textContent = 'Add Exam Type';
+        document.getElementById('exm-t-submit').textContent = 'Add Type';
+        document.getElementById('exm-t-reset').classList.add('hidden');
+    }
+
+    function cmsEditSchedule(btn) {
+        document.getElementById('exm-s-id').value = btn.dataset.id || '';
+        document.getElementById('exm-s-course').value = btn.dataset.course || '';
+        document.getElementById('exm-s-type').value = btn.dataset.type || '';
+        document.getElementById('exm-s-max').value = btn.dataset.max || '100';
+        document.getElementById('exm-s-room').value = btn.dataset.room || '';
+        document.getElementById('exm-s-invig').value = btn.dataset.invig || '';
+        document.getElementById('exm-s-date').value = btn.dataset.date || '';
+        document.getElementById('exm-s-start').value = btn.dataset.start || '10:00';
+        document.getElementById('exm-s-end').value = btn.dataset.end || '13:00';
+        document.getElementById('exm-s-rowVer').value = btn.dataset.rv || '';
+        document.getElementById('exm-s-title').textContent = 'Edit Date Sheet Slot #' + (btn.dataset.id || '');
+        document.getElementById('exm-s-submit').textContent = 'Update Schedule';
+        document.getElementById('exm-s-reset').classList.remove('hidden');
+        document.getElementById('exm-sched-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function cmsResetScheduleForm() {
+        document.getElementById('exm-s-id').value = '';
+        document.getElementById('exm-s-rowVer').value = '';
+        document.getElementById('exm-s-max').value = '100';
+        document.getElementById('exm-s-room').value = '';
+        document.getElementById('exm-s-invig').value = '';
+        document.getElementById('exm-s-start').value = '10:00';
+        document.getElementById('exm-s-end').value = '13:00';
+        document.getElementById('exm-s-title').textContent = 'Add Date Sheet Slot';
+        document.getElementById('exm-s-submit').textContent = 'Add Schedule';
+        document.getElementById('exm-s-reset').classList.add('hidden');
+    }
+</script>

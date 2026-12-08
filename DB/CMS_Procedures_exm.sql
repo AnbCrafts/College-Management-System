@@ -824,6 +824,17 @@ BEGIN
         IF @Action = 'UpsertType'
         BEGIN
             SET @AuditEntity = N'ExamTypes';
+            SET @Name = NULLIF(LTRIM(RTRIM(@Name)), N'');
+            IF @Name IS NULL THROW 50004, 'ExamType name is required.', 1;
+            IF @WeightagePercent IS NULL OR @WeightagePercent <= 0 OR @WeightagePercent > 100
+                THROW 50004, 'WeightagePercent must be greater than 0 and up to 100.', 1;
+            IF EXISTS (
+                SELECT 1 FROM CMS.ExamTypes
+                WHERE LOWER(Name) = LOWER(@Name) AND isDeleted = 0
+                  AND (@ExamTypeId IS NULL OR ExamTypeId <> @ExamTypeId)
+            )
+                THROW 50002, 'ExamType with this name already exists.', 1;
+
             IF @ExamTypeId IS NULL
             BEGIN
                 INSERT INTO CMS.ExamTypes (TenantId, Name, Category, WeightagePercent, createdBy, createdAt, logs, correlationId)
@@ -844,6 +855,10 @@ BEGIN
         ELSE IF @Action = 'DeleteType'
         BEGIN
             SET @AuditEntity = N'ExamTypes';
+            IF EXISTS (SELECT 1 FROM CMS.ExamSchedules WHERE ExamTypeId = @ExamTypeId AND isDeleted = 0)
+                OR EXISTS (SELECT 1 FROM CMS.Marks WHERE ExamTypeId = @ExamTypeId AND isDeleted = 0)
+                THROW 50004, 'Cannot delete ExamType that is referenced by active schedules or marks.', 1;
+
             UPDATE CMS.ExamTypes SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
             WHERE ExamTypeId = @ExamTypeId AND isDeleted = 0;
             IF @@ROWCOUNT = 0 THROW 50001, 'ExamType not found.', 1;
@@ -852,6 +867,16 @@ BEGIN
         ELSE IF @Action = 'UpsertExam'
         BEGIN
             SET @AuditEntity = N'Exams';
+            SET @Name = NULLIF(LTRIM(RTRIM(@Name)), N'');
+            IF @Name IS NULL THROW 50004, 'Exam name is required.', 1;
+            IF EXISTS (
+                SELECT 1 FROM CMS.Exams
+                WHERE AcademicYearId = @AcademicYearId AND ProgramId = @ProgramId AND SemesterNo = @SemesterNo
+                  AND LOWER(Name) = LOWER(@Name) AND isDeleted = 0
+                  AND (@ExamId IS NULL OR ExamId <> @ExamId)
+            )
+                THROW 50002, 'Exam with the same name already exists for this academic year, program, and semester.', 1;
+
             IF @ExamId IS NULL
             BEGIN
                 INSERT INTO CMS.Exams (TenantId, AcademicYearId, SemesterNo, ProgramId, Name, Status, createdBy, createdAt, logs, correlationId)
@@ -862,7 +887,7 @@ BEGIN
             ELSE
             BEGIN
                 UPDATE CMS.Exams
-                SET AcademicYearId = @AcademicYearId, SemesterNo = @SemesterNo, ProgramId = @ProgramId, Name = @Name, Status = @Status,
+                SET AcademicYearId = @AcademicYearId, SemesterNo = @SemesterNo, ProgramId = @ProgramId, Name = @Name, Status = COALESCE(@Status, Status),
                     updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'Exam updated'
                 WHERE ExamId = @ExamId AND isDeleted = 0 AND (@RowVer IS NULL OR rowVersion = @RowVer);
                 IF @@ROWCOUNT = 0 THROW 50009, 'Concurrency conflict or Exam not found.', 1;
@@ -872,6 +897,15 @@ BEGIN
         ELSE IF @Action = 'DeleteExam'
         BEGIN
             SET @AuditEntity = N'Exams';
+            IF EXISTS (SELECT 1 FROM CMS.Exams WHERE ExamId = @ExamId AND Status IN ('Processed','Published') AND isDeleted = 0)
+                THROW 50004, 'Cannot delete a Processed or Published exam.', 1;
+            IF EXISTS (SELECT 1 FROM CMS.Marks WHERE ExamId = @ExamId AND isDeleted = 0)
+                THROW 50004, 'Cannot delete an exam that already has marks entered.', 1;
+
+            UPDATE CMS.ExamSchedules
+            SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'Parent exam deleted'
+            WHERE ExamId = @ExamId AND isDeleted = 0;
+
             UPDATE CMS.Exams SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
             WHERE ExamId = @ExamId AND isDeleted = 0;
             IF @@ROWCOUNT = 0 THROW 50001, 'Exam not found.', 1;
@@ -880,6 +914,22 @@ BEGIN
         ELSE IF @Action = 'UpsertSchedule'
         BEGIN
             SET @AuditEntity = N'ExamSchedules';
+            DECLARE @ExamProgramId INT, @ExamSemesterNo TINYINT, @ParentExamStatus VARCHAR(20);
+            SELECT @ExamProgramId = ProgramId, @ExamSemesterNo = SemesterNo, @ParentExamStatus = Status
+            FROM CMS.Exams WHERE ExamId = @ExamId AND isDeleted = 0;
+            IF @ExamProgramId IS NULL THROW 50001, 'Exam not found.', 1;
+            IF @ParentExamStatus IN ('MarksLocked','Processed','Published')
+                THROW 50004, 'Cannot modify schedule after marks are locked or exam is processed/published.', 1;
+            IF @StartTime IS NULL OR @EndTime IS NULL OR @EndTime <= @StartTime
+                THROW 50004, 'EndTime must be later than StartTime.', 1;
+            IF @MaxMarks IS NULL OR @MaxMarks <= 0
+                THROW 50004, 'MaxMarks must be greater than zero.', 1;
+            IF NOT EXISTS (
+                SELECT 1 FROM CMS.Courses
+                WHERE CourseId = @CourseId AND ProgramId = @ExamProgramId AND SemesterNo = @ExamSemesterNo AND isDeleted = 0
+            )
+                THROW 50004, 'Selected course does not belong to this exam''s program and semester.', 1;
+
             IF @ScheduleId IS NULL
             BEGIN
                 IF EXISTS (SELECT 1 FROM CMS.ExamSchedules WHERE ExamId = @ExamId AND CourseId = @CourseId AND ExamTypeId = @ExamTypeId AND isDeleted = 0)
@@ -899,6 +949,9 @@ BEGIN
             END
             ELSE
             BEGIN
+                IF EXISTS (SELECT 1 FROM CMS.ExamSchedules WHERE ExamId = @ExamId AND CourseId = @CourseId AND ExamTypeId = @ExamTypeId AND ScheduleId <> @ScheduleId AND isDeleted = 0)
+                    THROW 50002, 'ExamSchedule already exists for this Exam, Course, and ExamType.', 1;
+
                 UPDATE CMS.ExamSchedules
                 SET CourseId = @CourseId, ExamTypeId = @ExamTypeId, ExamDate = @ExamDate, StartTime = @StartTime, EndTime = @EndTime,
                     MaxMarks = @MaxMarks, RoomId = @RoomId, InvigilatorEmployeeId = @InvigilatorEmployeeId,
@@ -1315,11 +1368,12 @@ BEGIN
 
             IF @Decision = 'Approved'
             BEGIN
-                DECLARE @MaxMarks DECIMAL(6,2) = (
-                    SELECT es.MaxMarks FROM CMS.Marks mk
-                    JOIN CMS.ExamSchedules es ON es.ScheduleId = mk.ExamScheduleId
-                    WHERE mk.MarkId = @TargetMarkId
-                );
+                DECLARE @MaxMarks DECIMAL(6,2), @RevExamId INT, @RevStudentId INT, @RevCourseId INT;
+                SELECT @MaxMarks = es.MaxMarks, @RevExamId = mk.ExamId, @RevStudentId = mk.StudentId, @RevCourseId = mk.CourseId
+                FROM CMS.Marks mk
+                LEFT JOIN CMS.ExamSchedules es ON es.ScheduleId = mk.ExamScheduleId
+                WHERE mk.MarkId = @TargetMarkId;
+
                 IF @NewMarks IS NULL OR @NewMarks < 0 OR (@MaxMarks IS NOT NULL AND @NewMarks > @MaxMarks)
                     THROW 50004, 'MAX_EXCEEDED: NewMarks exceeds schedule MaxMarks.', 1;
 
@@ -1327,6 +1381,100 @@ BEGIN
                 SET MarksObtained = @NewMarks, IsAbsent = 0, updatedBy = @ActingUserName, updatedAt = @Now,
                     correlationId = @CorrelationId, logs = N'Updated via approved revaluation'
                 WHERE MarkId = @TargetMarkId;
+
+                DECLARE @TargetResultId INT = (
+                    SELECT ResultId FROM CMS.Results
+                    WHERE ExamId = @RevExamId AND StudentId = @RevStudentId AND isDeleted = 0
+                );
+
+                IF @TargetResultId IS NOT NULL
+                BEGIN
+                    DECLARE @RevSchemeId INT, @RevPassPct DECIMAL(5,2), @RevMinInt DECIMAL(5,2), @RevMinExt DECIMAL(5,2);
+                    SELECT @RevSchemeId = p.GradeSchemeId, @RevPassPct = gs.PassMarksPercent,
+                           @RevMinInt = gs.MinSubjectInternalPercent, @RevMinExt = gs.MinSubjectExternalPercent
+                    FROM CMS.Exams ex
+                    JOIN CMS.Programs p ON p.ProgramId = ex.ProgramId
+                    JOIN CMS.GradeSchemes gs ON gs.GradeSchemeId = p.GradeSchemeId
+                    WHERE ex.ExamId = @RevExamId AND ex.isDeleted = 0;
+
+                    DECLARE @CInt DECIMAL(6,2) = 0, @CExt DECIMAL(6,2) = 0, @CTot DECIMAL(6,2) = 0, @CMax DECIMAL(6,2) = 100.00;
+                    DECLARE @CIntMax DECIMAL(6,2) = 0, @CExtMax DECIMAL(6,2) = 0, @CCoursePass DECIMAL(5,2);
+                    DECLARE @CHasMal BIT = 0, @CHasAbs BIT = 0;
+
+                    SELECT
+                        @CInt = SUM(CASE WHEN et.Category IN ('Internal','MidTerm','Practical') THEN COALESCE(mk.MarksObtained, 0) ELSE 0 END),
+                        @CExt = SUM(CASE WHEN et.Category = 'SemesterEnd' THEN COALESCE(mk.MarksObtained, 0) ELSE 0 END),
+                        @CIntMax = SUM(CASE WHEN et.Category IN ('Internal','MidTerm','Practical') THEN COALESCE(es.MaxMarks, 0) ELSE 0 END),
+                        @CExtMax = SUM(CASE WHEN et.Category = 'SemesterEnd' THEN COALESCE(es.MaxMarks, 0) ELSE 0 END),
+                        @CHasMal = MAX(CAST(mk.IsMalpractice AS INT)),
+                        @CHasAbs = MAX(CAST(mk.IsAbsent AS INT)),
+                        @CCoursePass = MAX(c.PassMarksPercent)
+                    FROM CMS.Marks mk
+                    JOIN CMS.Courses c ON c.CourseId = mk.CourseId
+                    JOIN CMS.ExamTypes et ON et.ExamTypeId = mk.ExamTypeId
+                    LEFT JOIN CMS.ExamSchedules es ON es.ScheduleId = mk.ExamScheduleId
+                    WHERE mk.ExamId = @RevExamId AND mk.StudentId = @RevStudentId AND mk.CourseId = @RevCourseId AND mk.isDeleted = 0;
+
+                    SET @CTot = @CInt + @CExt;
+                    SET @CMax = NULLIF(@CIntMax + @CExtMax, 0);
+                    DECLARE @CPct DECIMAL(5,2) = COALESCE(ROUND(100.0 * @CTot / COALESCE(@CMax, 100.00), 2), 0.00);
+                    DECLARE @CIntPct DECIMAL(5,2) = CASE WHEN @CIntMax > 0 THEN ROUND(100.0 * @CInt / @CIntMax, 2) ELSE 100.00 END;
+                    DECLARE @CExtPct DECIMAL(5,2) = CASE WHEN @CExtMax > 0 THEN ROUND(100.0 * @CExt / @CExtMax, 2) ELSE 100.00 END;
+
+                    DECLARE @NewGrade NVARCHAR(4) = N'F', @NewGp DECIMAL(4,2) = 0.00, @NewPass BIT = 0;
+                    IF @CHasMal = 0 AND @CHasAbs = 0
+                       AND @CPct >= COALESCE(@CCoursePass, @RevPassPct)
+                       AND (@RevMinInt IS NULL OR @CIntPct >= @RevMinInt)
+                       AND (@RevMinExt IS NULL OR @CExtPct >= @RevMinExt)
+                    BEGIN
+                        SELECT TOP (1) @NewGrade = d.Grade, @NewGp = d.GradePoint, @NewPass = d.IsPassGrade
+                        FROM CMS.GradeSchemeDetails d
+                        WHERE d.GradeSchemeId = @RevSchemeId AND d.isDeleted = 0
+                          AND @CPct BETWEEN d.MinPercent AND d.MaxPercent
+                        ORDER BY d.MinPercent DESC;
+                    END
+
+                    UPDATE CMS.ResultDetails
+                    SET InternalMarks = @CInt, ExternalMarks = @CExt, TotalMarks = @CTot,
+                        Grade = COALESCE(@NewGrade, N'F'), GradePoint = COALESCE(@NewGp, 0.00), IsPass = COALESCE(@NewPass, 0),
+                        updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId,
+                        logs = N'Recalculated via revaluation approval'
+                    WHERE ResultId = @TargetResultId AND CourseId = @RevCourseId AND isDeleted = 0;
+
+                    DECLARE @SumMarks DECIMAL(8,2), @SumMax DECIMAL(8,2), @NewSgpa DECIMAL(4,2), @NewBacklogs INT, @AnyStuMal BIT;
+                    SELECT
+                        @SumMarks = SUM(rd.TotalMarks),
+                        @NewSgpa = COALESCE(CAST(ROUND(SUM(rd.Credits * rd.GradePoint) / NULLIF(SUM(rd.Credits), 0), 2) AS DECIMAL(4,2)), 0.00),
+                        @NewBacklogs = SUM(CASE WHEN rd.IsPass = 0 THEN 1 ELSE 0 END)
+                    FROM CMS.ResultDetails rd
+                    WHERE rd.ResultId = @TargetResultId AND rd.isDeleted = 0;
+
+                    SELECT @SumMax = COALESCE(NULLIF(SUM(es.MaxMarks), 0), 100.00)
+                    FROM CMS.Marks mk
+                    JOIN CMS.ExamSchedules es ON es.ScheduleId = mk.ExamScheduleId AND es.isDeleted = 0
+                    WHERE mk.ExamId = @RevExamId AND mk.StudentId = @RevStudentId AND mk.isDeleted = 0
+                      AND mk.CourseId IN (SELECT CourseId FROM CMS.ResultDetails WHERE ResultId = @TargetResultId AND isDeleted = 0);
+
+                    SELECT @AnyStuMal = CASE WHEN MAX(CAST(mk.IsMalpractice AS INT)) = 1 THEN 1 ELSE 0 END
+                    FROM CMS.Marks mk
+                    WHERE mk.ExamId = @RevExamId AND mk.StudentId = @RevStudentId AND mk.isDeleted = 0;
+
+                    DECLARE @PriorSumSgpa DECIMAL(8,2) = 0, @PriorCnt INT = 0;
+                    SELECT @PriorSumSgpa = COALESCE(SUM(Sgpa), 0), @PriorCnt = COUNT(1)
+                    FROM CMS.Results
+                    WHERE StudentId = @RevStudentId AND ExamId <> @RevExamId AND isDeleted = 0;
+
+                    UPDATE CMS.Results
+                    SET TotalMarks   = COALESCE(@SumMarks, TotalMarks),
+                        [Percentage] = COALESCE(CAST(ROUND(100.0 * @SumMarks / NULLIF(@SumMax, 0), 2) AS DECIMAL(5,2)), [Percentage]),
+                        Sgpa         = COALESCE(@NewSgpa, Sgpa),
+                        Cgpa         = CAST(ROUND((@PriorSumSgpa + COALESCE(@NewSgpa, 0)) / (@PriorCnt + 1), 2) AS DECIMAL(4,2)),
+                        BacklogCount = COALESCE(@NewBacklogs, BacklogCount),
+                        ResultStatus = CASE WHEN @AnyStuMal = 1 THEN 'Withheld' WHEN COALESCE(@NewBacklogs, 0) > 0 THEN 'Fail' ELSE 'Pass' END,
+                        updatedBy    = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId,
+                        logs         = N'Recalculated via revaluation approval'
+                    WHERE ResultId = @TargetResultId;
+                END
             END
 
             UPDATE CMS.Revaluations

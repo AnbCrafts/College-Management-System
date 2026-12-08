@@ -12,7 +12,7 @@ namespace CMS.Api.Controllers.V1;
 [Route("api/v1/biometric")]
 [Authorize]
 [RequiresModule("BIO")]
-public sealed class BiometricController : ControllerBase
+public sealed class BiometricController : CmsApiControllerBase
 {
     private readonly IAttendanceService _attendance;
 
@@ -21,18 +21,17 @@ public sealed class BiometricController : ControllerBase
     [HttpPost("sync")]
     [Authorize(Roles = "SA,RG,HOD")]
     public async Task<ActionResult<ApiResponse<BiometricSyncLogDto>>> SyncBatch(
-        [FromBody] BiometricSyncBatchRequest request, CancellationToken ct)
-    {
-        var result = await _attendance.SyncBiometricBatchAsync(
-            request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
-        return Ok(ApiResponse<BiometricSyncLogDto>.Ok(result, "Biometric batch processed.", HttpContext.GetTraceId()));
-    }
+        [FromBody] BiometricSyncBatchRequest request, CancellationToken ct) => await ExecuteAsync(async () =>
+        {
+            var result = await _attendance.SyncBiometricBatchAsync(
+                request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse<BiometricSyncLogDto>.Ok(result, "Biometric batch processed.", HttpContext.GetTraceId()));
+        });
 
     [HttpGet("logs")]
     [Authorize(Roles = "SA,MG,RG,HOD")]
-    public async Task<ActionResult<ApiResponse<List<BiometricSyncLogDto>>>> ListLogs(CancellationToken ct) =>
-        Ok(ApiResponse<List<BiometricSyncLogDto>>.Ok(
+    public async Task<ActionResult<ApiResponse<List<BiometricSyncLogDto>>>> ListLogs(CancellationToken ct) => await ExecuteAsync(async () => Ok(ApiResponse<List<BiometricSyncLogDto>>.Ok(
             await _attendance.ListBiometricSyncLogsAsync(User.GetUserId(), User.GetPrimaryRole(), ct),
             "Biometric sync logs loaded.",
-            HttpContext.GetTraceId()));
+            HttpContext.GetTraceId())));
 }
