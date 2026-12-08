@@ -1,0 +1,289 @@
+/* ==========================================================================
+   Interactive Schedule Timeline (Ported from timeline.tsx)
+   Supports Weekdays (Classes), Labs, Break, and Weekends with Zoom & DnD
+   ========================================================================== */
+
+.cms-timeline-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cms-timeline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.cms-timeline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 0.8125rem;
+}
+
+.cms-timeline-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cms-text);
+  font-weight: 500;
+}
+
+.cms-timeline-legend__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+}
+
+.cms-timeline-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 210px;
+}
+
+.cms-timeline-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 140px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--cms-surface-2);
+  border: 1px solid var(--cms-border);
+  outline: none;
+  cursor: pointer;
+}
+
+.cms-timeline-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--cms-primary);
+  border: 2px solid var(--cms-surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.cms-timeline-grid-wrap {
+  position: relative;
+  overflow: auto;
+  border: 1px solid var(--cms-border);
+  border-radius: 12px;
+  background: var(--cms-surface);
+}
+
+.cms-timeline-container {
+  position: relative;
+  min-width: 100%;
+}
+
+.cms-timeline-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  height: 44px;
+  border-bottom: 1px solid var(--cms-border);
+  background: var(--cms-surface-2);
+}
+
+.cms-timeline-col-head {
+  position: sticky;
+  left: 0;
+  z-index: 12;
+  flex: none;
+  width: var(--tl-col-w, 150px);
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cms-text-muted);
+  border-right: 1px solid var(--cms-border);
+  background: var(--cms-surface-2);
+}
+
+.cms-timeline-markers {
+  position: relative;
+  flex: 1;
+}
+
+.cms-timeline-hour {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+  font-size: 0.72rem;
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--cms-text-muted);
+}
+
+.cms-timeline-row {
+  display: flex;
+  min-height: 62px;
+  border-bottom: 1px solid var(--cms-border);
+  transition: background-color 0.15s ease;
+}
+
+.cms-timeline-row:last-child {
+  border-bottom: none;
+}
+
+.cms-timeline-row--weekend {
+  background: color-mix(in srgb, var(--cms-surface-2) 55%, transparent);
+}
+
+.cms-timeline-row.is-drop-over {
+  box-shadow: inset 0 0 0 2px var(--cms-primary);
+}
+
+.cms-timeline-row-label {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+  flex: none;
+  width: var(--tl-col-w, 150px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 14px;
+  border-right: 1px solid var(--cms-border);
+  background: var(--cms-surface);
+}
+
+.cms-timeline-row--weekend .cms-timeline-row-label {
+  background: var(--cms-surface-2);
+}
+
+.cms-timeline-row-grid {
+  position: relative;
+  flex: 1;
+}
+
+.cms-timeline-line-hour {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--cms-border);
+}
+
+.cms-timeline-line-quarter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--cms-border) 35%, transparent);
+}
+
+.cms-timeline-slot {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  border-radius: 8px;
+  border: 1px solid var(--cms-border);
+  border-left-width: 4px;
+  background: var(--cms-surface);
+  box-shadow: 0 2px 8px -3px rgba(15, 23, 42, 0.15);
+  padding: 5px 8px;
+  overflow: hidden;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.cms-timeline-slot[draggable="true"] {
+  cursor: grab;
+}
+
+.cms-timeline-slot:hover {
+  z-index: 6;
+  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.25);
+  transform: translateY(-1px);
+}
+
+.cms-timeline-slot--class { border-left-color: #3b82f6; }
+.cms-timeline-slot--lab { border-left-color: #10b981; }
+.cms-timeline-slot--break {
+  border-left-color: #a855f7;
+  background: color-mix(in srgb, #a855f7 8%, var(--cms-surface));
+}
+.cms-timeline-slot--weekend {
+  border-left-color: #f59e0b;
+  background: color-mix(in srgb, #f59e0b 8%, var(--cms-surface));
+}
+
+.cms-timeline-slot__title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cms-timeline-slot__meta {
+  font-size: 0.68rem;
+  color: var(--cms-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.cms-timeline-mouse {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--cms-primary);
+  pointer-events: none;
+  z-index: 20;
+  display: none;
+}
+
+.cms-timeline-mouse__pill {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--cms-primary);
+  color: var(--cms-on-primary);
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-family: ui-monospace, Consolas, monospace;
+  padding: 2px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.cms-timeline-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--cms-error);
+  pointer-events: none;
+  z-index: 15;
+}
+
+.cms-timeline-now__pill {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--cms-error);
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  font-family: ui-monospace, Consolas, monospace;
+  padding: 1px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}

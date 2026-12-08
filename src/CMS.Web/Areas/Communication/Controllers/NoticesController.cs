@@ -58,14 +58,17 @@ public sealed class NoticesController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> MarkRead(long id, CancellationToken ct)
+    public async Task<IActionResult> MarkRead(long id, string? redirectUrl = null, CancellationToken ct = default)
     {
         try
         {
             await _api.PatchAsync<object?>($"communication/notifications/{id}/read", new { }, ct);
-            TempData["ToastSuccess"] = "Notification marked as read.";
+            if (string.IsNullOrWhiteSpace(redirectUrl))
+                TempData["ToastSuccess"] = "Notification marked as read.";
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        if (!string.IsNullOrWhiteSpace(redirectUrl) && Url.IsLocalUrl(redirectUrl))
+            return Redirect(redirectUrl);
         return RedirectToAction(nameof(Index));
     }
 

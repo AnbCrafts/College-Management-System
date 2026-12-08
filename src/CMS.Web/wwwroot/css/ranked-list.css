@@ -1,0 +1,114 @@
+/* ==========================================================================
+   React Bits Pro List 11 Style — Ranked Leaderboard & Interactive Table List
+   Supports Rank Badges (#1/#2/#3), Rank Changes (+2 / -1 / 0), Filter & Sort
+   ========================================================================== */
+
+.ranked-list-card {
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.ranked-list__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--cms-border);
+  background: var(--cms-surface-2);
+}
+
+.ranked-list__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--cms-border);
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.ranked-list__row:last-child {
+  border-bottom: none;
+}
+
+.ranked-list__row:hover {
+  background: var(--cms-primary-soft);
+}
+
+.ranked-list__rank {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-family: ui-monospace, Consolas, monospace;
+  flex: none;
+  background: var(--cms-surface-2);
+  color: var(--cms-text-muted);
+  border: 1px solid var(--cms-border);
+}
+
+.ranked-list__rank--1 {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.ranked-list__rank--2 {
+  background: rgba(148, 163, 184, 0.20);
+  color: #64748b;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.ranked-list__rank--3 {
+  background: rgba(180, 83, 9, 0.14);
+  color: #b45309;
+  border-color: rgba(180, 83, 9, 0.3);
+}
+
+[data-theme="dark"] .ranked-list__rank--1 { color: #fbbf24; }
+[data-theme="dark"] .ranked-list__rank--2 { color: #cbd5e1; }
+[data-theme="dark"] .ranked-list__rank--3 { color: #fb923c; }
+
+.ranked-list__delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.ranked-list__delta--up {
+  background: var(--cms-success-soft);
+  color: var(--cms-success);
+}
+
+.ranked-list__delta--down {
+  background: var(--cms-error-soft);
+  color: var(--cms-error);
+}
+
+.ranked-list__delta--flat {
+  background: var(--cms-surface-2);
+  color: var(--cms-text-muted);
+}
+
+.ranked-list__avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex: none;
+  background: var(--cms-primary-soft);
+  color: var(--cms-primary);
+}

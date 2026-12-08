@@ -79,6 +79,14 @@ public sealed class TenantContextAccessor : ITenantContextAccessor
 
     public void ClearSlugCookie()
     {
-        _http.HttpContext?.Response.Cookies.Delete(SlugCookieName);
+        var ctx = _http.HttpContext;
+        if (ctx == null) return;
+        ctx.Response.Cookies.Delete(SlugCookieName, new CookieOptions
+        {
+            Path = "/",
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = ctx.Request.IsHttps
+        });
     }
 }

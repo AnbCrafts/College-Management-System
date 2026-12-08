@@ -72,6 +72,19 @@ html, body {
   background-color: var(--cms-bg);
   color: var(--cms-text);
   line-height: 1.5;
+  overflow-x: hidden;
+}
+
+/* Hide all horizontal and vertical scrollbars globally while preserving scroll */
+*, *::before, *::after {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .cms-mono, .font-mono-code {

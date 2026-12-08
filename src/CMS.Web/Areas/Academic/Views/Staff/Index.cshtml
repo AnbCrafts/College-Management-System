@@ -147,11 +147,11 @@
     <div class="cms-card overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Department</th><th class="px-4 py-3">Designation</th><th class="px-4 py-3">Type</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Department</th><th class="px-4 py-3">Designation</th><th class="px-4 py-3">Type</th><th class="px-4 py-3 text-right">Schedule</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
                     @if (!Model.Items.Any())
                     {
-                        <tr><td colspan="5" class="px-4 py-6 text-center text-xs text-[var(--cms-text-muted)]">No faculty or staff records yet. Use <strong>+ Add Faculty / Staff</strong> or <strong>Bulk Upload Faculty CSV / Excel</strong> above.</td></tr>
+                        <tr><td colspan="6" class="px-4 py-6 text-center text-xs text-[var(--cms-text-muted)]">No faculty or staff records yet. Use <strong>+ Add Faculty / Staff</strong> or <strong>Bulk Upload Faculty CSV / Excel</strong> above.</td></tr>
                     }
                     @foreach (var f in Model.Items)
                     {
@@ -161,6 +161,7 @@
                             <td class="px-4 py-3">@f.DepartmentCode — @f.DepartmentName</td>
                             <td class="px-4 py-3">@f.Designation</td>
                             <td class="px-4 py-3 text-xs">@f.EmployeeType</td>
+                            <td class="px-4 py-3 text-right"><a asp-controller="Timetable" asp-action="Index" asp-route-employeeId="@f.EmployeeId" class="cms-btn-secondary !h-7 !px-2.5 !text-xs">Schedule</a></td>
                         </tr>
                     }
                 </tbody>

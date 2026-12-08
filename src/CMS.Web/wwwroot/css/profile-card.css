@@ -1,0 +1,170 @@
+/* ==========================================================================
+   React Bits ProfileCard (JS-CSS) — 3D Tilt + Holographic Sheen (Day & Night)
+   ========================================================================== */
+
+.profile-card {
+  --pc-light-x: 50%;
+  --pc-light-y: 50%;
+  --pc-pointer-x: 50%;
+  --pc-pointer-y: 50%;
+  --pc-band-x: 50%;
+  --pc-band-y: 50%;
+  --pc-rotate-x: 0deg;
+  --pc-rotate-y: 0deg;
+  --pc-active: 0;
+  --pc-radius: 16px;
+  --pc-frame: rgba(255, 255, 255, 0.78);
+  --pc-frame-edge: rgba(24, 24, 27, 0.08);
+  --pc-frame-shadow: 0 18px 40px -16px rgba(15, 23, 42, 0.18);
+  --pc-backdrop: linear-gradient(145deg, #e0f2fe 0%, #f1f5f9 55%, #dbeafe 100%);
+  --pc-sheen: rgba(255, 255, 255, 0.65);
+  --pc-ink: #0f172a;
+  --pc-muted: #475569;
+  position: relative;
+  width: 280px;
+  max-width: 100%;
+  perspective: 1000px;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-theme="dark"] .profile-card {
+  --pc-frame: rgba(17, 21, 37, 0.78);
+  --pc-frame-edge: rgba(255, 255, 255, 0.10);
+  --pc-frame-shadow: 0 22px 48px -16px rgba(0, 0, 0, 0.72);
+  --pc-backdrop: linear-gradient(145deg, #0f172a 0%, #1e293b 55%, #0c4a6e 100%);
+  --pc-sheen: rgba(56, 189, 248, 0.35);
+  --pc-ink: #f8fafc;
+  --pc-muted: #94a3b8;
+}
+
+.profile-card__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: calc(var(--pc-radius) + 8px);
+  background: var(--pc-frame);
+  border: 1px solid var(--pc-frame-edge);
+  box-shadow: var(--pc-frame-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  transform: rotateX(var(--pc-rotate-x)) rotateY(var(--pc-rotate-y));
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: box-shadow 0.25s ease;
+}
+
+.profile-card__tile {
+  position: relative;
+  aspect-ratio: 4 / 4.2;
+  border-radius: var(--pc-radius);
+  background: var(--pc-backdrop);
+  overflow: hidden;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+}
+
+.profile-card__avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.profile-card__avatar-initials {
+  font-size: 3.25rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--cms-primary);
+  text-shadow: 0 6px 24px rgba(37, 99, 235, 0.18);
+  user-select: none;
+}
+
+.profile-card__sheen,
+.profile-card__holo,
+.profile-card__glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.profile-card__sheen {
+  background: radial-gradient(
+    farthest-corner circle at calc(var(--pc-light-x)) calc(var(--pc-light-y)),
+    var(--pc-sheen) 0%,
+    transparent 58%
+  );
+  opacity: calc(0.25 + 0.75 * var(--pc-active));
+}
+
+.profile-card__holo {
+  background: linear-gradient(
+    125deg,
+    transparent 20%,
+    rgba(34, 211, 238, 0.18) 42%,
+    rgba(59, 130, 246, 0.18) 54%,
+    transparent 76%
+  );
+  background-size: 220% 220%;
+  background-position: var(--pc-band-x) var(--pc-band-y);
+  mix-blend-mode: overlay;
+  opacity: calc(0.35 + 0.65 * var(--pc-active));
+}
+
+.profile-card__scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 28px 14px 12px;
+  background: linear-gradient(to top, rgba(15, 23, 42, 0.82) 0%, rgba(15, 23, 42, 0.35) 60%, transparent 100%);
+  color: #ffffff;
+  z-index: 2;
+}
+
+.profile-card__name {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.profile-card__role {
+  font-size: 0.75rem;
+  opacity: 0.85;
+  margin-top: 2px;
+}
+
+.profile-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 2px;
+}
+
+.profile-card__handle {
+  font-size: 0.75rem;
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--pc-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-card__badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--cms-primary-soft);
+  color: var(--cms-primary);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-card__body {
+    transform: none !important;
+  }
+}

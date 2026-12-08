@@ -13,6 +13,7 @@ public interface IPortalService
     Task<List<ProfileUpdateRequestDto>> ListProfileUpdatesByStudentAsync(int? studentId, int userId, string roleCode, CancellationToken ct = default);
     Task<int> SubmitProfileUpdateAsync(SubmitProfileUpdateRequestDto request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task DecideProfileUpdateAsync(int requestId, DecideProfileUpdateRequestDto request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task DeleteProfileUpdateAsync(int requestId, int userId, string roleCode, string actingUserName, CancellationToken ct = default);
 }
 
 public sealed class PortalService : IPortalService
@@ -90,6 +91,10 @@ public sealed class PortalService : IPortalService
             throw DomainException.Validation("ReviewRemarks is required when rejecting a profile update request.", "REVIEW_REMARKS_REQUIRED");
         return _repo.DecideProfileUpdateAsync(requestId, request, userId, actingUserName, correlationId, ct);
     }
+
+    public Task DeleteProfileUpdateAsync(
+        int requestId, int userId, string roleCode, string actingUserName, CancellationToken ct = default) =>
+        _repo.DeleteProfileUpdateAsync(requestId, userId, roleCode, actingUserName, ct);
 
     private async Task<int> ResolveStudentIdAsync(int? studentId, int userId, string roleCode, CancellationToken ct)
     {

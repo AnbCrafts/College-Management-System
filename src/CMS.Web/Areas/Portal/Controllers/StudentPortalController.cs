@@ -110,7 +110,7 @@ public sealed class StudentPortalController : Controller
     }
 
     [HttpPost]
-    [Authorize(Roles = "SA,RG")]
+    [Authorize(Roles = "SA,RG,MG")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DecideProfileUpdate(int id, string decision, string? reviewRemarks, string? rowVersionBase64 = null, CancellationToken ct = default)
     {
@@ -125,6 +125,22 @@ public sealed class StudentPortalController : Controller
             TempData["ToastSuccess"] = $"Profile update #{id} {decision}.";
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,RG,STU,PAR")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteProfileUpdate(int id, string? returnUrl = null, CancellationToken ct = default)
+    {
+        try
+        {
+            await _api.DeleteAsync<object?>($"portal/profile-updates/{id}", ct);
+            TempData["ToastSuccess"] = "Request deleted and removed from admin queue.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
         return RedirectToAction(nameof(Index));
     }
 }

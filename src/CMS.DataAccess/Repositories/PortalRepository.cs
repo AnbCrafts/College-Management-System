@@ -14,6 +14,7 @@ public interface IPortalRepository
     Task<List<ProfileUpdateRequestDto>> ListProfileUpdatesByStudentAsync(int studentId, int userId, string roleCode, CancellationToken ct = default);
     Task<int> SubmitProfileUpdateAsync(int studentId, SubmitProfileUpdateRequestDto request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task DecideProfileUpdateAsync(int requestId, DecideProfileUpdateRequestDto request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task DeleteProfileUpdateAsync(int requestId, int userId, string roleCode, string actingUserName, CancellationToken ct = default);
 }
 
 public sealed class PortalRepository : IPortalRepository
@@ -313,6 +314,24 @@ public sealed class PortalRepository : IPortalRepository
                 SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
             ],
             ct);
+
+    public Task DeleteProfileUpdateAsync(
+        int requestId, int userId, string roleCode, string actingUserName, CancellationToken ct = default)
+    {
+        var outId = SqlHelper.OutputParam("@RequestId", SqlDbType.Int);
+        outId.Direction = ParameterDirection.InputOutput;
+        outId.Value = requestId;
+        return _sql.ExecuteNonQueryAsync(
+            StoredProcedures.StuProfileUpdateRequestSubmitList,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "Delete"),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, roleCode),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                outId
+            ],
+            ct);
+    }
 
     private static ProfileUpdateRequestDto MapProfileUpdateRow(Microsoft.Data.SqlClient.SqlDataReader r, bool includeStudentCols) => new()
     {

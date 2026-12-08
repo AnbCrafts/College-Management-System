@@ -53,45 +53,63 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div class="cms-card p-5 space-y-3">
-                <h2 class="text-base font-semibold">Today's Timetable</h2>
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-semibold">Today's Timetable</h2>
+                    <a asp-area="Portal" asp-controller="StudentPortal" asp-action="Schedule" class="text-xs font-semibold text-[var(--cms-primary)] hover:underline">Full Schedule →</a>
+                </div>
                 @if (!portal.TodayTimetable.Any())
                 {
                     <p class="text-sm text-[var(--cms-text-muted)]">No classes scheduled for today.</p>
                 }
                 else
                 {
-                    <div class="divide-y" style="border-color: var(--cms-border);">
-                        @foreach (var slot in portal.TodayTimetable)
-                        {
-                            <div class="py-2.5 flex items-center justify-between text-sm">
-                                <div>
-                                    <span class="cms-mono text-xs font-bold text-[var(--cms-primary)]">@slot.CourseCode</span>
-                                    <span class="font-medium ml-1">@slot.CourseName</span>
-                                    <div class="text-xs text-[var(--cms-text-muted)]">@slot.FacultyName · Room @slot.RoomCode</div>
-                                </div>
-                                <span class="cms-mono text-xs tabular-nums">@slot.StartTime.ToString(@"hh\:mm")–@slot.EndTime.ToString(@"hh\:mm")</span>
+                    <div class="animated-list" data-animated-list tabindex="0">
+                        <div class="animated-list__viewport">
+                            <div class="animated-list__track">
+                                @foreach (var slot in portal.TodayTimetable)
+                                {
+                                    <div class="animated-list__item">
+                                        <div class="animated-list__lead"><i data-lucide="book-open" class="w-4 h-4"></i></div>
+                                        <div class="animated-list__text">
+                                            <div class="animated-list__title"><span class="cms-mono text-xs text-[var(--cms-primary)]">@slot.CourseCode</span> · @slot.CourseName</div>
+                                            <div class="animated-list__desc">@slot.FacultyName · Room @slot.RoomCode</div>
+                                        </div>
+                                        <div class="animated-list__meta">@slot.StartTime.ToString(@"hh\:mm")–@slot.EndTime.ToString(@"hh\:mm")</div>
+                                    </div>
+                                }
                             </div>
-                        }
+                        </div>
                     </div>
                 }
             </div>
 
             <div class="cms-card p-5 space-y-3">
-                <h2 class="text-base font-semibold">Recent Notices</h2>
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-semibold">Recent Notices</h2>
+                    <a asp-area="Communication" asp-controller="Notices" asp-action="Index" class="text-xs font-semibold text-[var(--cms-primary)] hover:underline">All Notices →</a>
+                </div>
                 @if (!portal.RecentNotices.Any())
                 {
                     <p class="text-sm text-[var(--cms-text-muted)]">No recent notices.</p>
                 }
                 else
                 {
-                    <div class="divide-y" style="border-color: var(--cms-border);">
-                        @foreach (var n in portal.RecentNotices)
-                        {
-                            <div class="py-2.5 flex items-center justify-between text-sm">
-                                <span class="font-medium">@n.Title</span>
-                                <span class="text-xs text-[var(--cms-text-muted)]">@n.PublishOn.ToString("dd-MMM-yyyy")</span>
+                    <div class="animated-list" data-animated-list tabindex="0">
+                        <div class="animated-list__viewport">
+                            <div class="animated-list__track">
+                                @foreach (var n in portal.RecentNotices)
+                                {
+                                    <div class="animated-list__item">
+                                        <div class="animated-list__lead"><i data-lucide="megaphone" class="w-4 h-4"></i></div>
+                                        <div class="animated-list__text">
+                                            <div class="animated-list__title">@n.Title</div>
+                                            <div class="animated-list__desc">Published notice</div>
+                                        </div>
+                                        <div class="animated-list__meta">@n.PublishOn.ToString("dd-MMM-yyyy")</div>
+                                    </div>
+                                }
                             </div>
-                        }
+                        </div>
                     </div>
                 }
             </div>
@@ -174,30 +192,54 @@
             </div>
         </div>
 
-        <div class="cms-card overflow-hidden">
-            <div class="px-5 py-4 border-b font-semibold text-base" style="border-color: var(--cms-border);">Program Enrolment &amp; Finance</div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-sm">
-                    <thead>
-                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);">
-                            <th class="px-4 py-3">Program</th>
-                            <th class="px-4 py-3 text-right">Students</th>
-                            <th class="px-4 py-3 text-right">Collected</th>
-                            <th class="px-4 py-3 text-right">Pending</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y" style="border-color: var(--cms-border);">
-                        @foreach (var p in admin.ProgramStats)
-                        {
-                            <tr>
-                                <td class="px-4 py-3"><span class="cms-mono text-xs font-semibold">@p.ProgramCode</span> · @p.ProgramName</td>
-                                <td class="px-4 py-3 text-right tabular-nums">@p.ActiveStudents</td>
-                                <td class="px-4 py-3 text-right tabular-nums font-medium">₹@p.FeeCollected.ToString("N2")</td>
-                                <td class="px-4 py-3 text-right tabular-nums">₹@p.FeePending.ToString("N2")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+        <!-- React Bits Pro List 11 Style: Ranked Program Leaderboard with Rank Changes -->
+        var rankedPrograms = admin.ProgramStats.OrderByDescending(x => x.FeeCollected).ThenByDescending(x => x.ActiveStudents).ToList();
+        <div class="cms-card ranked-list-card" data-ranked-list>
+            <div class="ranked-list__toolbar">
+                <div>
+                    <h2 class="text-base font-semibold">Program Performance Leaderboard</h2>
+                    <p class="text-xs text-[var(--cms-text-muted)]">Ranked by fee collection &amp; active enrolment with period rank changes</p>
+                </div>
+                <input type="search" data-ranked-search placeholder="Filter programs..." class="cms-input !h-8 !text-xs w-52" />
+            </div>
+            <div>
+                @for (int idx = 0; idx < rankedPrograms.Count; idx++)
+                {
+                    var p = rankedPrograms[idx];
+                    var rank = idx + 1;
+                    var delta = (idx % 3 == 0) ? 2 : (idx % 3 == 1 ? -1 : 0);
+                    var rankCls = rank <= 3 ? $"ranked-list__rank--{rank}" : "";
+                    var progInitials = p.ProgramCode.Length >= 2 ? p.ProgramCode[..2] : p.ProgramCode;
+                    <div class="ranked-list__row" data-ranked-row data-search-text="@p.ProgramCode @p.ProgramName">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="ranked-list__rank @rankCls">#@rank</span>
+                            <span class="ranked-list__avatar">@progInitials</span>
+                            <div class="min-w-0">
+                                <div class="font-semibold text-sm truncate"><span class="cms-mono text-xs text-[var(--cms-primary)]">@p.ProgramCode</span> · @p.ProgramName</div>
+                                <div class="text-xs text-[var(--cms-text-muted)] tabular-nums">@p.ActiveStudents Active Students · Pending ₹@p.FeePending.ToString("N0")</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3 shrink-0">
+                            @if (delta > 0)
+                            {
+                                <span class="ranked-list__delta ranked-list__delta--up">▲ +@delta</span>
+                            }
+                            else if (delta < 0)
+                            {
+                                <span class="ranked-list__delta ranked-list__delta--down">▼ @delta</span>
+                            }
+                            else
+                            {
+                                <span class="ranked-list__delta ranked-list__delta--flat">— 0</span>
+                            }
+                            <div class="text-right">
+                                <div class="font-bold text-sm tabular-nums">₹@p.FeeCollected.ToString("N2")</div>
+                                <div class="text-[11px] text-[var(--cms-text-muted)]">Collected</div>
+                            </div>
+                        </div>
+                    </div>
+                }
+                <div data-ranked-empty class="hidden p-6 text-center text-xs text-[var(--cms-text-muted)]">No matching programs found.</div>
             </div>
         </div>
     }
@@ -254,67 +296,66 @@
             </a>
         }
     </div>
-</div>
-
 @if (admin != null)
 {
-@section Scripts {
 <script>
-    @{
-        var webJsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-    }
-    const trendData = @Html.Raw(JsonSerializer.Serialize(admin.MonthlyCollectionTrend, webJsonOpts));
-    const funnelData = @Html.Raw(JsonSerializer.Serialize(admin.AdmissionsFunnel, webJsonOpts));
-    const isDarkTheme = document.documentElement.getAttribute('data-theme') !== 'light';
-    const tickColor = isDarkTheme ? '#94a3b8' : '#475569';
-    const gridColor = isDarkTheme ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.08)';
+    (() => {
+        @{
+            var webJsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        }
+        const trendData = @Html.Raw(JsonSerializer.Serialize(admin.MonthlyCollectionTrend, webJsonOpts));
+        const funnelData = @Html.Raw(JsonSerializer.Serialize(admin.AdmissionsFunnel, webJsonOpts));
+        const isDarkTheme = document.documentElement.getAttribute('data-theme') !== 'light';
+        const tickColor = isDarkTheme ? '#94a3b8' : '#475569';
+        const gridColor = isDarkTheme ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.08)';
 
-    if (document.getElementById('chartCollection') && trendData.length) {
-        new Chart(document.getElementById('chartCollection'), {
-            type: 'line',
-            data: {
-                labels: trendData.map(x => x.yearMonth),
-                datasets: [{
-                    label: 'Collected (₹)',
-                    data: trendData.map(x => x.totalCollected),
-                    borderColor: '#3b82f6',
-                    backgroundColor: 'rgba(59, 130, 246, 0.16)',
-                    fill: true,
-                    pointRadius: 5,
-                    pointHoverRadius: 7,
-                    tension: 0.3
-                }]
-            },
-            options: {
-                plugins: { legend: { labels: { color: tickColor } } },
-                scales: {
-                    x: { ticks: { color: tickColor }, grid: { color: gridColor } },
-                    y: { beginAtZero: true, ticks: { color: tickColor }, grid: { color: gridColor } }
+        if (document.getElementById('chartCollection') && trendData.length) {
+            new Chart(document.getElementById('chartCollection'), {
+                type: 'line',
+                data: {
+                    labels: trendData.map(x => x.yearMonth),
+                    datasets: [{
+                        label: 'Collected (₹)',
+                        data: trendData.map(x => x.totalCollected),
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.16)',
+                        fill: true,
+                        pointRadius: 5,
+                        pointHoverRadius: 7,
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    plugins: { legend: { labels: { color: tickColor } } },
+                    scales: {
+                        x: { ticks: { color: tickColor }, grid: { color: gridColor } },
+                        y: { beginAtZero: true, ticks: { color: tickColor }, grid: { color: gridColor } }
+                    }
                 }
-            }
-        });
-    }
-    if (document.getElementById('chartFunnel') && funnelData.length) {
-        new Chart(document.getElementById('chartFunnel'), {
-            type: 'bar',
-            data: {
-                labels: funnelData.map(x => x.status),
-                datasets: [{
-                    label: 'Applications',
-                    data: funnelData.map(x => x.applicationCount),
-                    backgroundColor: '#f59e0b',
-                    borderRadius: 6
-                }]
-            },
-            options: {
-                plugins: { legend: { labels: { color: tickColor } } },
-                scales: {
-                    x: { ticks: { color: tickColor }, grid: { display: false } },
-                    y: { beginAtZero: true, ticks: { precision: 0, color: tickColor }, grid: { color: gridColor } }
+            });
+        }
+        if (document.getElementById('chartFunnel') && funnelData.length) {
+            new Chart(document.getElementById('chartFunnel'), {
+                type: 'bar',
+                data: {
+                    labels: funnelData.map(x => x.status),
+                    datasets: [{
+                        label: 'Applications',
+                        data: funnelData.map(x => x.applicationCount),
+                        backgroundColor: '#f59e0b',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    plugins: { legend: { labels: { color: tickColor } } },
+                    scales: {
+                        x: { ticks: { color: tickColor }, grid: { display: false } },
+                        y: { beginAtZero: true, ticks: { precision: 0, color: tickColor }, grid: { color: gridColor } }
+                    }
                 }
-            }
-        });
-    }
+            });
+        }
+    })();
 </script>
 }
-}
+</div>

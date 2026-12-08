@@ -24,6 +24,10 @@ builder.Services.AddHttpClient<ICmsApiClient, CmsApiClient>(client =>
 }).ConfigurePrimaryHttpMessageHandler(() =>
 {
     var handler = new HttpClientHandler();
+    if (Uri.TryCreate(apiBaseUrl, UriKind.Absolute, out var apiUri) && apiUri.IsLoopback)
+    {
+        handler.UseProxy = false;
+    }
     if (builder.Environment.IsDevelopment())
     {
         handler.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
