@@ -1,16 +1,70 @@
+@using System.Text.Json
 @model List<CMS.Models.Timetable.TimetableSlotDto>
 @{
     ViewData["Title"] = "My Schedule";
     ViewData["Breadcrumb"] = "Portal / My Schedule";
     string DayName(byte d) => d switch { 1 => "Monday", 2 => "Tuesday", 3 => "Wednesday", 4 => "Thursday", 5 => "Friday", 6 => "Saturday", 7 => "Sunday", _ => $"Day {d}" };
-    var grouped = Model.OrderBy(s => s.DayOfWeek).ThenBy(s => s.PeriodNo).GroupBy(s => s.DayOfWeek).ToList();
+    byte todayDow = DateTime.Now.DayOfWeek == DayOfWeek.Sunday ? (byte)7 : (byte)DateTime.Now.DayOfWeek;
+    var todaySlots = Model.Where(s => s.DayOfWeek == todayDow).OrderBy(s => s.PeriodNo).ToList();
+
+    var weekdayCount = Model.Count(s => s.DayOfWeek >= 1 && s.DayOfWeek <= 5);
+    var weekendCount = Model.Count(s => s.DayOfWeek >= 6);
+
+    var tlRows = Enumerable.Range(1, 7).Select(d => new
+    {
+        id = d.ToString(),
+        label = DayName((byte)d),
+        isWeekend = d >= 6
+    }).ToList();
+
+    var tlSlots = new List<object>();
+    foreach (var s in Model)
+    {
+        var dur = Math.Max(30, (int)(s.EndTime - s.StartTime).TotalMinutes);
+        var isLab = s.CourseCode.EndsWith("L", StringComparison.OrdinalIgnoreCase) || s.CourseName.Contains("Lab", StringComparison.OrdinalIgnoreCase);
+        var cat = s.DayOfWeek >= 6 ? "weekend" : (isLab ? "lab" : "class");
+        tlSlots.Add(new
+        {
+            id = $"slot-{s.EntryId}-{s.DayOfWeek}-{s.PeriodNo}",
+            rowId = s.DayOfWeek.ToString(),
+            startTime = s.StartTime.ToString(@"hh\:mm"),
+            duration = dur,
+            title = $"{s.CourseCode} · {s.CourseName}",
+            subtitle = $"{s.FacultyName} · Room {s.RoomCode}",
+            category = cat
+        });
+    }
+    // Add standard Weekday Break window (Mon–Fri)
+    for (int d = 1; d <= 5; d++)
+    {
+        tlSlots.Add(new
+        {
+            id = $"break-{d}",
+            rowId = d.ToString(),
+            startTime = "12:30",
+            duration = 45,
+            title = "Lunch & Recess Break",
+            subtitle = "45 min · Campus Break",
+            category = "break"
+        });
+    }
+
+    var tlPayload = JsonSerializer.Serialize(new
+    {
+        startHour = 8,
+        endHour = 18,
+        columnWidth = 150,
+        editable = false,
+        rows = tlRows,
+        slots = tlSlots
+    });
 }
 
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold">My Weekly Schedule</h1>
-            <p class="text-sm text-[var(--cms-text-muted)]">Your assigned class timetable, periods, faculty, and rooms.</p>
+            <p class="text-sm text-[var(--cms-text-muted)]">Interactive timeline breakdown across Weekdays (Classes &amp; Labs), Break windows, and Weekends.</p>
         </div>
         <div class="flex gap-2">
             <a asp-action="Academics" class="cms-btn-secondary text-xs">Whole Academic Record</a>
@@ -23,40 +77,91 @@
         @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Schedule")))
     }
 
-    @if (!grouped.Any())
-    {
-        <div class="cms-card p-6 text-sm text-[var(--cms-text-muted)]">No timetable slots are currently scheduled for your account.</div>
-    }
-    else
-    {
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            @foreach (var day in grouped)
-            {
-                <div class="cms-card overflow-hidden">
-                    <div class="px-5 py-3 border-b font-semibold text-sm flex items-center justify-between" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
-                        <span>@DayName(day.Key)</span>
-                        <span class="text-xs text-[var(--cms-text-muted)]">@day.Count() classes</span>
-                    </div>
-                    <div class="divide-y" style="border-color: var(--cms-border);">
-                        @foreach (var s in day)
-                        {
-                            <div class="px-5 py-3 flex items-center justify-between gap-3 text-sm">
-                                <div>
-                                    <div>
-                                        <span class="cms-mono text-xs font-bold" style="color: var(--cms-primary);">@s.CourseCode</span>
-                                        <span class="font-semibold ml-1">@s.CourseName</span>
-                                    </div>
-                                    <div class="text-xs text-[var(--cms-text-muted)] mt-0.5">@s.FacultyName · @s.ProgramCode Sem @s.SemesterNo @s.SectionName · Room @s.RoomCode</div>
-                                </div>
-                                <div class="text-right shrink-0">
-                                    <div class="cms-mono text-xs font-semibold">P@(s.PeriodNo)</div>
-                                    <div class="cms-mono text-[11px] tabular-nums text-[var(--cms-text-muted)]">@s.StartTime.ToString(@"hh\:mm")–@s.EndTime.ToString(@"hh\:mm")</div>
-                                </div>
-                            </div>
-                        }
-                    </div>
-                </div>
-            }
+    <!-- Schedule Breakdown Summary -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="cms-card p-4 flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl grid place-items-center shrink-0" style="background: rgba(59, 130, 246, 0.14); color: #3b82f6;">
+                <i data-lucide="calendar-check" class="w-5 h-5"></i>
+            </span>
+            <div>
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Weekdays (Mon–Fri)</div>
+                <div class="text-xl font-bold tabular-nums">@weekdayCount Classes</div>
+            </div>
         </div>
-    }
+        <div class="cms-card p-4 flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl grid place-items-center shrink-0" style="background: rgba(168, 85, 247, 0.14); color: #a855f7;">
+                <i data-lucide="coffee" class="w-5 h-5"></i>
+            </span>
+            <div>
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Daily Break</div>
+                <div class="text-xl font-bold tabular-nums">12:30 – 13:15</div>
+            </div>
+        </div>
+        <div class="cms-card p-4 flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl grid place-items-center shrink-0" style="background: rgba(245, 158, 11, 0.14); color: #f59e0b;">
+                <i data-lucide="sun" class="w-5 h-5"></i>
+            </span>
+            <div>
+                <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Weekends (Sat–Sun)</div>
+                <div class="text-xl font-bold tabular-nums">@(weekendCount > 0 ? $"{weekendCount} Sessions" : "Off / Self-Study")</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Interactive Timeline (timeline.tsx port) -->
+    <div class="cms-card p-5 cms-timeline-shell" data-cms-timeline>
+        <script type="application/json">@Html.Raw(tlPayload)</script>
+        <div class="cms-timeline-controls">
+            <div class="cms-timeline-legend">
+                <span class="cms-timeline-legend__item"><span class="cms-timeline-legend__dot" style="background:#3b82f6;"></span> Weekday Class</span>
+                <span class="cms-timeline-legend__item"><span class="cms-timeline-legend__dot" style="background:#10b981;"></span> Lab / Practical</span>
+                <span class="cms-timeline-legend__item"><span class="cms-timeline-legend__dot" style="background:#a855f7;"></span> Break</span>
+                <span class="cms-timeline-legend__item"><span class="cms-timeline-legend__dot" style="background:#f59e0b;"></span> Weekend</span>
+            </div>
+            <div class="cms-timeline-zoom">
+                <span class="text-xs font-medium text-[var(--cms-text-muted)]">Zoom</span>
+                <input type="range" min="50" max="100" step="1" value="100" class="cms-timeline-slider" data-tl-zoom aria-label="Timeline zoom level" />
+                <span class="text-xs cms-mono font-semibold w-10 text-right" data-tl-zoom-label>100%</span>
+            </div>
+        </div>
+        <div class="cms-timeline-grid-wrap" data-tl-grid-wrap>
+            <div class="cms-timeline-container" data-tl-container></div>
+        </div>
+    </div>
+
+    <!-- Current Day's Routine Only -->
+    <div class="cms-card overflow-hidden">
+        <div class="px-5 py-3.5 border-b font-semibold text-sm flex items-center justify-between" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+            <span class="flex items-center gap-2">
+                <i data-lucide="calendar-days" class="w-4 h-4 text-[var(--cms-primary)]"></i>
+                Today's Routine — @DayName(todayDow)
+            </span>
+            <span class="text-xs text-[var(--cms-text-muted)]">@todaySlots.Count @(todaySlots.Count == 1 ? "class" : "classes")</span>
+        </div>
+        @if (!todaySlots.Any())
+        {
+            <div class="p-6 text-sm text-[var(--cms-text-muted)]">No classes scheduled for today (@DayName(todayDow)).</div>
+        }
+        else
+        {
+            <div class="divide-y" style="border-color: var(--cms-border);">
+                @foreach (var s in todaySlots)
+                {
+                    <div class="px-5 py-3 flex items-center justify-between gap-3 text-sm">
+                        <div>
+                            <div>
+                                <span class="cms-mono text-xs font-bold" style="color: var(--cms-primary);">@s.CourseCode</span>
+                                <span class="font-semibold ml-1">@s.CourseName</span>
+                            </div>
+                            <div class="text-xs text-[var(--cms-text-muted)] mt-0.5">@s.FacultyName · @s.ProgramCode Sem @s.SemesterNo @s.SectionName · Room @s.RoomCode</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="cms-mono text-xs font-semibold">P@(s.PeriodNo)</div>
+                            <div class="cms-mono text-[11px] tabular-nums text-[var(--cms-text-muted)]">@s.StartTime.ToString(@"hh\:mm")–@s.EndTime.ToString(@"hh\:mm")</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
 </div>

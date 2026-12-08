@@ -729,6 +729,35 @@ BEGIN
 
         COMMIT TRANSACTION;
 
+        -- Notify requesting student/parent of the decision
+        DECLARE @ReqUserId INT;
+        DECLARE @StuUserId INT;
+        SELECT @ReqUserId = r.RequestedByUserId, @StuUserId = u.UserId
+        FROM CMS.ProfileUpdateRequests r
+        LEFT JOIN CMS.Users u ON u.LinkedEntityType = 'Student' AND u.LinkedEntityId = r.StudentId AND u.isDeleted = 0 AND u.IsActive = 1
+        WHERE r.RequestId = @RequestId;
+
+        INSERT INTO CMS.Notifications (TenantId, UserId, Channel, Title, [Message], DedupeKey, Status, createdBy, createdAt, logs, correlationId)
+        SELECT DISTINCT
+            @TenantId,
+            target.UserId,
+            'InApp',
+            CONCAT(N'Request ', @Decision, N': ', @FieldName),
+            LEFT(CONCAT(N'Your request to change ', @FieldName, N' to "', @NewValue, N'" was ', LOWER(@Decision), CASE WHEN NULLIF(LTRIM(RTRIM(@ReviewRemarks)), N'') IS NOT NULL THEN CONCAT(N' - Remarks: ', @ReviewRemarks) ELSE N'' END), 1000),
+            CONCAT(N'PUR-DEC:', @RequestId, N':', target.UserId),
+            'Sent',
+            @ActingUserName,
+            @Now,
+            N'Profile update decision notification',
+            @CorrelationId
+        FROM (VALUES (@ReqUserId), (@StuUserId)) AS target(UserId)
+        WHERE target.UserId IS NOT NULL;
+
+        -- Mark admin request notifications for this item as read
+        UPDATE CMS.Notifications
+        SET ReadOn = COALESCE(ReadOn, @Now), updatedBy = @ActingUserName, updatedAt = @Now
+        WHERE DedupeKey LIKE CONCAT(N'PUR:', @RequestId, N':%') AND isDeleted = 0;
+
         SELECT RequestId, StudentId, FieldName, Status, ReviewedBy, ReviewedOn, ReviewRemarks, rowVersion
         FROM CMS.ProfileUpdateRequests
         WHERE RequestId = @RequestId;
@@ -1250,6 +1279,52 @@ BEGIN
         RETURN;
     END
 
+    IF @Action = 'Delete'
+    BEGIN
+        IF @RequestId IS NULL OR @RequestId <= 0
+            THROW 50004, 'RequestId is required.', 1;
+
+        DECLARE @DelStudentId INT;
+        DECLARE @DelRequestedBy INT;
+        DECLARE @DelStatus VARCHAR(20);
+        SELECT @DelStudentId = r.StudentId, @DelRequestedBy = r.RequestedByUserId, @DelStatus = r.Status
+        FROM CMS.ProfileUpdateRequests r
+        WHERE r.RequestId = @RequestId AND r.isDeleted = 0;
+
+        IF @DelStatus IS NULL
+            THROW 50001, 'Profile update request not found.', 1;
+
+        DECLARE @DelLinkedStuId INT = (
+            SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND LinkedEntityType = 'Student' AND isDeleted = 0
+        );
+        IF NOT (
+            @RequestingRole IN ('SA','RG')
+            OR @DelRequestedBy = @RequestingUserId
+            OR (@RequestingRole = 'STU' AND @DelStudentId = @DelLinkedStuId)
+            OR (@RequestingRole = 'PAR' AND EXISTS (
+                SELECT 1 FROM CMS.StudentGuardians sg
+                JOIN CMS.Guardians g ON g.GuardianId = sg.GuardianId
+                WHERE sg.StudentId = @DelStudentId AND g.UserId = @RequestingUserId AND sg.isDeleted = 0 AND g.isDeleted = 0
+            ))
+        )
+            THROW 50003, 'Forbidden: cannot delete this profile update request.', 1;
+
+        IF @DelStatus <> 'Pending'
+            THROW 50004, 'Only Pending requests can be deleted.', 1;
+
+        DECLARE @DelNow DATETIME2(0) = SYSUTCDATETIME();
+        UPDATE CMS.ProfileUpdateRequests
+        SET isDeleted = 1, updatedBy = @ActingUserName, updatedAt = @DelNow, logs = N'Deleted by requester'
+        WHERE RequestId = @RequestId AND isDeleted = 0;
+
+        -- Remove pending approval notifications from admin bell/list automatically
+        UPDATE CMS.Notifications
+        SET isDeleted = 1, updatedBy = @ActingUserName, updatedAt = @DelNow, logs = N'Profile update request cancelled'
+        WHERE DedupeKey LIKE CONCAT(N'PUR:', @RequestId, N':%') AND isDeleted = 0;
+
+        RETURN;
+    END
+
     IF @StudentId IS NULL
         THROW 50004, 'StudentId is required.', 1;
 
@@ -1335,7 +1410,7 @@ BEGIN
             u.UserId,
             'InApp',
             CONCAT(N'Approval Request: ', @FieldName),
-            LEFT(CONCAT(COALESCE(@StuLabel, N'A student'), N' requested to change ', @FieldName, N' to "', @NewValue, N'"', CASE WHEN NULLIF(LTRIM(RTRIM(@Reason)), N'') IS NOT NULL THEN CONCAT(N' — Reason: ', @Reason) ELSE N'' END), 1000),
+            LEFT(CONCAT(COALESCE(@StuLabel, N'A student'), N' requested to change ', @FieldName, N' to "', @NewValue, N'"', CASE WHEN NULLIF(LTRIM(RTRIM(@Reason)), N'') IS NOT NULL THEN CONCAT(N' - Reason: ', @Reason) ELSE N'' END), 1000),
             CONCAT(N'PUR:', @RequestId, N':', u.UserId),
             'Sent',
             @ActingUserName,

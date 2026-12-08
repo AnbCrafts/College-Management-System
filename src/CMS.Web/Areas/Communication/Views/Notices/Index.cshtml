@@ -25,45 +25,209 @@
                     </div>
                 </form>
             }
-            @foreach (var n in notices.Items)
-            {
-                <div class="p-3 rounded border text-sm" style="border-color: var(--cms-border);">
-                    <div class="font-semibold">@n.Title</div>
-                    <div class="text-xs text-[var(--cms-text-muted)] mt-1">@n.Body</div>
-                    @if (!string.IsNullOrWhiteSpace(n.AttachmentPath))
-                    {
-                        <div class="text-[11px] mt-1 cms-mono text-[var(--cms-primary)]">Attachment: @n.AttachmentPath</div>
-                    }
+            <div class="animated-list" data-animated-list tabindex="0">
+                <div class="animated-list__viewport">
+                    <div class="animated-list__track">
+                        @foreach (var n in notices.Items)
+                        {
+                            <div class="animated-list__item">
+                                <div class="animated-list__lead"><i data-lucide="megaphone" class="w-4 h-4"></i></div>
+                                <div class="animated-list__text">
+                                    <div class="animated-list__title">@n.Title</div>
+                                    <div class="animated-list__desc">@n.Body</div>
+                                    @if (!string.IsNullOrWhiteSpace(n.AttachmentPath))
+                                    {
+                                        <div class="text-[11px] mt-1 cms-mono text-[var(--cms-primary)]">Attachment: @n.AttachmentPath</div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
                 </div>
-            }
+            </div>
         </div>
         <div class="cms-card p-5 space-y-3">
             <h2 class="text-base font-semibold">Academic Events (@events.Count)</h2>
-            @foreach (var ev in events)
-            {
-                <div class="p-3 rounded border text-sm flex justify-between" style="border-color: var(--cms-border);">
-                    <div><div class="font-semibold">@ev.Title</div><div class="text-xs text-[var(--cms-text-muted)]">@ev.Audience</div></div>
-                    <span class="text-xs tabular-nums">@ev.StartOn.ToString("dd-MMM-yyyy")</span>
+            <div class="animated-list" data-animated-list tabindex="0">
+                <div class="animated-list__viewport">
+                    <div class="animated-list__track">
+                        @foreach (var ev in events)
+                        {
+                            <div class="animated-list__item">
+                                <div class="animated-list__lead"><i data-lucide="calendar-days" class="w-4 h-4"></i></div>
+                                <div class="animated-list__text">
+                                    <div class="animated-list__title">@ev.Title</div>
+                                    <div class="animated-list__desc">@ev.Audience</div>
+                                </div>
+                                <div class="animated-list__meta">@ev.StartOn.ToString("dd-MMM-yyyy")</div>
+                            </div>
+                        }
+                    </div>
                 </div>
-            }
+            </div>
         </div>
     </div>
 
-    <div class="cms-card p-5 space-y-3">
-        <div class="flex items-center justify-between">
-            <h2 class="text-base font-semibold">My In-App Notifications (@notifications.Count)</h2>
-            <form asp-action="ReadAll" method="post">@Html.AntiForgeryToken()<button class="cms-btn-secondary !h-8 !px-3 !text-xs">Mark All Read</button></form>
-        </div>
-        @foreach (var nf in notifications)
-        {
-            <div class="p-3 rounded border flex items-center justify-between gap-2 text-sm @(nf.ReadOn.HasValue ? "opacity-60" : "")" style="border-color: var(--cms-border);">
-                <div><div class="font-medium">@nf.Title</div><div class="text-xs text-[var(--cms-text-muted)]">@nf.Message</div></div>
-                @if (!nf.ReadOn.HasValue)
-                {
-                    <form asp-action="MarkRead" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@nf.NotificationId" /><button class="cms-btn-secondary !h-7 !px-2 !text-xs">Mark Read</button></form>
-                }
-            </div>
+    <div class="cms-card p-5 space-y-3" id="inapp-notifications-card">
+        @{
+            var unreadCount = notifications.Count(n => !n.ReadOn.HasValue);
+            var isApprover = User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG");
         }
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <h2 class="text-base font-semibold">My In-App Notifications (<span id="nfUnreadCount">@unreadCount</span> Unread)</h2>
+                <div class="inline-flex rounded-lg border p-0.5 text-xs" style="border-color: var(--cms-border);">
+                    <button type="button" id="nfModeUnread" class="px-2.5 py-1 rounded-md font-semibold cursor-pointer transition" style="background: var(--cms-primary); color: var(--cms-on-primary);">Unread</button>
+                    <button type="button" id="nfModeAll" class="px-2.5 py-1 rounded-md font-medium cursor-pointer transition" style="color: var(--cms-text-muted);">All (@notifications.Count)</button>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="flex flex-wrap gap-1 text-xs" id="nfRoleFilters">
+                    <button type="button" data-nf-filter="all" class="nf-filter-btn px-2.5 py-1 rounded-full border font-semibold cursor-pointer" style="border-color: var(--cms-primary); background: var(--cms-primary-soft); color: var(--cms-primary);">All</button>
+                    <button type="button" data-nf-filter="student" class="nf-filter-btn px-2.5 py-1 rounded-full border font-medium cursor-pointer" style="border-color: var(--cms-border); color: var(--cms-text-muted);">Student</button>
+                    <button type="button" data-nf-filter="faculty" class="nf-filter-btn px-2.5 py-1 rounded-full border font-medium cursor-pointer" style="border-color: var(--cms-border); color: var(--cms-text-muted);">Faculty</button>
+                    <button type="button" data-nf-filter="parent" class="nf-filter-btn px-2.5 py-1 rounded-full border font-medium cursor-pointer" style="border-color: var(--cms-border); color: var(--cms-text-muted);">Parent</button>
+                    <button type="button" data-nf-filter="general" class="nf-filter-btn px-2.5 py-1 rounded-full border font-medium cursor-pointer" style="border-color: var(--cms-border); color: var(--cms-text-muted);">General</button>
+                </div>
+                <form asp-action="ReadAll" method="post">@Html.AntiForgeryToken()<button class="cms-btn-secondary !h-8 !px-3 !text-xs">Mark All Read</button></form>
+            </div>
+        </div>
+
+        <div id="nfBoxViewport" class="h-[340px] overflow-y-auto pr-1 space-y-2 border rounded-xl p-3" style="border-color: var(--cms-border);">
+            @foreach (var nf in notifications)
+            {
+                var txt = ((nf.Title ?? "") + " " + (nf.Message ?? "")).ToLowerInvariant();
+                var cat = txt.Contains("faculty") || txt.Contains("leave") || txt.Contains("staff") ? "faculty"
+                    : txt.Contains("parent") || txt.Contains("guardian") ? "parent"
+                    : (txt.Contains("approval request") || txt.Contains("enr-") || txt.Contains("student") || txt.Contains("request approved") || txt.Contains("request rejected")) ? "student"
+                    : "general";
+                var targetUrl = (nf.Title ?? "").StartsWith("Approval Request", StringComparison.OrdinalIgnoreCase) && isApprover
+                    ? "/Portal/StudentPortal#approval-queue"
+                    : ((nf.Title ?? "").StartsWith("Request ", StringComparison.OrdinalIgnoreCase) ? "/Account/Profile#change-request" : "/Communication/Notices");
+                <div class="nf-item p-3 rounded-xl border flex items-center justify-between gap-3 transition hover:border-sky-400/50 @(nf.ReadOn.HasValue ? "opacity-65" : "")"
+                     data-nf-read="@(nf.ReadOn.HasValue ? "1" : "0")"
+                     data-nf-cat="@cat"
+                     style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                    <form asp-action="MarkRead" method="post" class="flex-1 min-w-0 text-left">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@nf.NotificationId" />
+                        <input type="hidden" name="redirectUrl" value="@targetUrl" />
+                        <button type="submit" class="w-full text-left flex items-start gap-3 cursor-pointer group">
+                            <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5" style="background: var(--cms-primary-soft); color: var(--cms-primary);">
+                                <i data-lucide="bell" class="w-4 h-4"></i>
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="flex items-center gap-2">
+                                    <span class="text-xs font-semibold group-hover:underline truncate">@nf.Title</span>
+                                    <span class="text-[10px] px-1.5 py-0.5 rounded uppercase font-semibold" style="background: var(--cms-surface); color: var(--cms-text-muted); border: 1px solid var(--cms-border);">@cat</span>
+                                </span>
+                                <span class="block text-xs mt-0.5 break-words" style="color: var(--cms-text-muted);">@nf.Message</span>
+                            </span>
+                        </button>
+                    </form>
+                    @if (!nf.ReadOn.HasValue)
+                    {
+                        <form asp-action="MarkRead" method="post" class="shrink-0">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@nf.NotificationId" /><button class="cms-btn-secondary !h-7 !px-2.5 !text-xs">Mark Read</button></form>
+                    }
+                    else
+                    {
+                        <span class="text-[11px] px-2 py-0.5 rounded-full shrink-0" style="color: var(--cms-text-muted);">Read</span>
+                    }
+                </div>
+            }
+            <div id="nfEmptyState" class="hidden h-full flex flex-col items-center justify-center text-center py-12 text-xs" style="color: var(--cms-text-muted);">
+                <i data-lucide="check-circle-2" class="w-7 h-7 mb-2 opacity-60"></i>
+                <p class="font-semibold">All caught up!</p>
+                <p class="mt-0.5">No notifications match this filter.</p>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-between text-xs pt-1" style="color: var(--cms-text-muted);">
+            <span id="nfPageInfo">Showing 0 of 0</span>
+            <div class="flex items-center gap-1.5">
+                <button type="button" id="nfPrevBtn" class="cms-btn-secondary !h-7 !px-2.5 !text-xs disabled:opacity-40">Prev</button>
+                <button type="button" id="nfNextBtn" class="cms-btn-secondary !h-7 !px-2.5 !text-xs disabled:opacity-40">Next</button>
+            </div>
+        </div>
+
+        <script>
+            (function () {
+                var items = Array.prototype.slice.call(document.querySelectorAll('#nfBoxViewport .nf-item'));
+                var emptyEl = document.getElementById('nfEmptyState');
+                var pageInfo = document.getElementById('nfPageInfo');
+                var prevBtn = document.getElementById('nfPrevBtn');
+                var nextBtn = document.getElementById('nfNextBtn');
+                var modeUnread = document.getElementById('nfModeUnread');
+                var modeAll = document.getElementById('nfModeAll');
+                var filterBtns = Array.prototype.slice.call(document.querySelectorAll('.nf-filter-btn'));
+
+                var showRead = false;
+                var catFilter = 'all';
+                var page = 1;
+                var pageSize = 5;
+
+                function apply() {
+                    var matched = items.filter(function (el) {
+                        var isRead = el.getAttribute('data-nf-read') === '1';
+                        var cat = el.getAttribute('data-nf-cat');
+                        if (!showRead && isRead) return false;
+                        if (catFilter !== 'all' && cat !== catFilter) return false;
+                        return true;
+                    });
+
+                    var total = matched.length;
+                    var totalPages = Math.max(1, Math.ceil(total / pageSize));
+                    if (page > totalPages) page = totalPages;
+                    var start = (page - 1) * pageSize;
+                    var end = start + pageSize;
+
+                    items.forEach(function (el) { el.style.display = 'none'; });
+                    matched.forEach(function (el, idx) {
+                        if (idx >= start && idx < end) el.style.display = 'flex';
+                    });
+
+                    if (emptyEl) emptyEl.classList.toggle('hidden', total > 0);
+                    if (pageInfo) pageInfo.textContent = total === 0
+                        ? '0 notifications'
+                        : 'Page ' + page + ' of ' + totalPages + ' (' + total + ' total)';
+                    if (prevBtn) prevBtn.disabled = page <= 1;
+                    if (nextBtn) nextBtn.disabled = page >= totalPages;
+                }
+
+                if (modeUnread && modeAll) {
+                    modeUnread.addEventListener('click', function () {
+                        showRead = false; page = 1;
+                        modeUnread.style.background = 'var(--cms-primary)'; modeUnread.style.color = 'var(--cms-on-primary)';
+                        modeAll.style.background = 'transparent'; modeAll.style.color = 'var(--cms-text-muted)';
+                        apply();
+                    });
+                    modeAll.addEventListener('click', function () {
+                        showRead = true; page = 1;
+                        modeAll.style.background = 'var(--cms-primary)'; modeAll.style.color = 'var(--cms-on-primary)';
+                        modeUnread.style.background = 'transparent'; modeUnread.style.color = 'var(--cms-text-muted)';
+                        apply();
+                    });
+                }
+
+                filterBtns.forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        catFilter = btn.getAttribute('data-nf-filter') || 'all';
+                        page = 1;
+                        filterBtns.forEach(function (b) {
+                            var active = b === btn;
+                            b.style.borderColor = active ? 'var(--cms-primary)' : 'var(--cms-border)';
+                            b.style.background = active ? 'var(--cms-primary-soft)' : 'transparent';
+                            b.style.color = active ? 'var(--cms-primary)' : 'var(--cms-text-muted)';
+                        });
+                        apply();
+                    });
+                });
+
+                if (prevBtn) prevBtn.addEventListener('click', function () { if (page > 1) { page--; apply(); } });
+                if (nextBtn) nextBtn.addEventListener('click', function () { page++; apply(); });
+                apply();
+            })();
+        </script>
     </div>
 
     @if (templates is not null)

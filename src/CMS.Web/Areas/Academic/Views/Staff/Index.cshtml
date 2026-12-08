@@ -17,7 +17,7 @@
     <div class="cms-card overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Department</th><th class="px-4 py-3">Designation</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Department</th><th class="px-4 py-3">Designation</th><th class="px-4 py-3 text-right">Schedule</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
                     @foreach (var f in Model.Items)
                     {
@@ -26,6 +26,7 @@
                             <td class="px-4 py-3 font-medium">@f.FirstName @f.LastName <div class="text-xs text-[var(--cms-text-muted)]">@f.Email</div></td>
                             <td class="px-4 py-3">@f.DepartmentName</td>
                             <td class="px-4 py-3">@f.Designation</td>
+                            <td class="px-4 py-3 text-right"><a asp-controller="Timetable" asp-action="Index" asp-route-employeeId="@f.EmployeeId" class="cms-btn-secondary !h-7 !px-2.5 !text-xs">Schedule</a></td>
                         </tr>
                     }
                 </tbody>

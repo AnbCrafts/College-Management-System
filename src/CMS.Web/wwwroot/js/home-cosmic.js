@@ -93,6 +93,19 @@
         updateLaptop();
         window.addEventListener('scroll', updateLaptop, { passive: true });
         window.addEventListener('resize', updateLaptop, { passive: true });
+
+        // Smooth scroll for hero/footer anchor links
+        document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
+            anchor.addEventListener('click', function (e) {
+                var id = anchor.getAttribute('href');
+                if (!id || id.length < 2) return;
+                var target = document.querySelector(id);
+                if (target) {
+                    e.preventDefault();
+                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            });
+        });
     }
 
     function initCosmicParticles() {

@@ -59,7 +59,7 @@ public sealed class PortalController : ControllerBase
     }
 
     [HttpGet("profile-updates/queue")]
-    [Authorize(Roles = "SA,RG")]
+    [Authorize(Roles = "SA,RG,MG")]
     public async Task<ActionResult<ApiResponse<PagedResult<ProfileUpdateRequestDto>>>> ListQueue([FromQuery] string? status = "Pending", [FromQuery] PagedRequest? paging = null, CancellationToken ct = default) =>
         Ok(ApiResponse<PagedResult<ProfileUpdateRequestDto>>.Ok(
             await _portal.ListProfileUpdateQueueAsync(status, paging ?? new PagedRequest(), User.GetUserId(), User.GetPrimaryRole(), ct),
@@ -67,10 +67,17 @@ public sealed class PortalController : ControllerBase
             HttpContext.GetTraceId()));
 
     [HttpPatch("profile-updates/{id:int}/decision")]
-    [Authorize(Roles = "SA,RG")]
+    [Authorize(Roles = "SA,RG,MG")]
     public async Task<ActionResult<ApiResponse>> DecideProfileUpdate(int id, [FromBody] DecideProfileUpdateRequestDto request, CancellationToken ct)
     {
         await _portal.DecideProfileUpdateAsync(id, request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
         return Ok(ApiResponse.Ok($"Profile update request {request.Decision}.", HttpContext.GetTraceId()));
+    }
+
+    [HttpDelete("profile-updates/{id:int}")]
+    public async Task<ActionResult<ApiResponse>> DeleteProfileUpdate(int id, CancellationToken ct)
+    {
+        await _portal.DeleteProfileUpdateAsync(id, User.GetUserId(), User.GetPrimaryRole(), User.GetUserName(), ct);
+        return Ok(ApiResponse.Ok("Profile update request deleted.", HttpContext.GetTraceId()));
     }
 }

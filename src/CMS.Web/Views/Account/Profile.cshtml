@@ -40,37 +40,50 @@
 
     @if (Model != null)
     {
-        <div class="cms-card p-6 space-y-5">
-            <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-5" style="border-color: var(--cms-border);">
-                <div class="flex items-center gap-4">
-                    @if (!string.IsNullOrWhiteSpace(photoDoc))
-                    {
-                        <img src="@Url.Action("FilePreview", "Account", new { area = "", key = photoDoc })"
-                             alt="@fullName"
-                             class="w-16 h-16 rounded-full object-cover border" style="border-color: var(--cms-border);" />
-                    }
-                    else
-                    {
-                        <div class="w-16 h-16 rounded-full flex items-center justify-center text-lg font-bold shrink-0"
-                             style="background: var(--cms-primary-soft); color: var(--cms-primary);">
-                            @(string.IsNullOrEmpty(initials) ? "U" : initials)
+        <div class="grid grid-cols-1 xl:grid-cols-[290px_1fr] gap-6 items-start">
+            <!-- React Bits ProfileCard-JS-CSS (3D Tilt + Holographic Sheen) -->
+            <div class="profile-card mx-auto xl:mx-0" data-profile-card>
+                <div class="profile-card__body">
+                    <div class="profile-card__tile">
+                        @if (!string.IsNullOrWhiteSpace(photoDoc))
+                        {
+                            <img src="@Url.Action("FilePreview", "Account", new { area = "", key = photoDoc })"
+                                 alt="@fullName" class="profile-card__avatar-img" />
+                        }
+                        else
+                        {
+                            <span class="profile-card__avatar-initials">@(string.IsNullOrEmpty(initials) ? "U" : initials)</span>
+                        }
+                        <div class="profile-card__sheen"></div>
+                        <div class="profile-card__holo"></div>
+                        <div class="profile-card__scrim">
+                            <div class="profile-card__name">@fullName</div>
+                            <div class="profile-card__role">@(string.Join(" · ", Model.Roles.Select(r => r.RoleName)))</div>
                         </div>
-                    }
+                    </div>
+                    <div class="profile-card__footer">
+                        <span class="profile-card__handle">@@@(Model.UserName)</span>
+                        <span class="profile-card__badge">@(Model.IsActive ? "Active" : "Inactive")</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="cms-card p-6 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-5" style="border-color: var(--cms-border);">
                     <div>
                         <h2 class="text-lg font-bold">@fullName</h2>
                         <div class="text-xs text-[var(--cms-text-muted)] cms-mono">@@@Model.UserName · @(s360?.Profile.EnrolmentNo ?? Model.TenantSlug)</div>
                     </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        @foreach (var r in Model.Roles)
+                        {
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold cms-mono" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@r.RoleCode — @r.RoleName</span>
+                        }
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold" style="background: @(Model.IsActive ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(Model.IsActive ? "var(--cms-success)" : "var(--cms-error)");">
+                            @(Model.IsActive ? "Active" : "Inactive")
+                        </span>
+                    </div>
                 </div>
-                <div class="flex flex-wrap gap-1.5">
-                    @foreach (var r in Model.Roles)
-                    {
-                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold cms-mono" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@r.RoleCode — @r.RoleName</span>
-                    }
-                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold" style="background: @(Model.IsActive ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(Model.IsActive ? "var(--cms-success)" : "var(--cms-error)");">
-                        @(Model.IsActive ? "Active" : "Inactive")
-                    </span>
-                </div>
-            </div>
 
             @if (isStudent)
             {
@@ -127,6 +140,7 @@
                     <div class="font-semibold tabular-nums mt-1">@(Model.LastLoginOn?.ToLocalTime().ToString("dd-MMM-yyyy HH:mm") ?? "—")</div>
                 </div>
             </div>
+        </div>
         </div>
     }
 
@@ -218,7 +232,10 @@
                 <button type="submit" class="cms-btn-primary">Submit Request to Admin</button>
             </form>
 
-            @if (updates.Any())
+            @{
+                var pendingUpdates = updates.Where(x => string.Equals(x.Status, "Pending", StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+            @if (pendingUpdates.Any())
             {
                 <div class="overflow-x-auto pt-2">
                     <table class="w-full text-left border-collapse text-xs">
@@ -228,18 +245,25 @@
                                 <th class="px-3 py-2">Requested Value</th>
                                 <th class="px-3 py-2">Reason</th>
                                 <th class="px-3 py-2">Status</th>
-                                <th class="px-3 py-2">Admin Remarks</th>
+                                <th class="px-3 py-2 text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y" style="border-color: var(--cms-border);">
-                            @foreach (var u in updates)
+                            @foreach (var u in pendingUpdates)
                             {
                                 <tr>
                                     <td class="px-3 py-2 font-semibold cms-mono">@u.FieldName</td>
                                     <td class="px-3 py-2">@u.NewValue</td>
                                     <td class="px-3 py-2 text-[var(--cms-text-muted)]">@(u.Reason ?? "—")</td>
                                     <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">@u.Status</span></td>
-                                    <td class="px-3 py-2 text-[var(--cms-text-muted)]">@(u.ReviewRemarks ?? "—")</td>
+                                    <td class="px-3 py-2 text-right">
+                                        <form asp-area="Portal" asp-controller="StudentPortal" asp-action="DeleteProfileUpdate" method="post" class="inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@u.RequestId" />
+                                            <input type="hidden" name="returnUrl" value="/Account/Profile#change-request" />
+                                            <button type="submit" class="cms-btn-danger !h-7 !px-2.5 !text-xs">Delete</button>
+                                        </form>
+                                    </td>
                                 </tr>
                             }
                         </tbody>

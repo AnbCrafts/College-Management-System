@@ -83,8 +83,8 @@
     </div>
 }
 
-<div id="approval-queue" class="cms-card p-5 space-y-3 mt-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+<div id="approval-queue" class="cms-card p-5 space-y-4 mt-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-base font-semibold">
             @if (User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG"))
             {
@@ -92,9 +92,18 @@
             }
             else
             {
-                <span>Profile Update Requests (@updates.Count)</span>
+                <span>Profile Update Requests (@updates.Count(u => string.Equals(u.Status, "Pending", StringComparison.OrdinalIgnoreCase)))</span>
             }
         </h2>
+        @if (User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG"))
+        {
+            <div class="flex flex-wrap gap-1.5 text-xs" id="aqFilters">
+                <button type="button" data-aq-filter="all" class="aq-filter-btn px-2.5 py-1 rounded-full border font-semibold cursor-pointer" style="border-color: var(--cms-primary); background: var(--cms-primary-soft); color: var(--cms-primary);">All</button>
+                <button type="button" data-aq-filter="student" class="aq-filter-btn px-2.5 py-1 rounded-full border font-medium cursor-pointer" style="border-color: var(--cms-border); color: var(--cms-text-muted);">Student</button>
+                <button type="button" data-aq-filter="parent" class="aq-filter-btn px-2.5 py-1 rounded-full border font-medium cursor-pointer" style="border-color: var(--cms-border); color: var(--cms-text-muted);">Parent / Guardian</button>
+                <button type="button" data-aq-filter="faculty" class="aq-filter-btn px-2.5 py-1 rounded-full border font-medium cursor-pointer" style="border-color: var(--cms-border); color: var(--cms-text-muted);">Faculty</button>
+            </div>
+        }
     </div>
     @if (User.IsInRole("STU") || User.IsInRole("PAR"))
     {
@@ -106,29 +115,89 @@
             <input name="reason" placeholder="Reason" class="cms-input" />
             <button type="submit" class="cms-btn-primary">Submit Request</button>
         </form>
+        @foreach (var u in updates.Where(x => string.Equals(x.Status, "Pending", StringComparison.OrdinalIgnoreCase)))
+        {
+            <div class="p-3 rounded-lg border text-xs flex flex-wrap justify-between items-center gap-3" style="border-color: var(--cms-border);">
+                <span><strong class="cms-mono">@u.FieldName</strong> &rarr; @u.NewValue @(!string.IsNullOrWhiteSpace(u.Reason) ? $"({u.Reason})" : "")</span>
+                <form asp-action="DeleteProfileUpdate" method="post" class="inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@u.RequestId" />
+                    <button type="submit" class="cms-btn-danger !h-7 !px-2.5 !text-xs">Delete</button>
+                </form>
+            </div>
+        }
     }
     @if ((User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG")) && queue.Count == 0)
     {
         <p class="text-xs" style="color: var(--cms-text-muted);">No pending student profile update requests right now.</p>
     }
-    @foreach (var q in queue)
-    {
-        var qrv = q.RowVersion != null ? Convert.ToBase64String(q.RowVersion) : "";
-        <div class="p-3 rounded-lg border text-xs flex flex-wrap justify-between items-center gap-3" style="border-color: var(--cms-border);">
-            <div>
-                <div class="font-semibold">@q.StudentName (@q.EnrolmentNo) &mdash; <span class="cms-mono">@q.FieldName</span></div>
-                <div style="color: var(--cms-text-muted);">@(string.IsNullOrWhiteSpace(q.OldValue) ? "—" : q.OldValue) &rarr; <strong>@q.NewValue</strong> @(!string.IsNullOrWhiteSpace(q.Reason) ? $"({q.Reason})" : "")</div>
+    <div id="aqList" class="space-y-2.5">
+        @foreach (var q in queue)
+        {
+            var qrv = q.RowVersion != null ? Convert.ToBase64String(q.RowVersion) : "";
+            var isGuardian = q.FieldName.Contains("Guardian", StringComparison.OrdinalIgnoreCase);
+            var aqCat = isGuardian ? "parent" : "student";
+            <div class="aq-row p-3 rounded-lg border text-xs flex flex-wrap justify-between items-center gap-3"
+                 data-aq-cat="@aqCat"
+                 style="border-color: var(--cms-border);">
+                <div>
+                    <div class="font-semibold flex items-center gap-2">
+                        <span>@q.StudentName (@q.EnrolmentNo) &mdash; <span class="cms-mono">@q.FieldName</span></span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded uppercase" style="background: var(--cms-surface-2); color: var(--cms-text-muted);">@(isGuardian ? "Parent" : "Student")</span>
+                    </div>
+                    <div style="color: var(--cms-text-muted);">@(string.IsNullOrWhiteSpace(q.OldValue) ? "—" : q.OldValue) &rarr; <strong>@q.NewValue</strong> @(!string.IsNullOrWhiteSpace(q.Reason) ? $"({q.Reason})" : "")</div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <form asp-action="DecideProfileUpdate" method="post" class="inline-flex items-center gap-1.5">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@q.RequestId" />
+                        <input type="hidden" name="rowVersionBase64" value="@qrv" />
+                        <input name="reviewRemarks" placeholder="Remarks (required to reject)" class="cms-input !h-8 !text-xs w-48 aq-remarks" />
+                        <button type="submit" name="decision" value="Approved" class="cms-btn-primary !h-8 !px-3 !text-xs">Approve</button>
+                        <button type="submit" name="decision" value="Rejected" class="cms-btn-danger !h-8 !px-3 !text-xs aq-reject-btn">Reject</button>
+                    </form>
+                </div>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <form asp-action="DecideProfileUpdate" method="post" class="inline-flex items-center gap-1.5">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="id" value="@q.RequestId" />
-                    <input type="hidden" name="rowVersionBase64" value="@qrv" />
-                    <input name="reviewRemarks" placeholder="Remarks (required to reject)" class="cms-input !h-7 !text-xs w-44" />
-                    <button name="decision" value="Approved" class="cms-btn-primary !h-7 !px-3 !text-xs">Approve</button>
-                    <button name="decision" value="Rejected" class="cms-btn-danger !h-7 !px-3 !text-xs">Reject</button>
-                </form>
-            </div>
-        </div>
-    }
+        }
+        <p id="aqEmptyFilter" class="hidden text-xs py-4 text-center" style="color: var(--cms-text-muted);">No pending requests in this category.</p>
+    </div>
+
+    <script>
+        (function () {
+            var btns = Array.prototype.slice.call(document.querySelectorAll('.aq-filter-btn'));
+            var rows = Array.prototype.slice.call(document.querySelectorAll('#aqList .aq-row'));
+            var emptyEl = document.getElementById('aqEmptyFilter');
+            btns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var f = btn.getAttribute('data-aq-filter') || 'all';
+                    btns.forEach(function (b) {
+                        var active = b === btn;
+                        b.style.borderColor = active ? 'var(--cms-primary)' : 'var(--cms-border)';
+                        b.style.background = active ? 'var(--cms-primary-soft)' : 'transparent';
+                        b.style.color = active ? 'var(--cms-primary)' : 'var(--cms-text-muted)';
+                    });
+                    var shown = 0;
+                    rows.forEach(function (r) {
+                        var match = f === 'all' || r.getAttribute('data-aq-cat') === f;
+                        r.style.display = match ? 'flex' : 'none';
+                        if (match) shown++;
+                    });
+                    if (emptyEl) emptyEl.classList.toggle('hidden', shown > 0 || rows.length === 0);
+                });
+            });
+
+            document.querySelectorAll('.aq-reject-btn').forEach(function (btn) {
+                btn.addEventListener('click', function (e) {
+                    var form = btn.closest('form');
+                    var inp = form ? form.querySelector('.aq-remarks') : null;
+                    if (inp && !inp.value.trim()) {
+                        e.preventDefault();
+                        inp.focus();
+                        inp.style.borderColor = 'var(--cms-error, #dc2626)';
+                        inp.placeholder = 'Enter reason to reject!';
+                    }
+                });
+            });
+        })();
+    </script>
 </div>

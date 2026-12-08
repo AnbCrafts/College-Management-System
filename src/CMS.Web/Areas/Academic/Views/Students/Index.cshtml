@@ -22,14 +22,22 @@
     }
     else
     {
-        <div class="cms-card overflow-hidden">
+        <div class="cms-card ranked-list-card" data-ranked-list>
+            <div class="ranked-list__toolbar">
+                <div class="text-sm font-semibold">Students (@Model.TotalCount)</div>
+                <input type="search" data-ranked-search placeholder="Quick filter in table..." class="cms-input !h-8 !text-xs w-52" />
+            </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-sm">
-                    <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Enrolment / Roll</th><th class="px-4 py-3">Student</th><th class="px-4 py-3">Program · Sem</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
+                    <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Rank</th><th class="px-4 py-3">Enrolment / Roll</th><th class="px-4 py-3">Student</th><th class="px-4 py-3">Program · Sem</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
                     <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @{ int stuIdx = (Model.Page - 1) * Model.PageSize; }
                         @foreach (var s in Model.Items)
                         {
-                            <tr>
+                            stuIdx++;
+                            var rankCls = stuIdx <= 3 ? $"ranked-list__rank--{stuIdx}" : "";
+                            <tr data-ranked-row data-search-text="@s.EnrolmentNo @s.RollNo @s.FirstName @s.LastName @s.ProgramCode">
+                                <td class="px-4 py-3"><span class="ranked-list__rank @rankCls">#@stuIdx</span></td>
                                 <td class="px-4 py-3 cms-mono text-xs font-semibold">@s.EnrolmentNo <div class="text-[var(--cms-text-muted)]">@s.RollNo</div></td>
                                 <td class="px-4 py-3 font-medium">@s.FirstName @s.LastName <div class="text-xs text-[var(--cms-text-muted)]">@s.Email</div></td>
                                 <td class="px-4 py-3">@s.ProgramCode · Sem @s.CurrentSemesterNo (@s.SectionName)</td>

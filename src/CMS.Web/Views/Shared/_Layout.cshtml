@@ -73,6 +73,10 @@
     {
         <link rel="stylesheet" href="~/css/light-rays.css" asp-append-version="true" />
         <link rel="stylesheet" href="~/css/internal-shell.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/css/profile-card.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/css/animated-list.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/css/ranked-list.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/css/timeline.css" asp-append-version="true" />
     }
     @if (isRootSaas)
     {
@@ -90,7 +94,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 </head>
-<body class="min-h-screen flex flex-col antialiased" data-cms-landing="@(isLanding ? "true" : "false")" data-cms-saas-bg="@(!isAuth && !isLanding ? "true" : "false")">
+<body class="@(isAuth ? "h-screen overflow-hidden" : "min-h-screen") flex flex-col antialiased" data-cms-landing="@(isLanding ? "true" : "false")" data-cms-saas-bg="@(!isAuth && !isLanding ? "true" : "false")">
     @if (isAuth)
     {
         <div id="lightRaysHost" class="light-rays light-rays-host" aria-hidden="true">
@@ -117,7 +121,7 @@
         var shell3Title = string.Equals(rawTenant3, "AcademixOne Institute of Technology", StringComparison.OrdinalIgnoreCase)
             ? "AcademixOne"
             : (rawTenant3 ?? slug?.ToUpperInvariant() ?? "Campus Portal");
-        <header id="cms-internal-header" class="cms-glass-header sticky top-0 z-40 h-16 border-b px-4 lg:px-6 flex items-center justify-between gap-3">
+        <header id="cms-internal-header" class="cms-glass-header shrink-0 z-40 h-16 border-b px-4 lg:px-6 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
                 <button type="button" onclick="cmsUI.toggleSidebar()" aria-label="Open navigation menu"
                         class="inline-flex lg:hidden w-9 h-9 rounded-lg border items-center justify-center text-xs" style="border-color: var(--cms-border);">
@@ -179,12 +183,12 @@
             </div>
         </header>
 
-        <div class="flex-1 flex relative">
+        <div class="flex-1 min-h-0 flex relative overflow-hidden">
             <div id="cms-sidebar-backdrop" onclick="cmsUI.toggleSidebar()" class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden"></div>
 
-            <!-- Role + EnabledModules Filtered Hover-Expand Glass Sidebar -->
+            <!-- Role + EnabledModules Filtered Sticked Hover-Expand Glass Sidebar -->
             <aside id="cms-sidebar"
-                   class="cms-glass-sidebar fixed lg:static inset-y-0 left-0 z-30 w-[260px] shrink-0 border-r p-3 overflow-y-auto transform -translate-x-full lg:translate-x-0"
+                   class="cms-glass-sidebar fixed lg:static inset-y-0 left-0 z-30 w-[260px] h-full shrink-0 border-r p-3 overflow-y-auto overflow-x-hidden transform -translate-x-full lg:translate-x-0"
                    style="border-color: var(--cms-border);">
                 <nav aria-label="Campus Workspace Navigation" class="space-y-5">
                     <div class="space-y-1">
@@ -372,7 +376,7 @@
                 </nav>
             </aside>
 
-            <main id="main-content" class="flex-1 min-w-0 p-4 sm:p-6 flex flex-col relative z-[1]">
+            <main id="main-content" class="flex-1 min-w-0 min-h-0 h-full overflow-y-auto overflow-x-hidden p-4 sm:p-6 flex flex-col relative z-[1]">
                 @if (ViewData["Breadcrumb"] is string crumb && !string.IsNullOrWhiteSpace(crumb))
                 {
                     <div class="text-xs mb-3 flex items-center gap-1.5" style="color: var(--cms-text-muted);">
@@ -421,6 +425,7 @@
                             <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle day/night theme" class="card-nav__icon-btn">
                                 <span id="theme-toggle-icon"><i data-lucide="moon" class="w-4 h-4"></i></span>
                             </button>
+                            <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index" class="card-nav__signin hidden sm:inline-flex">Apply Online</a>
                             <a asp-area="" asp-controller="Account" asp-action="Login" class="card-nav__signin">Sign In</a>
                             <a asp-area="" asp-controller="Onboarding" asp-action="Index" class="card-nav__cta">Get Started</a>
                         </div>
@@ -507,6 +512,24 @@
                                 </div>
                                 <ul class="card-nav__links">
                                     <li>
+                                        <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index" class="card-nav__link">
+                                            <span class="card-nav__arrow" aria-hidden="true">
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                            </span>
+                                            Apply Online
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a asp-area="Admission" asp-controller="PublicApply" asp-action="Track" class="card-nav__link">
+                                            <span class="card-nav__arrow" aria-hidden="true">
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                                <svg class="card-nav__arrow-icon card-nav__arrow-icon--in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                                            </span>
+                                            Track Application
+                                        </a>
+                                    </li>
+                                    <li>
                                         <a asp-area="" asp-controller="Account" asp-action="Login" class="card-nav__link">
                                             <span class="card-nav__arrow" aria-hidden="true">
                                                 <svg class="card-nav__arrow-icon card-nav__arrow-icon--out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
@@ -550,7 +573,7 @@
         <div id="sideRaysHost" class="side-rays" style="position: fixed; inset: 0; z-index: 0; pointer-events: none;" aria-hidden="true"></div>
         <header class="sticky top-3 z-40 mx-3 sm:mx-6 mt-3 h-16 rounded-2xl border px-4 lg:px-6 flex items-center justify-between gap-4 shadow-lg"
                 style="background: var(--cosmic-surface); border-color: var(--cosmic-border-strong); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);">
-            <a asp-area="" asp-controller="Home" asp-action="CollegeHome" class="flex items-center gap-2.5">
+            <a asp-area="" asp-controller="Home" asp-action="SwitchToSaas" class="flex items-center gap-2.5" title="Back to AcademixOne Home">
                 @await Html.PartialAsync("_BrandLogo", 34)
                 <div class="leading-tight">
                     <div class="font-semibold text-sm" style="color: var(--cosmic-text);">@shell2Title</div>
@@ -560,7 +583,7 @@
             <div class="flex items-center gap-2">
                 <a asp-area="Admission" asp-controller="PublicApply" asp-action="Index" class="btn-cosmic-ghost !py-1.5 !px-3.5 !text-xs">Apply</a>
                 <a asp-area="Admission" asp-controller="PublicApply" asp-action="Track" class="btn-cosmic-ghost !py-1.5 !px-3.5 !text-xs">Track</a>
-                <a asp-area="" asp-controller="Home" asp-action="SwitchToSaas" class="text-xs underline px-2 hidden sm:inline" style="color: var(--cosmic-text-muted);">All Colleges</a>
+                <a asp-area="" asp-controller="Home" asp-action="CollegeHome" class="text-xs underline px-2 hidden sm:inline" style="color: var(--cosmic-text-muted);">All Colleges</a>
                 <button type="button" onclick="cmsUI.toggleTheme()" aria-label="Toggle theme"
                         class="w-9 h-9 rounded-full border flex items-center justify-center text-sm cursor-pointer transition hover:opacity-80"
                         style="border-color: var(--cosmic-border-strong); color: var(--cosmic-text);">
@@ -664,6 +687,11 @@
             import { initMagnets } from '@Url.Content("~/js/magnet.js")';
             initMagnets('#cms-internal-header [data-magnet]', { padding: 28, magnetStrength: 6.5, maxOffset: 4, scale: 1.015 });
         </script>
+        <script src="~/js/ajax-router.js" asp-append-version="true"></script>
+        <script src="~/js/profile-card.js" asp-append-version="true"></script>
+        <script src="~/js/animated-list.js" asp-append-version="true"></script>
+        <script src="~/js/ranked-list.js" asp-append-version="true"></script>
+        <script src="~/js/timeline.js" asp-append-version="true"></script>
     }
     @if (isAuth && HasMod("COM"))
     {
