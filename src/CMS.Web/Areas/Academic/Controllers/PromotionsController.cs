@@ -1,5 +1,5 @@
-using CMS.Models.Masters;
 using CMS.Models.Core;
+using CMS.Models.Masters;
 using CMS.Models.Students;
 using CMS.Web.Services.ApiClient;
 using Microsoft.AspNetCore.Authorization;
@@ -18,22 +18,26 @@ public sealed class PromotionsController : Controller
     {
         try
         {
-            var progs = (await _api.GetAsync<PagedResult<Programs>>("masters/programs?pageSize=50", ct))?.Items ?? [];
-            var years = (await _api.GetAsync<PagedResult<AcademicYears>>("masters/academic-years?pageSize=10", ct))?.Items ?? [];
+            var progs = (await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=100", ct))?.Items ?? [];
+            var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
             ViewBag.Programs = progs;
-            var pid = programId ?? progs.FirstOrDefault()?.ProgramId ?? 1;
-            var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId ?? 1;
+            var pid = programId ?? progs.FirstOrDefault()?.ProgramId;
+            var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId;
             ViewBag.ProgramId = pid;
             ViewBag.FromSemester = fromSemester;
+            ViewBag.ActiveYearId = activeYearId;
 
-            var students = (await _api.GetAsync<PagedResult<StudentListItemDto>>($"students?programId={pid}&pageSize=100", ct))?.Items ?? [];
+            if (!pid.HasValue || !activeYearId.HasValue)
+                return View(new List<PromotionEvaluationRowDto>());
+
+            var students = (await _api.GetAsync<PagedResult<StudentListItemDto>>($"students?programId={pid.Value}&pageSize=100", ct))?.Items ?? [];
             var studentIds = students.Where(s => s.CurrentSemesterNo == fromSemester).Select(s => s.StudentId).ToList();
 
             var preview = studentIds.Count > 0
                 ? await _api.PostAsync<List<PromotionEvaluationRowDto>>("students/promotions", new PromotionExecuteRequest
                 {
-                    FromYearId = activeYearId,
-                    ToYearId = activeYearId,
+                    FromYearId = activeYearId.Value,
+                    ToYearId = activeYearId.Value,
                     ToSemesterNo = (byte)(fromSemester + 1),
                     PreviewOnly = true,
                     RequireClearDues = true,
@@ -46,17 +50,23 @@ public sealed class PromotionsController : Controller
         {
             ViewBag.ErrorMsg = ex.Message;
             ViewBag.TraceId = ex.TraceId;
-            ViewBag.Programs = new List<Programs>();
+            ViewBag.Programs = new List<ProgramDto>();
             return View(new List<PromotionEvaluationRowDto>());
         }
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Execute(int programId, byte fromSemesterNo, int academicYearId = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Execute(int programId, byte fromSemesterNo, int academicYearId, CancellationToken ct = default)
     {
         try
         {
+            if (academicYearId <= 0)
+            {
+                var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
+                academicYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId ?? 0;
+            }
+
             var students = (await _api.GetAsync<PagedResult<StudentListItemDto>>($"students?programId={programId}&pageSize=100", ct))?.Items ?? [];
             var studentIds = students.Where(s => s.CurrentSemesterNo == fromSemesterNo).Select(s => s.StudentId).ToList();
             if (studentIds.Count == 0)

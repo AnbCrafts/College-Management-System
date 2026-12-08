@@ -20,7 +20,7 @@ public sealed class LeavesController : Controller
         {
             var list = await _api.GetAsync<List<LeaveApplicationViewDto>>("faculty/leaves", ct) ?? [];
             ViewBag.LeaveTypes = await _api.GetAsync<List<LeaveTypes>>("faculty/leave-types", ct) ?? [];
-            ViewBag.Employees = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=50", ct))?.Items ?? [];
+            ViewBag.Employees = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=100", ct))?.Items ?? [];
             res = new PagedResult<LeaveApplicationViewDto> { Items = list, Page = 1, PageSize = Math.Max(1, list.Count), TotalCount = list.Count };
         }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }

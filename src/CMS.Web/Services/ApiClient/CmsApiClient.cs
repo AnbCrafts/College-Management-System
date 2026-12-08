@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -37,6 +38,7 @@ public interface ICmsApiClient
     Task<T?> GetAsync<T>(string relativeUrl, CancellationToken ct = default, bool allowAnonymous = false);
     Task<T?> PostAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default, string? idempotencyKey = null);
     Task<T?> PostFileAsync<T>(string relativeUrl, IFormFile file, CancellationToken ct = default, bool allowAnonymous = false);
+    Task<T?> PostMultipartAsync<T>(string relativeUrl, Func<MultipartFormDataContent> buildContent, CancellationToken ct = default, bool allowAnonymous = false);
     Task<T?> PutAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default);
     Task<T?> PatchAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default);
     Task<T?> DeleteAsync<T>(string relativeUrl, CancellationToken ct = default);
@@ -47,6 +49,7 @@ public sealed class CmsApiClient : ICmsApiClient
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
     private static readonly SemaphoreSlim RefreshLock = new(1, 1);
+    private static readonly ConcurrentDictionary<string, (TokenPairDto Tokens, DateTime CachedAtUtc)> RecentRefreshes = new(StringComparer.Ordinal);
 
     private readonly HttpClient _http;
     private readonly IAuthSessionStore _session;
@@ -67,37 +70,45 @@ public sealed class CmsApiClient : ICmsApiClient
 
     public async Task<T?> PostFileAsync<T>(string relativeUrl, IFormFile file, CancellationToken ct = default, bool allowAnonymous = false)
     {
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms, ct);
+        var bytes = ms.ToArray();
+
+        return await PostMultipartAsync<T>(relativeUrl, () =>
+        {
+            var form = new MultipartFormDataContent();
+            var content = new ByteArrayContent(bytes);
+            if (!string.IsNullOrWhiteSpace(file.ContentType))
+                content.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
+            form.Add(content, "file", file.FileName);
+            return form;
+        }, ct, allowAnonymous);
+    }
+
+    public async Task<T?> PostMultipartAsync<T>(string relativeUrl, Func<MultipartFormDataContent> buildContent, CancellationToken ct = default, bool allowAnonymous = false)
+    {
         var skipAuth = allowAnonymous || !_session.IsAuthenticated || IsPublicOrAnonymousAuthRoute(relativeUrl);
         if (!skipAuth)
             await EnsureFreshTokenAsync(ct);
 
-        using var req = BuildFileRequest(relativeUrl, file, includeBearer: !skipAuth);
+        var usedAccessToken = skipAuth ? null : _session.GetAccessToken();
+        using var req = BuildRequest(HttpMethod.Post, relativeUrl, null, null, includeBearer: !skipAuth);
+        req.Content = buildContent();
         using var res = await _http.SendAsync(req, ct);
 
         if (!skipAuth && res.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
         {
-            var refreshed = await TryRefreshAsync(_session.GetAccessToken(), ct);
+            var refreshed = await TryRefreshAsync(usedAccessToken, ct);
             if (refreshed)
             {
-                using var retryReq = BuildFileRequest(relativeUrl, file, includeBearer: true);
+                using var retryReq = BuildRequest(HttpMethod.Post, relativeUrl, null, null, includeBearer: true);
+                retryReq.Content = buildContent();
                 using var retryRes = await _http.SendAsync(retryReq, ct);
                 return await HandleResponseAsync<T>(retryRes, ct);
             }
         }
 
         return await HandleResponseAsync<T>(res, ct);
-    }
-
-    private HttpRequestMessage BuildFileRequest(string relativeUrl, IFormFile file, bool includeBearer)
-    {
-        var req = BuildRequest(HttpMethod.Post, relativeUrl, null, null, includeBearer);
-        var form = new MultipartFormDataContent();
-        var streamContent = new StreamContent(file.OpenReadStream());
-        if (!string.IsNullOrWhiteSpace(file.ContentType))
-            streamContent.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
-        form.Add(streamContent, "file", file.FileName);
-        req.Content = form;
-        return req;
     }
 
     public Task<T?> PutAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default)
@@ -111,11 +122,30 @@ public sealed class CmsApiClient : ICmsApiClient
 
     public async Task<byte[]> GetBytesAsync(string relativeUrl, CancellationToken ct = default)
     {
-        if (_session.IsAuthenticated && !IsPublicOrAnonymousAuthRoute(relativeUrl))
+        var skipAuth = !_session.IsAuthenticated || IsPublicOrAnonymousAuthRoute(relativeUrl);
+        if (!skipAuth)
             await EnsureFreshTokenAsync(ct);
 
-        using var req = BuildRequest(HttpMethod.Get, relativeUrl, null, null, includeBearer: _session.IsAuthenticated);
+        var usedAccessToken = skipAuth ? null : _session.GetAccessToken();
+        using var req = BuildRequest(HttpMethod.Get, relativeUrl, null, null, includeBearer: !skipAuth);
         using var res = await _http.SendAsync(req, ct);
+
+        if (!skipAuth && res.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
+        {
+            var refreshed = await TryRefreshAsync(usedAccessToken, ct);
+            if (refreshed)
+            {
+                using var retryReq = BuildRequest(HttpMethod.Get, relativeUrl, null, null, includeBearer: true);
+                using var retryRes = await _http.SendAsync(retryReq, ct);
+                if (!retryRes.IsSuccessStatusCode)
+                {
+                    var retryRaw = await retryRes.Content.ReadAsStringAsync(ct);
+                    throw ParseError(retryRes.StatusCode, retryRaw);
+                }
+                return await retryRes.Content.ReadAsByteArrayAsync(ct);
+            }
+        }
+
         if (!res.IsSuccessStatusCode)
         {
             var raw = await res.Content.ReadAsStringAsync(ct);
@@ -214,6 +244,16 @@ public sealed class CmsApiClient : ICmsApiClient
             var rt = _session.GetRefreshToken();
             if (string.IsNullOrWhiteSpace(rt)) return false;
 
+            if (RecentRefreshes.TryGetValue(rt, out var cached))
+            {
+                if (cached.CachedAtUtc >= DateTime.UtcNow.AddSeconds(-30))
+                {
+                    _session.UpdateTokens(cached.Tokens);
+                    return true;
+                }
+                RecentRefreshes.TryRemove(rt, out _);
+            }
+
             using var req = new HttpRequestMessage(HttpMethod.Post, "auth/refresh-token");
             var slug = _tenant.CurrentSlug;
             if (!string.IsNullOrWhiteSpace(slug))
@@ -229,10 +269,12 @@ public sealed class CmsApiClient : ICmsApiClient
             }
 
             var raw = await res.Content.ReadAsStringAsync(ct);
-            var env = JsonSerializer.Deserialize<ApiResponse<AuthLoginResult>>(raw, JsonOpts);
-            if (env?.Success == true && env.Data?.Tokens != null)
+            var env = JsonSerializer.Deserialize<ApiResponse<TokenPairDto>>(raw, JsonOpts);
+            if (env?.Success == true && env.Data != null && !string.IsNullOrWhiteSpace(env.Data.AccessToken))
             {
-                _session.UpdateTokens(env.Data.Tokens);
+                RecentRefreshes[rt] = (env.Data, DateTime.UtcNow);
+                PruneExpiredRefreshCache();
+                _session.UpdateTokens(env.Data);
                 return true;
             }
             return false;
@@ -244,6 +286,16 @@ public sealed class CmsApiClient : ICmsApiClient
         finally
         {
             RefreshLock.Release();
+        }
+    }
+
+    private static void PruneExpiredRefreshCache()
+    {
+        var cutoff = DateTime.UtcNow.AddSeconds(-30);
+        foreach (var kv in RecentRefreshes)
+        {
+            if (kv.Value.CachedAtUtc < cutoff)
+                RecentRefreshes.TryRemove(kv.Key, out _);
         }
     }
 

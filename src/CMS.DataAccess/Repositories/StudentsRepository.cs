@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.Data.SqlClient;
 using CMS.DataAccess.Core;
 using CMS.Models.Core;
 using CMS.Models.Students;
@@ -11,6 +12,7 @@ public interface IStudentsRepository
     Task<Student360Dto?> GetStudent360Async(int studentId, int userId, string roleCode, CancellationToken ct = default);
     Task<List<PromotionEvaluationRowDto>> ExecutePromotionAsync(PromotionExecuteRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task UpdateStatusAsync(int studentId, string status, string? remarks, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<(int StudentId, string EnrolmentNo)> CreateStudentAsync(CreateStudentRequest request, string? tempPasswordHash, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
 }
 
 public sealed class StudentsRepository : IStudentsRepository
@@ -293,5 +295,51 @@ public sealed class StudentsRepository : IStudentsRepository
                 SqlHelper.Param("@Logs", SqlDbType.NVarChar, remarks)
             ],
             ct);
+    }
+
+    public async Task<(int StudentId, string EnrolmentNo)> CreateStudentAsync(
+        CreateStudentRequest request,
+        string? tempPasswordHash,
+        int requestingUserId,
+        string actingUserName,
+        Guid? correlationId,
+        CancellationToken ct = default)
+    {
+        var outStudentId = new SqlParameter("@StudentId", SqlDbType.Int) { Direction = ParameterDirection.InputOutput, Value = DBNull.Value };
+        var outEnrNo = SqlHelper.OutputParam("@EnrolmentNo", SqlDbType.NVarChar, 30);
+
+        await _sql.ExecuteNonQueryAsync(
+            StoredProcedures.StuStudentUpsertAndStatus,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "Create"),
+                outStudentId,
+                outEnrNo,
+                SqlHelper.Param("@RollNo", SqlDbType.NVarChar, request.RollNo),
+                SqlHelper.Param("@FirstName", SqlDbType.NVarChar, request.FirstName.Trim()),
+                SqlHelper.Param("@LastName", SqlDbType.NVarChar, request.LastName.Trim()),
+                SqlHelper.Param("@DOB", SqlDbType.Date, request.DOB.Date),
+                SqlHelper.Param("@Gender", SqlDbType.VarChar, request.Gender.Trim()),
+                SqlHelper.Param("@Email", SqlDbType.NVarChar, request.Email.Trim()),
+                SqlHelper.Param("@Mobile", SqlDbType.NVarChar, request.Mobile.Trim()),
+                SqlHelper.Param("@Address", SqlDbType.NVarChar, request.Address.Trim()),
+                SqlHelper.Param("@ProgramId", SqlDbType.Int, request.ProgramId),
+                SqlHelper.Param("@BatchId", SqlDbType.Int, request.BatchId),
+                SqlHelper.Param("@SectionId", SqlDbType.Int, request.SectionId),
+                SqlHelper.Param("@CurrentSemesterNo", SqlDbType.TinyInt, request.CurrentSemesterNo),
+                SqlHelper.Param("@AcademicYearId", SqlDbType.Int, request.AcademicYearId),
+                SqlHelper.Param("@AdmissionDate", SqlDbType.Date, request.AdmissionDate?.Date),
+                SqlHelper.Param("@CreatePortalLogin", SqlDbType.Bit, request.CreatePortalLogin),
+                SqlHelper.Param("@PortalUserName", SqlDbType.NVarChar, request.PortalUserName),
+                SqlHelper.Param("@StudentTempPasswordHash", SqlDbType.NVarChar, tempPasswordHash),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, requestingUserId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+
+        return (
+            outStudentId.Value is null or DBNull ? 0 : (int)outStudentId.Value,
+            outEnrNo.Value is null or DBNull ? string.Empty : (string)outEnrNo.Value
+        );
     }
 }

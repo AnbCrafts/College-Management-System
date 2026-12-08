@@ -1,26 +1,56 @@
 @model List<SubscriptionPlanDto>
+@using System.Text.Json
 @{ ViewData["Title"] = "Subscription Plans"; }
 <div class="space-y-6">
     <h1 class="text-2xl font-bold">Subscription Plans</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
-    <form asp-action="Upsert" method="post" class="cms-card p-5 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+    <form id="plan-upsert-form" asp-action="Upsert" method="post" class="cms-card p-5 space-y-4">
         @Html.AntiForgeryToken()
-        <div><label class="block text-xs font-semibold mb-1">Code *</label><input name="Code" class="cms-input cms-mono uppercase" placeholder="PRO_AI" required /></div>
-        <div><label class="block text-xs font-semibold mb-1">Name *</label><input name="Name" class="cms-input" placeholder="Pro Campus" required /></div>
-        <div><label class="block text-xs font-semibold mb-1">Monthly (₹) *</label><input name="MonthlyPriceInr" type="number" step="0.01" value="9999" class="cms-input tabular-nums" required /></div>
-        <div><label class="block text-xs font-semibold mb-1">Annual (₹) *</label><input name="AnnualPriceInr" type="number" step="0.01" value="99990" class="cms-input tabular-nums" required /></div>
-        <div><label class="block text-xs font-semibold mb-1">Max Students *</label><input name="MaxStudents" type="number" value="5000" class="cms-input tabular-nums" required /></div>
-        <div><label class="block text-xs font-semibold mb-1">Max Staff *</label><input name="MaxStaff" type="number" value="500" class="cms-input tabular-nums" required /></div>
-        <div><label class="block text-xs font-semibold mb-1">Storage (MB) *</label><input name="MaxStorageMb" type="number" value="25600" class="cms-input tabular-nums" required /></div>
-        <input type="hidden" name="EnabledModulesJson" value='["ADM","SIS","FAC","TT","ATT","EXM","FEE","LIB","HST","TRN","COM","POR","RPT"]' />
-        <input type="hidden" name="IsPublic" value="true" />
-        <button type="submit" class="cms-btn-primary">Create Plan</button>
+        <input type="hidden" id="pf-planId" name="PlanId" value="" />
+        <input type="hidden" id="pf-rv" name="rowVersionBase64" value="" />
+        <div class="flex items-center justify-between gap-2">
+            <h2 id="pf-heading" class="text-sm font-semibold">Create Subscription Plan</h2>
+            <button type="button" id="pf-reset" onclick="resetPlanForm()" class="hidden cms-btn-secondary !h-7 !px-2.5 !text-xs">Cancel Edit</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <div><label class="block text-xs font-semibold mb-1">Code *</label><input id="pf-code" name="Code" class="cms-input cms-mono uppercase" placeholder="PRO_AI" required /></div>
+            <div><label class="block text-xs font-semibold mb-1">Name *</label><input id="pf-name" name="Name" class="cms-input" placeholder="Pro Campus" required /></div>
+            <div><label class="block text-xs font-semibold mb-1">Monthly (₹) *</label><input id="pf-monthly" name="MonthlyPriceInr" type="number" step="0.01" value="9999" class="cms-input tabular-nums" required /></div>
+            <div><label class="block text-xs font-semibold mb-1">Annual (₹) *</label><input id="pf-annual" name="AnnualPriceInr" type="number" step="0.01" value="99990" class="cms-input tabular-nums" required /></div>
+            <div><label class="block text-xs font-semibold mb-1">Max Students *</label><input id="pf-students" name="MaxStudents" type="number" value="5000" class="cms-input tabular-nums" required /></div>
+            <div><label class="block text-xs font-semibold mb-1">Max Staff *</label><input id="pf-staff" name="MaxStaff" type="number" value="500" class="cms-input tabular-nums" required /></div>
+            <div><label class="block text-xs font-semibold mb-1">Storage (MB) *</label><input id="pf-storage" name="MaxStorageMb" type="number" value="25600" class="cms-input tabular-nums" required /></div>
+            <div><label class="block text-xs font-semibold mb-1">Description</label><input id="pf-desc" name="Description" class="cms-input" placeholder="Core modules..." /></div>
+            <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Enabled Modules JSON</label><input id="pf-modules" name="EnabledModulesJson" class="cms-input cms-mono text-xs" value='["ADM","SIS","FAC","TT","ATT","EXM","FEE","LIB","HST","TRN","COM","POR","RPT"]' /></div>
+            <div class="flex items-center gap-2 pb-2">
+                <input id="pf-public" name="IsPublic" type="checkbox" value="true" checked class="w-4 h-4" />
+                <input type="hidden" name="IsPublic" value="false" />
+                <label for="pf-public" class="text-xs font-semibold">Public Plan</label>
+            </div>
+            <button id="pf-submit" type="submit" class="cms-btn-primary">Create Plan</button>
+        </div>
     </form>
 
     <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
         @foreach (var p in Model)
         {
+            var rv = p.RowVersion != null ? Convert.ToBase64String(p.RowVersion) : "";
+            var editPayload = JsonSerializer.Serialize(new
+            {
+                planId = p.PlanId,
+                code = p.Code,
+                name = p.Name,
+                description = p.Description ?? "",
+                monthlyPriceInr = p.MonthlyPriceInr,
+                annualPriceInr = p.AnnualPriceInr,
+                maxStudents = p.MaxStudents,
+                maxStaff = p.MaxStaff,
+                maxStorageMb = p.MaxStorageMb,
+                enabledModulesJson = p.EnabledModulesJson,
+                isPublic = p.IsPublic,
+                rowVersion = rv
+            });
             <div class="cms-card p-5 flex flex-col justify-between gap-4">
                 <div>
                     <div class="flex items-center justify-between">
@@ -28,19 +58,64 @@
                         <span class="text-xs text-[var(--cms-text-muted)]">@(p.IsPublic ? "Public" : "Private")</span>
                     </div>
                     <h2 class="text-lg font-bold mt-2">@p.Name</h2>
+                    @if (!string.IsNullOrWhiteSpace(p.Description))
+                    {
+                        <p class="text-xs text-[var(--cms-text-muted)] mt-1">@p.Description</p>
+                    }
                     <div class="text-sm tabular-nums mt-2">
                         <strong>₹@p.MonthlyPriceInr.ToString("N2")</strong>/mo · <strong>₹@p.AnnualPriceInr.ToString("N2")</strong>/yr
                     </div>
-                    <div class="text-xs text-[var(--cms-text-muted)] mt-1">@p.MaxStudents.ToString("N0") students · @p.MaxStaff.ToString("N0") staff</div>
+                    <div class="text-xs text-[var(--cms-text-muted)] mt-1">@p.MaxStudents.ToString("N0") students · @p.MaxStaff.ToString("N0") staff · @p.MaxStorageMb.ToString("N0") MB</div>
                 </div>
-                <form id="del-plan-@p.PlanId" asp-action="Delete" method="post">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="planId" value="@p.PlanId" />
-                    <button type="button"
-                            onclick="cmsUI.confirmAction({ title: 'Delete Plan', text: 'Delete subscription plan @p.Code?', confirmText: 'Delete Plan', isDanger: true, onConfirm: () => document.getElementById('del-plan-@p.PlanId').submit() })"
-                            class="cms-btn-danger !h-8 !text-xs w-full">Delete Plan</button>
-                </form>
+                <div class="flex gap-2">
+                    <button type="button" onclick='editPlan(@Html.Raw(editPayload))' class="cms-btn-secondary !h-8 !text-xs flex-1">Edit Plan</button>
+                    <form id="del-plan-@p.PlanId" asp-action="Delete" method="post" class="flex-1">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="planId" value="@p.PlanId" />
+                        <button type="button"
+                                onclick="cmsUI.confirmAction({ title: 'Delete Plan', text: 'Delete subscription plan @p.Code?', confirmText: 'Delete Plan', isDanger: true, onConfirm: () => document.getElementById('del-plan-@p.PlanId').submit() })"
+                                class="cms-btn-danger !h-8 !text-xs w-full">Delete Plan</button>
+                    </form>
+                </div>
             </div>
         }
     </div>
 </div>
+<script>
+const DEFAULT_MODULES = '["ADM","SIS","FAC","TT","ATT","EXM","FEE","LIB","HST","TRN","COM","POR","RPT"]';
+function editPlan(p) {
+  document.getElementById('pf-planId').value = p.planId;
+  document.getElementById('pf-rv').value = p.rowVersion || '';
+  document.getElementById('pf-code').value = p.code;
+  document.getElementById('pf-name').value = p.name;
+  document.getElementById('pf-desc').value = p.description || '';
+  document.getElementById('pf-monthly').value = p.monthlyPriceInr;
+  document.getElementById('pf-annual').value = p.annualPriceInr;
+  document.getElementById('pf-students').value = p.maxStudents;
+  document.getElementById('pf-staff').value = p.maxStaff;
+  document.getElementById('pf-storage').value = p.maxStorageMb;
+  document.getElementById('pf-modules').value = p.enabledModulesJson || DEFAULT_MODULES;
+  document.getElementById('pf-public').checked = !!p.isPublic;
+  document.getElementById('pf-heading').textContent = `Edit Subscription Plan — ${p.code}`;
+  document.getElementById('pf-submit').textContent = 'Save Changes';
+  document.getElementById('pf-reset').classList.remove('hidden');
+  document.getElementById('plan-upsert-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function resetPlanForm() {
+  document.getElementById('pf-planId').value = '';
+  document.getElementById('pf-rv').value = '';
+  document.getElementById('pf-code').value = '';
+  document.getElementById('pf-name').value = '';
+  document.getElementById('pf-desc').value = '';
+  document.getElementById('pf-monthly').value = '9999';
+  document.getElementById('pf-annual').value = '99990';
+  document.getElementById('pf-students').value = '5000';
+  document.getElementById('pf-staff').value = '500';
+  document.getElementById('pf-storage').value = '25600';
+  document.getElementById('pf-modules').value = DEFAULT_MODULES;
+  document.getElementById('pf-public').checked = true;
+  document.getElementById('pf-heading').textContent = 'Create Subscription Plan';
+  document.getElementById('pf-submit').textContent = 'Create Plan';
+  document.getElementById('pf-reset').classList.add('hidden');
+}
+</script>

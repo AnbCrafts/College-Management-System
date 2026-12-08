@@ -1,8 +1,11 @@
+@using CMS.Models.Masters
 @model ApplicationDetailDto?
 @{
     ViewData["Title"] = "Application Review";
     ViewData["Breadcrumb"] = "Admissions / Review";
     var rv = Model?.Application.RowVersion != null ? Convert.ToBase64String(Model.Application.RowVersion) : "";
+    var batches = (List<BatchDto>)(ViewBag.Batches ?? new List<BatchDto>());
+    var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
 }
 <div class="space-y-6">
     <div class="flex items-center justify-between">
@@ -54,14 +57,41 @@
                 </div>
             }
 
-            @if (Model.Application.Status is "Verified" or "Shortlisted")
+            @if (Model.Application.Status is "Verified" or "Shortlisted" or "Admitted")
             {
                 <form asp-action="ConfirmAdmission" method="post" class="p-4 rounded-lg border grid grid-cols-1 sm:grid-cols-4 gap-3 items-end" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="id" value="@Model.Application.ApplicationId" />
                     <input type="hidden" name="rowVersionBase64" value="@rv" />
-                    <div><label class="block text-xs font-semibold mb-1">Batch ID *</label><input name="batchId" type="number" value="1" class="cms-input" required /></div>
-                    <div><label class="block text-xs font-semibold mb-1">Section ID *</label><input name="sectionId" type="number" value="1" class="cms-input" required /></div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">Batch *</label>
+                        <select name="batchId" class="cms-select" required>
+                            @if (!batches.Any())
+                            {
+                                <option value="">No batches created yet</option>
+                            }
+                            @foreach (var b in batches)
+                            {
+                                <option value="@b.BatchId">@b.Name (@b.AdmissionYear)</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">Section *</label>
+                        <select name="sectionId" class="cms-select" required>
+                            @if (!sections.Any())
+                            {
+                                <option value="">No sections created yet</option>
+                            }
+                            @foreach (var s in sections)
+                            {
+                                var full = s.EnrolledStudents >= s.Capacity;
+                                <option value="@s.SectionId" disabled="@full">
+                                    @s.Name (Sem @s.SemesterNo · @s.EnrolledStudents/@s.Capacity@(full ? " - FULL" : " seats"))
+                                </option>
+                            }
+                        </select>
+                    </div>
                     <div><label class="block text-xs font-semibold mb-1">Temp Password</label><input name="tempPassword" class="cms-input" placeholder="Optional" /></div>
                     <button type="submit" class="cms-btn-primary">Confirm Admission</button>
                 </form>

@@ -32,6 +32,25 @@ public sealed class EmployeeCreateRequest
     public DateTime JoiningDate { get; set; } = DateTime.Today;
     public decimal ExperienceYears { get; set; } = 1;
     public string EmployeeType { get; set; } = "Teaching";
+    public bool CreatePortalLogin { get; set; } = true;
+    public string PortalRoleCode { get; set; } = "FAC";
+    public string? PortalUserName { get; set; }
+    public string? TempPassword { get; set; }
+}
+
+public sealed class EmployeeCreateResult
+{
+    public int EmployeeId { get; set; }
+    public string EmployeeCode { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string DepartmentCode { get; set; } = string.Empty;
+    public string Designation { get; set; } = string.Empty;
+    public string EmployeeType { get; set; } = string.Empty;
+    public bool LoginCreated { get; set; }
+    public string? PortalRoleCode { get; set; }
+    public string? PortalUserName { get; set; }
+    public string? TempPassword { get; set; }
 }
 
 public sealed class SubjectAllocationViewDto

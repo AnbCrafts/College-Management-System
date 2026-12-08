@@ -24,7 +24,7 @@
         <div class="cms-card p-5">
             <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Pending Onboarding</div>
             <div class="text-3xl font-bold tabular-nums mt-1" style="color: var(--cms-warning);">@Model.PendingOnboardingApprovals</div>
-            <div class="text-xs text-[var(--cms-text-muted)] mt-1">Awaiting UTR &amp; provisioning</div>
+            <div class="text-xs text-[var(--cms-text-muted)] mt-1">Awaiting verification &amp; Stripe payment</div>
         </div>
         <div class="cms-card p-5">
             <div class="text-xs font-semibold uppercase text-[var(--cms-text-muted)]">Platform Revenue</div>
@@ -68,13 +68,13 @@
 
 @section Scripts {
 <script>
-    const planDist = @Html.Raw(JsonSerializer.Serialize(Model.TenantsByPlan));
+    const planDist = @Html.Raw(JsonSerializer.Serialize(Model.TenantsByPlan, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     if (document.getElementById('chartPlans') && planDist.length) {
         new Chart(document.getElementById('chartPlans'), {
             type: 'doughnut',
             data: {
                 labels: planDist.map(x => x.planName),
-                datasets: [{ data: planDist.map(x => x.tenantCount), backgroundColor: ['#3730A3', '#D97706', '#15803D', '#2563EB'] }]
+                datasets: [{ data: planDist.map(x => x.tenantCount), backgroundColor: ['#3730A3', '#D97706', '#15803D', '#2563EB', '#0EA5E9', '#7C3AED'] }]
             }
         });
     }

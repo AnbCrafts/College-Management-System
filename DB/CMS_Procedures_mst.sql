@@ -273,7 +273,11 @@ BEGIN
         ELSE IF @Entity = N'Sections'
         BEGIN
             SELECT @TotalCount = COUNT(1) FROM CMS.Sections s WHERE s.isDeleted = 0 AND (@ParentId IS NULL OR s.ProgramId = @ParentId) AND (@Search IS NULL OR s.Name LIKE N'%' + @Search + N'%');
-            SELECT s.SectionId, s.ProgramId, p.Code AS ProgramCode, s.AcademicYearId, ay.Name AS AcademicYearName, s.SemesterNo, s.Name, s.Capacity, s.active, s.rowVersion
+            SELECT
+                s.SectionId, s.ProgramId, p.Code AS ProgramCode, s.AcademicYearId, ay.Name AS AcademicYearName,
+                s.SemesterNo, s.Name, s.Capacity,
+                (SELECT COUNT(1) FROM CMS.Students st WHERE st.SectionId = s.SectionId AND st.Status = 'Active' AND st.isDeleted = 0) AS EnrolledStudents,
+                s.active, s.rowVersion
             FROM CMS.Sections s
             JOIN CMS.Programs p ON p.ProgramId = s.ProgramId
             JOIN CMS.AcademicYears ay ON ay.AcademicYearId = s.AcademicYearId
@@ -357,6 +361,8 @@ BEGIN
             BEGIN
                 SELECT @OldJson = (SELECT AcademicYearId, Name, StartDate, EndDate, IsActive FROM CMS.AcademicYears WHERE AcademicYearId = @RecordId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
                 IF @OldJson IS NULL THROW 50001, 'AcademicYear not found.', 1;
+                IF EXISTS (SELECT 1 FROM CMS.AcademicYears WHERE Name = @AyName AND AcademicYearId <> @RecordId AND isDeleted = 0)
+                    THROW 50002, 'Duplicate AcademicYear Name.', 1;
                 UPDATE CMS.AcademicYears
                 SET Name = @AyName, StartDate = @AyStart, EndDate = @AyEnd,
                     updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'AcademicYear updated'), correlationId = @CorrelationId
@@ -367,6 +373,8 @@ BEGIN
             BEGIN
                 SELECT @OldJson = (SELECT AcademicYearId, Name, IsActive FROM CMS.AcademicYears WHERE AcademicYearId = @RecordId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
                 IF @OldJson IS NULL THROW 50001, 'AcademicYear not found.', 1;
+                IF EXISTS (SELECT 1 FROM CMS.AcademicYears WHERE AcademicYearId = @RecordId AND IsActive = 1 AND isDeleted = 0)
+                    THROW 50004, 'Cannot delete the currently active AcademicYear.', 1;
                 UPDATE CMS.AcademicYears SET isDeleted = 1, active = 0, IsActive = 0, updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'AcademicYear soft-deleted'), correlationId = @CorrelationId
                 WHERE AcademicYearId = @RecordId AND isDeleted = 0;
             END
@@ -429,6 +437,8 @@ BEGIN
             BEGIN
                 SELECT @OldJson = (SELECT DepartmentId, Code, Name, HodEmployeeId FROM CMS.Departments WHERE DepartmentId = @RecordId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
                 IF @OldJson IS NULL THROW 50001, 'Department not found.', 1;
+                IF EXISTS (SELECT 1 FROM CMS.Departments WHERE Code = @DeptCode AND DepartmentId <> @RecordId AND isDeleted = 0)
+                    THROW 50002, 'Duplicate Department Code.', 1;
                 UPDATE CMS.Departments
                 SET Code = @DeptCode, Name = @DeptName, HodEmployeeId = @DeptHod,
                     updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'Department updated'), correlationId = @CorrelationId
@@ -467,6 +477,8 @@ BEGIN
             BEGIN
                 SELECT @OldJson = (SELECT ProgramId, DepartmentId, Code, Name, [Level], DurationSemesters, GradeSchemeId FROM CMS.Programs WHERE ProgramId = @RecordId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
                 IF @OldJson IS NULL THROW 50001, 'Program not found.', 1;
+                IF EXISTS (SELECT 1 FROM CMS.Programs WHERE Code = @PrCode AND ProgramId <> @RecordId AND isDeleted = 0)
+                    THROW 50002, 'Duplicate Program Code.', 1;
                 UPDATE CMS.Programs
                 SET DepartmentId = @PrDeptId, Code = @PrCode, Name = @PrName, [Level] = @PrLevel, DurationSemesters = @PrDur, GradeSchemeId = @PrGsId,
                     updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'Program updated'), correlationId = @CorrelationId
@@ -509,6 +521,8 @@ BEGIN
             BEGIN
                 SELECT @OldJson = (SELECT CourseId, ProgramId, SemesterNo, Code, Name, Credits, CourseType, MaxInternalMarks, MaxExternalMarks, PassMarksPercent, IsElective FROM CMS.Courses WHERE CourseId = @RecordId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
                 IF @OldJson IS NULL THROW 50001, 'Course not found.', 1;
+                IF EXISTS (SELECT 1 FROM CMS.Courses WHERE Code = @CrCode AND CourseId <> @RecordId AND isDeleted = 0)
+                    THROW 50002, 'Duplicate Course Code.', 1;
                 UPDATE CMS.Courses
                 SET ProgramId = @CrProgId, SemesterNo = @CrSemNo, Code = @CrCode, Name = @CrName, Credits = @CrCredits, CourseType = @CrType,
                     MaxInternalMarks = @CrMaxInt, MaxExternalMarks = @CrMaxExt, PassMarksPercent = @CrPassPct, IsElective = @CrIsElec,
@@ -531,8 +545,11 @@ BEGIN
             DECLARE @ScProgId INT = TRY_CAST(JSON_VALUE(@PayloadJson, '$.programId') AS INT);
             DECLARE @ScAyId INT = TRY_CAST(JSON_VALUE(@PayloadJson, '$.academicYearId') AS INT);
             DECLARE @ScSemNo TINYINT = TRY_CAST(JSON_VALUE(@PayloadJson, '$.semesterNo') AS TINYINT);
-            DECLARE @ScName NVARCHAR(20) = JSON_VALUE(@PayloadJson, '$.name');
+            DECLARE @ScName NVARCHAR(20) = LTRIM(RTRIM(JSON_VALUE(@PayloadJson, '$.name')));
             DECLARE @ScCap INT = TRY_CAST(JSON_VALUE(@PayloadJson, '$.capacity') AS INT);
+
+            IF @Action IN ('Create', 'Update') AND (@ScCap IS NULL OR @ScCap <= 0)
+                THROW 50004, 'Section Capacity must be greater than zero.', 1;
 
             IF @Action = 'Create'
             BEGIN
@@ -547,6 +564,11 @@ BEGIN
             BEGIN
                 SELECT @OldJson = (SELECT SectionId, ProgramId, AcademicYearId, SemesterNo, Name, Capacity FROM CMS.Sections WHERE SectionId = @RecordId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
                 IF @OldJson IS NULL THROW 50001, 'Section not found.', 1;
+                IF EXISTS (SELECT 1 FROM CMS.Sections WHERE ProgramId = @ScProgId AND AcademicYearId = @ScAyId AND SemesterNo = @ScSemNo AND Name = @ScName AND SectionId <> @RecordId AND isDeleted = 0)
+                    THROW 50002, 'Duplicate Section for Program/Year/Semester.', 1;
+                DECLARE @SecEnrolled INT = (SELECT COUNT(1) FROM CMS.Students WHERE SectionId = @RecordId AND Status = 'Active' AND isDeleted = 0);
+                IF @ScCap < @SecEnrolled
+                    THROW 50002, 'SECTION_CAPACITY_EXCEEDED: Cannot reduce section capacity below currently enrolled active students.', 1;
                 UPDATE CMS.Sections
                 SET ProgramId = @ScProgId, AcademicYearId = @ScAyId, SemesterNo = @ScSemNo, Name = @ScName, Capacity = @ScCap,
                     updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'Section updated'), correlationId = @CorrelationId
@@ -557,6 +579,8 @@ BEGIN
             BEGIN
                 SELECT @OldJson = (SELECT SectionId, Name, Capacity FROM CMS.Sections WHERE SectionId = @RecordId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
                 IF @OldJson IS NULL THROW 50001, 'Section not found.', 1;
+                IF EXISTS (SELECT 1 FROM CMS.Students WHERE SectionId = @RecordId AND Status = 'Active' AND isDeleted = 0)
+                    THROW 50002, 'Cannot delete Section while active students are assigned to it.', 1;
                 UPDATE CMS.Sections SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'Section soft-deleted'), correlationId = @CorrelationId
                 WHERE SectionId = @RecordId AND isDeleted = 0;
             END
@@ -567,7 +591,7 @@ BEGIN
         BEGIN
             DECLARE @BtProgId INT = TRY_CAST(JSON_VALUE(@PayloadJson, '$.programId') AS INT);
             DECLARE @BtYear SMALLINT = TRY_CAST(JSON_VALUE(@PayloadJson, '$.admissionYear') AS SMALLINT);
-            DECLARE @BtName NVARCHAR(50) = JSON_VALUE(@PayloadJson, '$.name');
+            DECLARE @BtName NVARCHAR(50) = LTRIM(RTRIM(JSON_VALUE(@PayloadJson, '$.name')));
 
             IF @Action = 'Create'
             BEGIN
@@ -582,6 +606,8 @@ BEGIN
             BEGIN
                 SELECT @OldJson = (SELECT BatchId, ProgramId, AdmissionYear, Name FROM CMS.Batches WHERE BatchId = @RecordId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
                 IF @OldJson IS NULL THROW 50001, 'Batch not found.', 1;
+                IF EXISTS (SELECT 1 FROM CMS.Batches WHERE ProgramId = @BtProgId AND AdmissionYear = @BtYear AND Name = @BtName AND BatchId <> @RecordId AND isDeleted = 0)
+                    THROW 50002, 'Duplicate Batch for Program/AdmissionYear.', 1;
                 UPDATE CMS.Batches
                 SET ProgramId = @BtProgId, AdmissionYear = @BtYear, Name = @BtName,
                     updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'Batch updated'), correlationId = @CorrelationId
@@ -592,6 +618,8 @@ BEGIN
             BEGIN
                 SELECT @OldJson = (SELECT BatchId, AdmissionYear, Name FROM CMS.Batches WHERE BatchId = @RecordId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
                 IF @OldJson IS NULL THROW 50001, 'Batch not found.', 1;
+                IF EXISTS (SELECT 1 FROM CMS.Students WHERE BatchId = @RecordId AND Status = 'Active' AND isDeleted = 0)
+                    THROW 50002, 'Cannot delete Batch while active students are assigned to it.', 1;
                 UPDATE CMS.Batches SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'Batch soft-deleted'), correlationId = @CorrelationId
                 WHERE BatchId = @RecordId AND isDeleted = 0;
             END
@@ -823,6 +851,8 @@ BEGIN
             BEGIN
                 SELECT @OldJson = (SELECT GradeSchemeId, Code, Name, Regulation, PassMarksPercent, IsDefault FROM CMS.GradeSchemes WHERE GradeSchemeId = @GradeSchemeId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
                 IF @OldJson IS NULL THROW 50001, 'GradeScheme not found.', 1;
+                IF EXISTS (SELECT 1 FROM CMS.GradeSchemes WHERE Code = @Code AND GradeSchemeId <> @GradeSchemeId AND isDeleted = 0)
+                    THROW 50002, 'Duplicate GradeScheme Code.', 1;
 
                 UPDATE CMS.GradeSchemes
                 SET Code = @Code, Name = @Name, Regulation = @Regulation, PassMarksPercent = @PassMarksPercent,
@@ -838,11 +868,14 @@ BEGIN
             INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
             VALUES (@TenantId,
             N'GradeSchemes', CONVERT(NVARCHAR(50), @GradeSchemeId), CASE WHEN @OldJson IS NULL THEN 'Create' ELSE 'Update' END, @OldJson, @NewJson, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, N'GradeScheme saved'));
+            SELECT @GradeSchemeId AS GradeSchemeId;
         END
         ELSE IF @Action = 'DeleteScheme'
         BEGIN
             SELECT @OldJson = (SELECT GradeSchemeId, Code, Name FROM CMS.GradeSchemes WHERE GradeSchemeId = @GradeSchemeId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
             IF @OldJson IS NULL THROW 50001, 'GradeScheme not found.', 1;
+            IF EXISTS (SELECT 1 FROM CMS.Programs WHERE GradeSchemeId = @GradeSchemeId AND isDeleted = 0)
+                THROW 50002, 'Cannot delete GradeScheme while active Programs reference it.', 1;
 
             UPDATE CMS.GradeSchemes SET isDeleted = 1, active = 0, IsDefault = 0, updatedBy = @ActingUserName, updatedAt = @Now, logs = COALESCE(@Logs, N'GradeScheme deleted'), correlationId = @CorrelationId
             WHERE GradeSchemeId = @GradeSchemeId AND isDeleted = 0;
@@ -850,6 +883,7 @@ BEGIN
             INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
             VALUES (@TenantId,
             N'GradeSchemes', CONVERT(NVARCHAR(50), @GradeSchemeId), 'Delete', @OldJson, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, COALESCE(@Logs, N'GradeScheme deleted'));
+            SELECT @GradeSchemeId AS GradeSchemeId;
         END
         ELSE IF @Action = 'UpsertDetail'
         BEGIN
@@ -923,6 +957,65 @@ BEGIN
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
         THROW;
     END CATCH
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_MST_CheckSectionCapacity
+      Purpose        : Verifies under lock that assigning @AddingCount student(s)
+                       into @SectionId does not exceed CMS.Sections.Capacity.
+   2. Parameters     :
+      - @TenantId         | INT      | INPUT | Owning college TenantId
+      - @SectionId        | INT      | INPUT | Target SectionId
+      - @AddingCount      | INT      | INPUT | Number of incoming students (>=1)
+      - @ExcludeStudentId | INT NULL | INPUT | Existing StudentId excluded on update
+   3. Created On     : 2026-12-08 13:00:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-08 13:00:00 IST (anb) - Section capacity enforcement
+   4. Related Tables Used :
+      - CMS.Sections (Read + UPDLOCK)
+      - CMS.Students (Read + UPDLOCK)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_MST_CheckSectionCapacity
+    @TenantId         INT,
+    @SectionId        INT,
+    @AddingCount      INT = 1,
+    @ExcludeStudentId INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
+
+    DECLARE @Capacity INT;
+    DECLARE @SecName NVARCHAR(20);
+    SELECT @Capacity = s.Capacity, @SecName = s.Name
+    FROM CMS.Sections s WITH (UPDLOCK, HOLDLOCK)
+    WHERE s.SectionId = @SectionId AND s.TenantId = @TenantId AND s.isDeleted = 0;
+
+    IF @Capacity IS NULL
+        THROW 50001, 'Section not found.', 1;
+
+    DECLARE @EnrolledCount INT = (
+        SELECT COUNT(1)
+        FROM CMS.Students st WITH (UPDLOCK, HOLDLOCK)
+        WHERE st.TenantId = @TenantId
+          AND st.SectionId = @SectionId
+          AND st.Status = 'Active'
+          AND st.isDeleted = 0
+          AND (@ExcludeStudentId IS NULL OR st.StudentId <> @ExcludeStudentId)
+    );
+
+    IF (@EnrolledCount + @AddingCount) > @Capacity
+    BEGIN
+        DECLARE @CapMsg NVARCHAR(250) = CONCAT(
+            N'SECTION_CAPACITY_EXCEEDED: Section ', @SecName,
+            N' capacity reached (', @EnrolledCount, N'/', @Capacity, N' active students enrolled).'
+        );
+        THROW 50002, @CapMsg, 1;
+    END
 END;
 GO
 

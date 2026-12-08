@@ -42,4 +42,37 @@ public sealed class MastersServiceTests
 
         Assert.Equal(422, ex.StatusCode);
     }
+
+    [Fact]
+    public async Task CreateSection_NonPositiveCapacity_Throws400()
+    {
+        var sut = new MastersService(_repo.Object);
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            sut.CreateSectionAsync(new SectionUpsertRequest
+            {
+                ProgramId = 1,
+                AcademicYearId = 1,
+                SemesterNo = 1,
+                Name = "A",
+                Capacity = 0
+            }, 1, "admin", null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(400, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateGradeScheme_OutOfRangePassPercent_Throws400()
+    {
+        var sut = new MastersService(_repo.Object);
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            sut.CreateGradeSchemeAsync(new GradeSchemeUpsertRequest
+            {
+                Code = "CBCS",
+                Name = "CBCS",
+                Regulation = "2026",
+                PassMarksPercent = 120
+            }, 1, "admin", null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(400, ex.StatusCode);
+    }
 }

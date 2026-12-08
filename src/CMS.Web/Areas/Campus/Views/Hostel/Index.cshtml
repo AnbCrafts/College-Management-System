@@ -1,7 +1,28 @@
 @model List<HostelDto>
-@{ ViewData["Title"] = "Hostels & Mess"; ViewData["Breadcrumb"] = "Campus / Hostels"; }
+@{
+    ViewData["Title"] = "Hostels & Mess";
+    ViewData["Breadcrumb"] = "Campus / Hostels";
+    var rooms = ViewBag.Rooms as List<HostelRoomDto> ?? [];
+    var occupancy = ViewBag.Occupancy as List<HostelOccupancySummaryDto> ?? [];
+    var allocations = ViewBag.Allocations as List<HostelAllocationDto> ?? [];
+    var students = ViewBag.Students as List<CMS.Models.Students.StudentListItemDto> ?? [];
+    var staff = ViewBag.Staff as List<CMS.Models.Faculty.EmployeeListItemDto> ?? [];
+    var canWrite = User.IsInRole("SA") || User.IsInRole("WRD");
+}
 <div class="space-y-5">
-    <h1 class="text-2xl font-bold">Hostels &amp; Mess Billing</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold">Hostels &amp; Mess Billing</h1>
+        @if (canWrite)
+        {
+            <form asp-action="SaveHostel" method="post" class="flex flex-wrap gap-2 items-center text-xs">
+                @Html.AntiForgeryToken()
+                <input name="name" placeholder="New Hostel Name" class="cms-input w-44" required />
+                <select name="gender" class="cms-select w-28"><option value="Male">Boys / Male</option><option value="Female">Girls / Female</option><option value="CoEd">Co-Ed</option></select>
+                <select name="wardenEmployeeId" class="cms-select w-44"><option value="">-- Warden (Optional) --</option>@foreach (var e in staff) { <option value="@e.EmployeeId">@e.EmployeeCode — @e.FirstName @e.LastName</option> }</select>
+                <button type="submit" class="cms-btn-primary !h-9">+ Add Hostel</button>
+            </form>
+        }
+    </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         @foreach (var h in Model)
@@ -14,13 +35,6 @@
     </div>
 </div>
 
-@{
-    var rooms = ViewBag.Rooms as List<HostelRoomDto> ?? [];
-    var occupancy = ViewBag.Occupancy as List<HostelOccupancySummaryDto> ?? [];
-    var allocations = ViewBag.Allocations as List<HostelAllocationDto> ?? [];
-    var students = ViewBag.Students as List<CMS.Models.Students.StudentListItemDto> ?? [];
-    var canWrite = User.IsInRole("SA") || User.IsInRole("WRD");
-}
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
     <div class="cms-card p-5 space-y-3 text-xs">
         <h2 class="text-base font-semibold">Rooms (@rooms.Count) &amp; Occupancy</h2>
@@ -29,10 +43,10 @@
             <form asp-action="SaveRoom" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 @Html.AntiForgeryToken()
                 <select name="hostelId" class="cms-select">@foreach (var h in Model) { <option value="@h.HostelId">@h.Name</option> }</select>
-                <input name="block" value="A" class="cms-input" required />
+                <input name="block" value="A" placeholder="Block" class="cms-input" required />
                 <input name="roomNo" placeholder="Room" class="cms-input" required />
-                <input name="bedCapacity" type="number" value="2" class="cms-input" />
-                <input name="monthlyFee" type="number" value="4000" class="cms-input" />
+                <input name="bedCapacity" type="number" min="1" value="2" class="cms-input" required />
+                <input name="monthlyFee" type="number" min="0" value="4000" class="cms-input" required />
                 <button type="submit" class="cms-btn-primary sm:col-span-5">Add / Update Room</button>
             </form>
         }
@@ -48,13 +62,17 @@
         </div>
         @if (canWrite && students.Any() && rooms.Any())
         {
-            <form asp-action="Allocate" method="post" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <form asp-action="Allocate" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
                 @Html.AntiForgeryToken()
-                <select name="studentId" class="cms-select">@foreach (var s in students) { <option value="@s.StudentId">@s.EnrolmentNo</option> }</select>
-                <select name="roomId" class="cms-select">@foreach (var r in rooms) { <option value="@r.RoomId">@r.Block-@r.RoomNo</option> }</select>
-                <input name="fromDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" />
+                <select name="studentId" class="cms-select" required>@foreach (var s in students) { <option value="@s.StudentId">@s.EnrolmentNo — @s.FirstName @s.LastName (@s.ProgramCode)</option> }</select>
+                <select name="roomId" class="cms-select" required>@foreach (var r in rooms) { <option value="@r.RoomId">@r.HostelName · @r.Block-@r.RoomNo (@r.OccupiedBeds/@r.BedCapacity)</option> }</select>
+                <input name="fromDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" required />
                 <button type="submit" class="cms-btn-primary">Allocate</button>
             </form>
+        }
+        else if (canWrite)
+        {
+            <div class="text-[var(--cms-text-muted)]">Add at least one hostel, room, and active student to allocate beds.</div>
         }
         @foreach (var a in allocations)
         {

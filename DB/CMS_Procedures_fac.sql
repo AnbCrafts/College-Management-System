@@ -359,6 +359,10 @@ CREATE OR ALTER PROCEDURE CMS.usp_FAC_Employee_Manage
     @Degree           NVARCHAR(100) = NULL,
     @University       NVARCHAR(150) = NULL,
     @GradYear         SMALLINT = NULL,
+    @CreatePortalLogin BIT = 1,
+    @PortalRoleCode   VARCHAR(10) = 'FAC',
+    @PortalUserName   NVARCHAR(100) = NULL,
+    @EmpTempPasswordHash NVARCHAR(255) = NULL,
     @RowVer           BINARY(8) = NULL,
     @PageNo           INT = 1,
     @PageSize         INT = 20,
@@ -452,8 +456,17 @@ BEGIN
 
         IF @Action = 'Create'
         BEGIN
-            IF EXISTS (SELECT 1 FROM CMS.Employees WHERE EmployeeCode = @EmployeeCode AND isDeleted = 0)
+            IF NOT EXISTS (SELECT 1 FROM CMS.Departments WHERE DepartmentId = @DepartmentId AND TenantId = @TenantId AND isDeleted = 0)
+                THROW 50001, 'Department not found in this college.', 1;
+
+            IF EXISTS (SELECT 1 FROM CMS.Employees WHERE EmployeeCode = @EmployeeCode AND TenantId = @TenantId AND isDeleted = 0)
                 THROW 50002, 'Duplicate EmployeeCode.', 1;
+
+            IF EXISTS (SELECT 1 FROM CMS.Employees WHERE Email = @Email AND TenantId = @TenantId AND isDeleted = 0)
+                THROW 50002, 'An employee with this email already exists in this college.', 1;
+
+            IF @EmployeeType NOT IN ('Teaching','NonTeaching')
+                THROW 50004, 'EmployeeType must be Teaching or NonTeaching.', 1;
 
             DECLARE @MaxStaff INT = (
                 SELECT p.MaxStaff
@@ -486,11 +499,39 @@ BEGIN
             );
             SET @EmployeeId = SCOPE_IDENTITY();
 
-            DECLARE @ActiveYearId INT = (SELECT TOP (1) AcademicYearId FROM CMS.AcademicYears WHERE IsActive = 1 AND isDeleted = 0);
+            DECLARE @ActiveYearId INT = (SELECT TOP (1) AcademicYearId FROM CMS.AcademicYears WHERE TenantId = @TenantId AND IsActive = 1 AND isDeleted = 0);
             IF @ActiveYearId IS NOT NULL
             BEGIN
-                INSERT INTO CMS.LeaveBalances (TenantId, EmployeeId, LeaveTypeId, AcademicYearId, Balance, createdBy, createdAt, logs, correlationId) SELECT @TenantId, @EmployeeId, lt.LeaveTypeId, @ActiveYearId, lt.AnnualQuota, @ActingUserName, @Now, N'Initial leave balance', @CorrelationId
-                FROM CMS.LeaveTypes lt WHERE lt.isDeleted = 0 AND lt.active = 1;
+                INSERT INTO CMS.LeaveBalances (TenantId, EmployeeId, LeaveTypeId, AcademicYearId, Balance, createdBy, createdAt, logs, correlationId)
+                SELECT @TenantId, @EmployeeId, lt.LeaveTypeId, @ActiveYearId, lt.AnnualQuota, @ActingUserName, @Now, N'Initial leave balance', @CorrelationId
+                FROM CMS.LeaveTypes lt WHERE lt.TenantId = @TenantId AND lt.isDeleted = 0 AND lt.active = 1;
+            END
+
+            IF @CreatePortalLogin = 1 AND @EmpTempPasswordHash IS NOT NULL
+            BEGIN
+                IF @PortalRoleCode NOT IN ('FAC','HOD') SET @PortalRoleCode = 'FAC';
+                DECLARE @EffectiveEmpUser NVARCHAR(100) = COALESCE(NULLIF(LTRIM(RTRIM(@PortalUserName)), N''), @EmployeeCode);
+                IF EXISTS (SELECT 1 FROM CMS.Users WHERE UserName = @EffectiveEmpUser AND TenantId = @TenantId AND isDeleted = 0)
+                    THROW 50002, 'Portal username already exists in this college.', 1;
+
+                INSERT INTO CMS.Users (
+                    TenantId, UserName, Email, PasswordHash, MustChangePassword, IsActive,
+                    LinkedEntityType, LinkedEntityId, createdBy, createdAt, logs, correlationId
+                )
+                VALUES (
+                    @TenantId,
+                    @EffectiveEmpUser,
+                    CASE WHEN EXISTS (SELECT 1 FROM CMS.Users WHERE Email = @Email AND TenantId = @TenantId AND isDeleted = 0) THEN NULL ELSE @Email END,
+                    @EmpTempPasswordHash, 1, 1,
+                    'Employee', @EmployeeId, @ActingUserName, @Now, N'Faculty portal account auto-provisioned', @CorrelationId
+                );
+                DECLARE @NewEmpUserId INT = SCOPE_IDENTITY();
+                DECLARE @EmpRoleId INT = (SELECT TOP (1) RoleId FROM CMS.Roles WHERE RoleCode = @PortalRoleCode AND TenantId = @TenantId AND isDeleted = 0);
+                IF @EmpRoleId IS NOT NULL
+                BEGIN
+                    INSERT INTO CMS.UserRoles (TenantId, UserId, RoleId, createdBy, createdAt, logs, correlationId)
+                    VALUES (@TenantId, @NewEmpUserId, @EmpRoleId, @ActingUserName, @Now, CONCAT(@PortalRoleCode, N' role auto-assigned'), @CorrelationId);
+                END
             END
         END
         ELSE IF @Action = 'Update'
@@ -648,9 +689,36 @@ BEGIN
 
         IF @Action = 'Assign'
         BEGIN
+            IF @WeeklyHours IS NULL OR @WeeklyHours < 1 OR @WeeklyHours > 40
+                THROW 50004, 'WeeklyHours must be between 1 and 40.', 1;
+
+            IF NOT EXISTS (SELECT 1 FROM CMS.Employees WHERE EmployeeId = @EmployeeId AND TenantId = @TenantId AND Status = 'Active' AND isDeleted = 0)
+                THROW 50001, 'Active faculty/employee not found.', 1;
+
+            IF NOT EXISTS (SELECT 1 FROM CMS.AcademicYears WHERE AcademicYearId = @AcademicYearId AND TenantId = @TenantId AND isDeleted = 0)
+                THROW 50001, 'AcademicYear not found.', 1;
+
+            DECLARE @CrProgId INT, @CrSemNo TINYINT;
+            SELECT @CrProgId = ProgramId, @CrSemNo = SemesterNo
+            FROM CMS.Courses WHERE CourseId = @CourseId AND TenantId = @TenantId AND isDeleted = 0;
+            IF @CrProgId IS NULL
+                THROW 50001, 'Course not found.', 1;
+
+            DECLARE @SecProgId INT, @SecSemNo TINYINT;
+            SELECT @SecProgId = ProgramId, @SecSemNo = SemesterNo
+            FROM CMS.Sections WHERE SectionId = @SectionId AND TenantId = @TenantId AND isDeleted = 0;
+            IF @SecProgId IS NULL
+                THROW 50001, 'Section not found.', 1;
+
+            IF @CrProgId <> @SecProgId
+                THROW 50004, 'Selected Course and Section must belong to the same Program.', 1;
+
+            IF @CrSemNo <> @SecSemNo
+                THROW 50004, 'Selected Course and Section must belong to the same Semester.', 1;
+
             IF EXISTS (
                 SELECT 1 FROM CMS.SubjectAllocations
-                WHERE CourseId = @CourseId AND SectionId = @SectionId AND AcademicYearId = @AcademicYearId AND EmployeeId = @EmployeeId AND isDeleted = 0
+                WHERE CourseId = @CourseId AND SectionId = @SectionId AND AcademicYearId = @AcademicYearId AND EmployeeId = @EmployeeId AND TenantId = @TenantId AND isDeleted = 0
             )
                 THROW 50002, 'Subject allocation already exists for this faculty, course, section, and year.', 1;
 

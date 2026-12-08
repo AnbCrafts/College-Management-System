@@ -527,6 +527,21 @@ BEGIN
 
         DECLARE @AffectedCount INT = @@ROWCOUNT;
 
+        IF @Outcome <> 'Detained' AND @ToSectionId IS NOT NULL
+        BEGIN
+            DECLARE @IncomingSecCount INT = (
+                SELECT COUNT(1)
+                FROM @Eval e
+                WHERE e.IsEligible = 1
+                  AND (e.CurrentSectionId IS NULL OR e.CurrentSectionId <> @ToSectionId)
+            );
+            IF @IncomingSecCount > 0
+                EXEC CMS.usp_MST_CheckSectionCapacity
+                    @TenantId = @TenantId,
+                    @SectionId = @ToSectionId,
+                    @AddingCount = @IncomingSecCount;
+        END
+
         UPDATE s
         SET s.CurrentSemesterNo = CASE WHEN @Outcome = 'Detained' THEN s.CurrentSemesterNo ELSE @ToSemesterNo END,
             s.SectionId         = COALESCE(@ToSectionId, s.SectionId),
@@ -781,29 +796,33 @@ GO
       - CMS.Seq_EnrolmentNo (Sequence)
    ============================================================================ */
 CREATE OR ALTER PROCEDURE CMS.usp_STU_Student_UpsertAndStatus
-    @Action            VARCHAR(15),
-    @StudentId         INT = NULL OUTPUT,
-    @RollNo            NVARCHAR(30) = NULL,
-    @FirstName         NVARCHAR(100) = NULL,
-    @LastName          NVARCHAR(100) = NULL,
-    @DOB               DATE = NULL,
-    @Gender            VARCHAR(15) = NULL,
-    @Email             NVARCHAR(200) = NULL,
-    @Mobile            NVARCHAR(20) = NULL,
-    @Address           NVARCHAR(500) = NULL,
-    @ProgramId         INT = NULL,
-    @BatchId           INT = NULL,
-    @SectionId         INT = NULL,
-    @CurrentSemesterNo TINYINT = 1,
-    @AcademicYearId    INT = NULL,
-    @AdmissionDate     DATE = NULL,
-    @Status            VARCHAR(15) = 'Active',
-    @RowVer            BINARY(8) = NULL,
-    @RequestingUserId  INT,
-    @ActingUserName    NVARCHAR(100) = N'anb',
-    @CorrelationId     UNIQUEIDENTIFIER = NULL,
-    @Logs              NVARCHAR(MAX) = NULL,
-    @TenantId INT = NULL
+    @Action                  VARCHAR(15),
+    @StudentId               INT = NULL OUTPUT,
+    @EnrolmentNo             NVARCHAR(30) = NULL OUTPUT,
+    @RollNo                  NVARCHAR(30) = NULL,
+    @FirstName               NVARCHAR(100) = NULL,
+    @LastName                NVARCHAR(100) = NULL,
+    @DOB                     DATE = NULL,
+    @Gender                  VARCHAR(15) = NULL,
+    @Email                   NVARCHAR(200) = NULL,
+    @Mobile                  NVARCHAR(20) = NULL,
+    @Address                 NVARCHAR(500) = NULL,
+    @ProgramId               INT = NULL,
+    @BatchId                 INT = NULL,
+    @SectionId               INT = NULL,
+    @CurrentSemesterNo       TINYINT = 1,
+    @AcademicYearId          INT = NULL,
+    @AdmissionDate           DATE = NULL,
+    @Status                  VARCHAR(15) = 'Active',
+    @CreatePortalLogin       BIT = 1,
+    @PortalUserName          NVARCHAR(100) = NULL,
+    @StudentTempPasswordHash NVARCHAR(255) = NULL,
+    @RowVer                  BINARY(8) = NULL,
+    @RequestingUserId        INT,
+    @ActingUserName          NVARCHAR(100) = N'anb',
+    @CorrelationId           UNIQUEIDENTIFIER = NULL,
+    @Logs                    NVARCHAR(MAX) = NULL,
+    @TenantId                INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -822,8 +841,48 @@ BEGIN
 
         IF @Action = 'Create'
         BEGIN
+            DECLARE @MaxStudents INT = (
+                SELECT p.MaxStudents
+                FROM CMS.Tenants t
+                JOIN CMS.Plans p ON p.PlanId = t.PlanId
+                WHERE t.TenantId = @TenantId AND t.isDeleted = 0 AND p.isDeleted = 0
+            );
+            IF @MaxStudents IS NOT NULL AND @MaxStudents > 0
+            BEGIN
+                DECLARE @ActiveStudentCount INT = (
+                    SELECT COUNT(1)
+                    FROM CMS.Students WITH (UPDLOCK, HOLDLOCK)
+                    WHERE TenantId = @TenantId AND Status = 'Active' AND isDeleted = 0
+                );
+                IF @ActiveStudentCount >= @MaxStudents
+                    THROW 50003, 'PLAN_QUOTA_EXCEEDED: Active student limit for this subscription plan has been reached.', 1;
+            END
+
+            IF NOT EXISTS (SELECT 1 FROM CMS.Programs WHERE ProgramId = @ProgramId AND TenantId = @TenantId AND isDeleted = 0)
+                THROW 50001, 'Program not found.', 1;
+
+            IF NOT EXISTS (SELECT 1 FROM CMS.Batches WHERE BatchId = @BatchId AND ProgramId = @ProgramId AND TenantId = @TenantId AND isDeleted = 0)
+                THROW 50001, 'Batch not found for selected Program.', 1;
+
+            IF @SectionId IS NOT NULL
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM CMS.Sections WHERE SectionId = @SectionId AND ProgramId = @ProgramId AND TenantId = @TenantId AND isDeleted = 0)
+                    THROW 50004, 'Selected Section does not belong to the chosen Program.', 1;
+
+                EXEC CMS.usp_MST_CheckSectionCapacity
+                    @TenantId = @TenantId,
+                    @SectionId = @SectionId,
+                    @AddingCount = 1;
+            END
+
+            IF EXISTS (SELECT 1 FROM CMS.Students WHERE Email = @Email AND TenantId = @TenantId AND isDeleted = 0)
+                THROW 50002, 'A student with this email already exists in this college.', 1;
+
             IF @AcademicYearId IS NULL
-                SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE IsActive = 1 AND isDeleted = 0;
+                SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE TenantId = @TenantId AND IsActive = 1 AND isDeleted = 0;
+
+            IF @AcademicYearId IS NULL
+                SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE TenantId = @TenantId AND isDeleted = 0 ORDER BY AcademicYearId DESC;
 
             DECLARE @YearStart INT = (SELECT YEAR(StartDate) FROM CMS.AcademicYears WHERE AcademicYearId = @AcademicYearId);
             DECLARE @SeqVal BIGINT;
@@ -834,7 +893,7 @@ BEGIN
                 @ActingUserName = @ActingUserName,
                 @NextNumber     = @SeqVal OUTPUT,
                 @FormattedValue = @FormattedEnrSeq OUTPUT;
-            DECLARE @EnrolmentNo NVARCHAR(30) = CONCAT(N'ENR-', COALESCE(@YearStart, YEAR(@Now)), N'-', RIGHT(CONCAT(N'000000', @SeqVal), 6));
+            SET @EnrolmentNo = CONCAT(N'ENR-', COALESCE(@YearStart, YEAR(@Now)), N'-', RIGHT(CONCAT(N'000000', @SeqVal), 6));
 
             INSERT INTO CMS.Students (
                 TenantId,
@@ -844,9 +903,9 @@ BEGIN
             )
             VALUES (
                 @TenantId,
-                @EnrolmentNo, @RollNo, @FirstName, @LastName, @DOB, @Gender, @Email, @Mobile, @Address,
+                @EnrolmentNo, NULLIF(LTRIM(RTRIM(@RollNo)), N''), @FirstName, @LastName, @DOB, @Gender, @Email, @Mobile, @Address,
                 @ProgramId, @BatchId, @SectionId, @CurrentSemesterNo, 'Active', COALESCE(@AdmissionDate, CAST(@Now AS DATE)), @Now,
-                @ActingUserName, @Now, COALESCE(@Logs, N'Manual student created'), @CorrelationId
+                @ActingUserName, @Now, COALESCE(@Logs, N'Direct student created'), @CorrelationId
             );
             SET @StudentId = SCOPE_IDENTITY();
 
@@ -854,13 +913,46 @@ BEGIN
             BEGIN
                 INSERT INTO CMS.StudentEnrollments (TenantId, StudentId, AcademicYearId, SemesterNo, SectionId, Status, createdBy, createdAt, logs, correlationId)
                 VALUES (@TenantId,
-            @StudentId, @AcademicYearId, @CurrentSemesterNo, @SectionId, 'Enrolled', @ActingUserName, @Now, N'Initial enrollment', @CorrelationId);
+            @StudentId, @AcademicYearId, @CurrentSemesterNo, @SectionId, 'Enrolled', @ActingUserName, @Now, N'Direct initial enrollment', @CorrelationId);
+            END
+
+            IF @CreatePortalLogin = 1 AND @StudentTempPasswordHash IS NOT NULL
+            BEGIN
+                DECLARE @EffectivePortalUser NVARCHAR(100) = COALESCE(NULLIF(LTRIM(RTRIM(@PortalUserName)), N''), @EnrolmentNo);
+                IF EXISTS (SELECT 1 FROM CMS.Users WHERE UserName = @EffectivePortalUser AND TenantId = @TenantId AND isDeleted = 0)
+                    THROW 50002, 'Portal username already exists in this college.', 1;
+
+                INSERT INTO CMS.Users (
+                    TenantId, UserName, Email, PasswordHash, MustChangePassword, IsActive,
+                    LinkedEntityType, LinkedEntityId, createdBy, createdAt, logs, correlationId
+                )
+                VALUES (
+                    @TenantId,
+                    @EffectivePortalUser,
+                    CASE WHEN EXISTS (SELECT 1 FROM CMS.Users WHERE Email = @Email AND TenantId = @TenantId AND isDeleted = 0) THEN NULL ELSE @Email END,
+                    @StudentTempPasswordHash, 1, 1,
+                    'Student', @StudentId, @ActingUserName, @Now, N'Student portal account auto-provisioned', @CorrelationId
+                );
+                DECLARE @NewStuUserId INT = SCOPE_IDENTITY();
+                DECLARE @StuRoleId INT = (SELECT TOP (1) RoleId FROM CMS.Roles WHERE RoleCode = 'STU' AND TenantId = @TenantId AND isDeleted = 0);
+                IF @StuRoleId IS NOT NULL
+                BEGIN
+                    INSERT INTO CMS.UserRoles (TenantId, UserId, RoleId, createdBy, createdAt, logs, correlationId)
+                    VALUES (@TenantId, @NewStuUserId, @StuRoleId, @ActingUserName, @Now, N'Student role auto-assigned', @CorrelationId);
+                END
             END
         END
         ELSE IF @Action = 'Update'
         BEGIN
             SELECT @OldJson = (SELECT StudentId, RollNo, FirstName, LastName, Email, Mobile, Address, ProgramId, BatchId, SectionId, CurrentSemesterNo FROM CMS.Students WHERE StudentId = @StudentId AND isDeleted = 0 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
             IF @OldJson IS NULL THROW 50001, 'Student not found.', 1;
+
+            IF @SectionId IS NOT NULL
+                EXEC CMS.usp_MST_CheckSectionCapacity
+                    @TenantId = @TenantId,
+                    @SectionId = @SectionId,
+                    @AddingCount = 1,
+                    @ExcludeStudentId = @StudentId;
 
             UPDATE CMS.Students
             SET RollNo            = @RollNo,

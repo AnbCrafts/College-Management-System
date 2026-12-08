@@ -18,8 +18,8 @@ public sealed class MeritListController : Controller
     {
         try
         {
-            var years = (await _api.GetAsync<PagedResult<AcademicYears>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
-            var progs = ((await _api.GetAsync<PagedResult<Programs>>("masters/programs?pageSize=50", ct))?.Items ?? [])
+            var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
+            var progs = ((await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=100", ct))?.Items ?? [])
                 .OrderBy(p => p.ProgramId)
                 .ToList();
             var meritLists = await _api.GetAsync<List<MeritListHeaderDto>>("admissions/merit-lists", ct) ?? [];

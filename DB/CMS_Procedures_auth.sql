@@ -1460,6 +1460,12 @@ BEGIN
         u.LinkedEntityType,
         u.LinkedEntityId,
         u.LastLoginOn,
+        (
+            SELECT STRING_AGG(CAST(r.RoleCode AS NVARCHAR(20)), N',') WITHIN GROUP (ORDER BY r.RoleCode)
+            FROM CMS.UserRoles ur
+            JOIN CMS.Roles r ON r.RoleId = ur.RoleId AND r.isDeleted = 0 AND r.active = 1
+            WHERE ur.UserId = u.UserId AND ur.isDeleted = 0 AND ur.active = 1
+        ) AS RolesSummary,
         u.createdAt,
         u.rowVersion
     FROM CMS.Users u
@@ -1604,8 +1610,8 @@ BEGIN
             SET UserName         = @UserName,
                 Email            = @Email,
                 TwoFactorEnabled = @TwoFactorEnabled,
-                LinkedEntityType = @LinkedEntityType,
-                LinkedEntityId   = @LinkedEntityId,
+                LinkedEntityType = COALESCE(@LinkedEntityType, LinkedEntityType),
+                LinkedEntityId   = COALESCE(@LinkedEntityId, LinkedEntityId),
                 SecurityStamp    = NEWID(),
                 updatedBy        = @ActingUserName,
                 updatedAt        = @Now,
@@ -1666,6 +1672,95 @@ BEGIN
         WHERE NOT EXISTS (
             SELECT 1 FROM CMS.UserRoles ur WHERE ur.UserId = @UserId AND ur.RoleId = r.Id
         );
+
+        -- Sync FAC/HOD RBAC users into CMS.Employees so they appear in Faculty Directory, Subject Allocations & Timetable
+        IF EXISTS (
+            SELECT 1
+            FROM CMS.UserRoles ur
+            JOIN CMS.Roles rl ON rl.RoleId = ur.RoleId AND rl.TenantId = @TenantId AND rl.isDeleted = 0
+            WHERE ur.UserId = @UserId AND ur.isDeleted = 0 AND ur.active = 1
+              AND rl.RoleCode IN ('FAC', 'HOD')
+        )
+        BEGIN
+            DECLARE @CurLinkType VARCHAR(20), @CurLinkId INT, @UsrName NVARCHAR(100), @UsrMail NVARCHAR(200);
+            SELECT @CurLinkType = LinkedEntityType, @CurLinkId = LinkedEntityId, @UsrName = UserName, @UsrMail = Email
+            FROM CMS.Users WHERE UserId = @UserId;
+
+            IF @CurLinkType IS NULL OR @CurLinkId IS NULL OR NOT EXISTS (SELECT 1 FROM CMS.Employees WHERE EmployeeId = @CurLinkId AND TenantId = @TenantId AND isDeleted = 0)
+            BEGIN
+                DECLARE @MatchedEmpId INT = (
+                    SELECT TOP (1) e.EmployeeId
+                    FROM CMS.Employees e
+                    WHERE e.TenantId = @TenantId AND e.isDeleted = 0
+                      AND (@UsrMail IS NOT NULL AND e.Email = @UsrMail)
+                );
+
+                IF @MatchedEmpId IS NULL
+                BEGIN
+                    DECLARE @SyncDeptId INT = (SELECT TOP (1) DepartmentId FROM CMS.Departments WHERE TenantId = @TenantId AND isDeleted = 0 ORDER BY DepartmentId ASC);
+                    IF @SyncDeptId IS NOT NULL
+                    BEGIN
+                        DECLARE @IsHod BIT = CASE WHEN EXISTS (
+                            SELECT 1 FROM CMS.UserRoles ur JOIN CMS.Roles rl ON rl.RoleId = ur.RoleId
+                            WHERE ur.UserId = @UserId AND ur.isDeleted = 0 AND ur.active = 1 AND rl.RoleCode = 'HOD'
+                        ) THEN 1 ELSE 0 END;
+
+                        DECLARE @EmpCode NVARCHAR(30) = CONCAT(CASE WHEN @IsHod = 1 THEN N'HOD-' ELSE N'FAC-' END, RIGHT(CONCAT(N'000', @UserId), 4));
+                        WHILE EXISTS (SELECT 1 FROM CMS.Employees WHERE EmployeeCode = @EmpCode AND TenantId = @TenantId AND isDeleted = 0)
+                            SET @EmpCode = CONCAT(N'EMP-', @UserId, N'-', LEFT(CONVERT(NVARCHAR(36), NEWID()), 4));
+
+                        INSERT INTO CMS.Employees (
+                            TenantId, EmployeeCode, FirstName, LastName, Email, Mobile, DOB, Gender,
+                            DepartmentId, Designation, JoiningDate, ExperienceYears, EmployeeType, Status,
+                            createdBy, createdAt, logs, correlationId
+                        )
+                        VALUES (
+                            @TenantId,
+                            @EmpCode,
+                            LEFT(LTRIM(RTRIM(@UsrName)), 100),
+                            CASE WHEN @IsHod = 1 THEN N'(HOD)' ELSE N'(Faculty)' END,
+                            COALESCE(NULLIF(LTRIM(RTRIM(@UsrMail)), N''), CONCAT(@UsrName, N'@campus.local')),
+                            N'0000000000',
+                            '1990-01-01',
+                            'Other',
+                            @SyncDeptId,
+                            CASE WHEN @IsHod = 1 THEN N'Head of Department' ELSE N'Assistant Professor' END,
+                            CAST(@Now AS DATE),
+                            0,
+                            'Teaching',
+                            'Active',
+                            @ActingUserName,
+                            @Now,
+                            N'Auto-synced from RBAC User',
+                            @CorrelationId
+                        );
+                        SET @MatchedEmpId = SCOPE_IDENTITY();
+
+                        DECLARE @SyncYearId INT = (SELECT TOP (1) AcademicYearId FROM CMS.AcademicYears WHERE TenantId = @TenantId AND IsActive = 1 AND isDeleted = 0);
+                        IF @SyncYearId IS NOT NULL
+                        BEGIN
+                            INSERT INTO CMS.LeaveBalances (TenantId, EmployeeId, LeaveTypeId, AcademicYearId, Balance, createdBy, createdAt, logs, correlationId)
+                            SELECT @TenantId, @MatchedEmpId, lt.LeaveTypeId, @SyncYearId, lt.AnnualQuota, @ActingUserName, @Now, N'Initial leave balance (RBAC sync)', @CorrelationId
+                            FROM CMS.LeaveTypes lt WHERE lt.TenantId = @TenantId AND lt.isDeleted = 0 AND lt.active = 1;
+                        END
+
+                        IF @IsHod = 1
+                        BEGIN
+                            UPDATE CMS.Departments
+                            SET HodEmployeeId = @MatchedEmpId, updatedBy = @ActingUserName, updatedAt = @Now
+                            WHERE DepartmentId = @SyncDeptId AND HodEmployeeId IS NULL AND isDeleted = 0;
+                        END
+                    END
+                END
+
+                IF @MatchedEmpId IS NOT NULL
+                BEGIN
+                    UPDATE CMS.Users
+                    SET LinkedEntityType = 'Employee', LinkedEntityId = @MatchedEmpId
+                    WHERE UserId = @UserId;
+                END
+            END
+        END
 
         SELECT @NewJson = (
             SELECT UserId, UserName, Email, TwoFactorEnabled, LinkedEntityType, LinkedEntityId, IsActive

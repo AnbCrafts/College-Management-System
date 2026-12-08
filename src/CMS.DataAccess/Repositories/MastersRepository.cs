@@ -13,6 +13,8 @@ public interface IMastersRepository
     Task<int> ExecuteCatalogWriteAsync(string entity, string action, int? recordId, string? payloadJson, byte[]? rowVersion, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<AcademicYearDto?> ActivateAcademicYearAsync(int academicYearId, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<GradeSchemes>> ListGradeSchemesAsync(CancellationToken ct = default);
+    Task<int> UpsertGradeSchemeAsync(int? gradeSchemeId, GradeSchemeUpsertRequest request, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task DeleteGradeSchemeAsync(int gradeSchemeId, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<InstitutionProfile?> GetInstitutionProfileAsync(CancellationToken ct = default);
     Task<InstitutionProfile?> UpdateInstitutionProfileAsync(InstitutionProfileUpdateRequest request, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
 }
@@ -139,7 +141,10 @@ public sealed class MastersRepository : IMastersRepository
                         Name = reader.GetString("Name"),
                         Regulation = reader.GetString("Regulation"),
                         PassMarksPercent = reader.GetDecimal("PassMarksPercent"),
+                        MinSubjectInternalPercent = reader.GetDecimalOrNull("MinSubjectInternalPercent"),
+                        MinSubjectExternalPercent = reader.GetDecimalOrNull("MinSubjectExternalPercent"),
                         IsDefault = reader.GetBoolean("IsDefault"),
+                        EffectiveFromAcademicYearId = reader.GetNullableInt32("EffectiveFromAcademicYearId"),
                         Active = reader.GetBoolean("active"),
                         RowVersion = reader.GetNullableBytes("rowVersion")
                     });
@@ -148,6 +153,51 @@ public sealed class MastersRepository : IMastersRepository
             ct);
         return list;
     }
+
+    public async Task<int> UpsertGradeSchemeAsync(
+        int? gradeSchemeId, GradeSchemeUpsertRequest request, int requestingUserId, string actingUserName,
+        Guid? correlationId, CancellationToken ct = default)
+    {
+        var savedId = gradeSchemeId ?? 0;
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.MstGradeSchemeManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "UpsertScheme"),
+                SqlHelper.Param("@GradeSchemeId", SqlDbType.Int, gradeSchemeId),
+                SqlHelper.Param("@Code", SqlDbType.NVarChar, request.Code.Trim().ToUpperInvariant()),
+                SqlHelper.Param("@Name", SqlDbType.NVarChar, request.Name.Trim()),
+                SqlHelper.Param("@Regulation", SqlDbType.NVarChar, request.Regulation.Trim()),
+                SqlHelper.Param("@PassMarksPercent", SqlDbType.Decimal, request.PassMarksPercent),
+                SqlHelper.Param("@MinSubjectInternalPercent", SqlDbType.Decimal, request.MinSubjectInternalPercent),
+                SqlHelper.Param("@MinSubjectExternalPercent", SqlDbType.Decimal, request.MinSubjectExternalPercent),
+                SqlHelper.Param("@IsDefault", SqlDbType.Bit, request.IsDefault),
+                SqlHelper.Param("@EffectiveFromAcademicYearId", SqlDbType.Int, request.EffectiveFromAcademicYearId),
+                SqlHelper.Param("@RowVer", SqlDbType.Binary, request.RowVersion),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, requestingUserId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            async (reader, token) =>
+            {
+                if (await reader.ReadAsync(token))
+                    savedId = reader.GetInt32(0);
+            },
+            ct);
+        return savedId;
+    }
+
+    public Task DeleteGradeSchemeAsync(
+        int gradeSchemeId, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _sql.ExecuteNonQueryAsync(
+            StoredProcedures.MstGradeSchemeManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "DeleteScheme"),
+                SqlHelper.Param("@GradeSchemeId", SqlDbType.Int, gradeSchemeId),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, requestingUserId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
 
     public async Task<InstitutionProfile?> GetInstitutionProfileAsync(CancellationToken ct = default)
     {

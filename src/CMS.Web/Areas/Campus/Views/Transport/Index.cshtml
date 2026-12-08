@@ -1,7 +1,23 @@
 @model List<TransportRouteDto>
-@{ ViewData["Title"] = "Transport"; ViewData["Breadcrumb"] = "Campus / Transport"; }
+@{
+    ViewData["Title"] = "Transport";
+    ViewData["Breadcrumb"] = "Campus / Transport";
+    var routeNames = Model.ToDictionary(r => r.RouteId, r => r.Name);
+    var stops = ViewBag.Stops as List<TransportStopDto> ?? [];
+    var vehicles = ViewBag.Vehicles as List<TransportVehicleDto> ?? [];
+    var allocations = ViewBag.Allocations as List<TransportAllocationDto> ?? [];
+    var students = ViewBag.Students as List<CMS.Models.Students.StudentListItemDto> ?? [];
+}
 <div class="space-y-5">
-    <h1 class="text-2xl font-bold">Transport Routes &amp; Fleet</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold">Transport Routes &amp; Fleet</h1>
+        <form asp-action="SaveRoute" method="post" class="flex flex-wrap gap-2 items-center text-xs">
+            @Html.AntiForgeryToken()
+            <input name="name" placeholder="New Route Name" class="cms-input w-48" required />
+            <input name="fare" type="number" step="0.01" min="0" value="1500" placeholder="Monthly Fare" class="cms-input w-28" required />
+            <button type="submit" class="cms-btn-primary !h-9">+ Add Route</button>
+        </form>
+    </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         @foreach (var r in Model)
@@ -15,22 +31,17 @@
     </div>
 </div>
 
-@{
-    var stops = ViewBag.Stops as List<TransportStopDto> ?? [];
-    var vehicles = ViewBag.Vehicles as List<TransportVehicleDto> ?? [];
-    var allocations = ViewBag.Allocations as List<TransportAllocationDto> ?? [];
-    var students = ViewBag.Students as List<CMS.Models.Students.StudentListItemDto> ?? [];
-}
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
     <div class="cms-card p-5 space-y-3 text-xs">
         <h2 class="text-base font-semibold">Stops (@stops.Count) &amp; Fleet (@vehicles.Count)</h2>
         @if (Model.Any())
         {
-            <form asp-action="SaveStop" method="post" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <form asp-action="SaveStop" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 @Html.AntiForgeryToken()
                 <select name="routeId" class="cms-select">@foreach (var r in Model) { <option value="@r.RouteId">@r.Name</option> }</select>
                 <input name="name" placeholder="Stop Name" class="cms-input" required />
-                <input name="sequence" type="number" value="1" class="cms-input" />
+                <input name="sequence" type="number" min="1" value="1" class="cms-input" required />
+                <input name="fare" type="number" step="0.01" min="0" value="1500" class="cms-input" required />
                 <button type="submit" class="cms-btn-primary">Add Stop</button>
             </form>
         }
@@ -43,14 +54,24 @@
         <h2 class="text-base font-semibold">Active Transport Passes (@allocations.Count)</h2>
         @if (students.Any() && Model.Any() && stops.Any())
         {
-            <form asp-action="Allocate" method="post" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <form asp-action="Allocate" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
                 @Html.AntiForgeryToken()
-                <select name="studentId" class="cms-select">@foreach (var s in students) { <option value="@s.StudentId">@s.EnrolmentNo</option> }</select>
-                <select name="routeId" class="cms-select">@foreach (var r in Model) { <option value="@r.RouteId">@r.Name</option> }</select>
-                <select name="stopId" class="cms-select">@foreach (var st in stops) { <option value="@st.StopId">@st.Name</option> }</select>
+                <select name="studentId" class="cms-select" required>@foreach (var s in students) { <option value="@s.StudentId">@s.EnrolmentNo — @s.FirstName @s.LastName (@s.ProgramCode)</option> }</select>
+                <select name="routeId" class="cms-select" required>@foreach (var r in Model) { <option value="@r.RouteId">@r.Name</option> }</select>
+                <select name="stopId" class="cms-select" required>
+                    @foreach (var st in stops)
+                    {
+                        var rName = routeNames.GetValueOrDefault(st.RouteId, $"Route #{st.RouteId}");
+                        <option value="@st.StopId">@rName — @st.Name (₹@st.Fare.ToString("0"))</option>
+                    }
+                </select>
                 <input type="hidden" name="fromDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
                 <button type="submit" class="cms-btn-primary">Allocate</button>
             </form>
+        }
+        else
+        {
+            <div class="text-[var(--cms-text-muted)]">Add at least one route, stop, and active student to allocate passes.</div>
         }
         @foreach (var a in allocations)
         {

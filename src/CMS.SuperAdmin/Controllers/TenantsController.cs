@@ -12,11 +12,12 @@ public sealed class TenantsController : Controller
     private readonly IPlatformApiClient _api;
     public TenantsController(IPlatformApiClient api) => _api = api;
 
-    public async Task<IActionResult> Index(string? search, string? status, int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? search, string? status, int? planId, int page = 1, CancellationToken ct = default)
     {
         var q = $"platform/tenants?page={page}&pageSize=20";
         if (!string.IsNullOrWhiteSpace(search)) q += $"&search={Uri.EscapeDataString(search)}";
         if (!string.IsNullOrWhiteSpace(status)) q += $"&status={Uri.EscapeDataString(status)}";
+        if (planId.HasValue) q += $"&planId={planId.Value}";
 
         PagedResult<TenantSummaryDto>? res = null;
         try
@@ -33,6 +34,7 @@ public sealed class TenantsController : Controller
 
         ViewBag.Search = search ?? "";
         ViewBag.Status = status ?? "";
+        ViewBag.PlanId = planId;
         return View(res ?? new PagedResult<TenantSummaryDto>());
     }
 

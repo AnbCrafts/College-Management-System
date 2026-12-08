@@ -21,25 +21,30 @@ public sealed class TimetableController : Controller
         {
             var periods = await _api.GetAsync<List<Periods>>("timetable/periods", ct) ?? [];
             var rooms = await _api.GetAsync<List<Rooms>>("timetable/rooms", ct) ?? [];
-            var sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=50", ct))?.Items ?? [];
-            var courses = (await _api.GetAsync<PagedResult<Courses>>("masters/courses?pageSize=50", ct))?.Items ?? [];
-            var staff = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=50", ct))?.Items ?? [];
+            var sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=100", ct))?.Items ?? [];
+            var courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct))?.Items ?? [];
+            var staff = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=100", ct))?.Items ?? [];
             var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
+
+            var targetSection = sectionId ?? sections.FirstOrDefault()?.SectionId;
             ViewBag.Periods = periods;
             ViewBag.Rooms = rooms;
             ViewBag.Sections = sections;
             ViewBag.Courses = courses;
             ViewBag.Staff = staff;
-            ViewBag.ActiveAcademicYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId ?? 1;
-            ViewBag.SectionId = sectionId ?? sections.FirstOrDefault()?.SectionId ?? 1;
+            ViewBag.ActiveAcademicYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId;
+            ViewBag.SectionId = targetSection;
 
-            var q = "timetable?";
-            if (sectionId.HasValue) q += $"sectionId={sectionId.Value}";
-            else if (employeeId.HasValue) q += $"employeeId={employeeId.Value}";
-            else if (roomId.HasValue) q += $"roomId={roomId.Value}";
-            else q += $"sectionId={ViewBag.SectionId}";
+            List<TimetableSlotDto> entries = [];
+            if (sectionId.HasValue)
+                entries = await _api.GetAsync<List<TimetableSlotDto>>($"timetable?sectionId={sectionId.Value}", ct) ?? [];
+            else if (employeeId.HasValue)
+                entries = await _api.GetAsync<List<TimetableSlotDto>>($"timetable?employeeId={employeeId.Value}", ct) ?? [];
+            else if (roomId.HasValue)
+                entries = await _api.GetAsync<List<TimetableSlotDto>>($"timetable?roomId={roomId.Value}", ct) ?? [];
+            else if (targetSection.HasValue)
+                entries = await _api.GetAsync<List<TimetableSlotDto>>($"timetable?sectionId={targetSection.Value}", ct) ?? [];
 
-            var entries = await _api.GetAsync<List<TimetableSlotDto>>(q, ct) ?? [];
             return View(entries);
         }
         catch (ApiClientException ex)
@@ -49,7 +54,7 @@ public sealed class TimetableController : Controller
             ViewBag.Periods = new List<Periods>();
             ViewBag.Rooms = new List<Rooms>();
             ViewBag.Sections = new List<SectionDto>();
-            ViewBag.Courses = new List<Courses>();
+            ViewBag.Courses = new List<CourseDto>();
             ViewBag.Staff = new List<EmployeeListItemDto>();
             return View(new List<TimetableSlotDto>());
         }
@@ -64,6 +69,34 @@ public sealed class TimetableController : Controller
         {
             await _api.PostAsync<object?>("timetable", new { academicYearId, sectionId, dayOfWeek, periodId, courseId, employeeId, roomId }, ct);
             TempData["ToastSuccess"] = "Timetable slot saved.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index), new { sectionId });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,RG,HOD")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SavePeriod(byte periodNo, TimeSpan startTime, TimeSpan endTime, bool isBreak = false, int? sectionId = null, CancellationToken ct = default)
+    {
+        try
+        {
+            await _api.PostAsync<object?>("timetable/periods", new PeriodUpsertRequest { PeriodNo = periodNo, StartTime = startTime, EndTime = endTime, IsBreak = isBreak }, ct);
+            TempData["ToastSuccess"] = $"Period P{periodNo} saved.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index), new { sectionId });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,RG,HOD")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveRoom(string code, string name, int capacity = 60, string roomType = "Class", int? sectionId = null, CancellationToken ct = default)
+    {
+        try
+        {
+            await _api.PostAsync<object?>("timetable/rooms", new RoomUpsertRequest { Code = code, Name = name, Capacity = capacity, RoomType = roomType }, ct);
+            TempData["ToastSuccess"] = $"Room '{code}' saved.";
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { sectionId });

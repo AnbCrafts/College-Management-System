@@ -814,6 +814,22 @@ BEGIN
             (@ProvisionedTenantId, N'Internal Assessment', 'Internal',    30.00, @ActingUserName, @CorrelationId, N'Provisioned baseline exam type'),
             (@ProvisionedTenantId, N'End Semester Exam',   'SemesterEnd', 70.00, @ActingUserName, @CorrelationId, N'Provisioned baseline exam type');
 
+        INSERT INTO CMS.Periods (TenantId, PeriodNo, StartTime, EndTime, IsBreak, createdBy, correlationId, logs)
+        VALUES
+            (@ProvisionedTenantId, 1, '09:00:00', '09:50:00', 0, @ActingUserName, @CorrelationId, N'Provisioned default period'),
+            (@ProvisionedTenantId, 2, '09:50:00', '10:40:00', 0, @ActingUserName, @CorrelationId, N'Provisioned default period'),
+            (@ProvisionedTenantId, 3, '10:50:00', '11:40:00', 0, @ActingUserName, @CorrelationId, N'Provisioned default period'),
+            (@ProvisionedTenantId, 4, '11:40:00', '12:30:00', 0, @ActingUserName, @CorrelationId, N'Provisioned default period'),
+            (@ProvisionedTenantId, 5, '12:30:00', '13:15:00', 1, @ActingUserName, @CorrelationId, N'Provisioned lunch break'),
+            (@ProvisionedTenantId, 6, '13:15:00', '14:05:00', 0, @ActingUserName, @CorrelationId, N'Provisioned default period'),
+            (@ProvisionedTenantId, 7, '14:05:00', '14:55:00', 0, @ActingUserName, @CorrelationId, N'Provisioned default period');
+
+        INSERT INTO CMS.Rooms (TenantId, Code, Name, Capacity, RoomType, createdBy, correlationId, logs)
+        VALUES
+            (@ProvisionedTenantId, N'LH-101', N'Lecture Hall 101', 60, 'Class', @ActingUserName, @CorrelationId, N'Provisioned default classroom'),
+            (@ProvisionedTenantId, N'LH-102', N'Lecture Hall 102', 60, 'Class', @ActingUserName, @CorrelationId, N'Provisioned default classroom'),
+            (@ProvisionedTenantId, N'LAB-01', N'Computer Lab 01',  40, 'Lab',   @ActingUserName, @CorrelationId, N'Provisioned default lab');
+
         INSERT INTO CMS.MessageTemplates (TenantId, Code, Channel, Subject, Body, DltTemplateId, createdBy, correlationId, logs)
         VALUES
             (@ProvisionedTenantId, N'ATT_SHORTAGE',     'Email', N'Attendance Shortage Alert',           N'Dear {StudentName}, your attendance in {CourseName} is {Percent}%, below the required 75%.', NULL,               @ActingUserName, @CorrelationId, N'Provisioned template'),

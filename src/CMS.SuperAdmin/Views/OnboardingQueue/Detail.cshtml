@@ -22,7 +22,14 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
                 <div><span class="text-xs block text-[var(--cms-text-muted)]">Plan &amp; Cycle</span><strong>@Model.PlanName (@Model.BillingCycle)</strong></div>
                 <div><span class="text-xs block text-[var(--cms-text-muted)]">Quoted Amount</span><strong class="tabular-nums">₹@Model.QuotedAmountInr.ToString("N2")</strong></div>
-                <div><span class="text-xs block text-[var(--cms-text-muted)]">Payment Ref</span><strong class="cms-mono">@(Model.PaymentReference ?? (Model.Status == "PaymentPending" ? "Awaiting Stripe Payment" : "Pending Verification"))</strong></div>
+                <div>
+                    <span class="text-xs block text-[var(--cms-text-muted)]">Payment Ref</span>
+                    <strong class="cms-mono">@(Model.PaymentReference ?? (Model.Status == "PaymentPending" ? "Awaiting Stripe Payment" : "Pending Verification"))</strong>
+                    @if (Model.PaidOn.HasValue)
+                    {
+                        <div class="text-[11px] text-[var(--cms-text-muted)]">Paid @Model.PaidOn.Value.ToString("dd-MMM-yyyy HH:mm") UTC</div>
+                    }
+                </div>
             </div>
 
             @if (Model.Status == "PendingApproval")
@@ -83,7 +90,7 @@
                     {
                         <div class="p-3 rounded flex items-center justify-between gap-2 text-xs" style="background: var(--cms-surface);">
                             <span class="cms-mono truncate" title="@payUrl">@payUrl</span>
-                            <button type="button" onclick="navigator.clipboard?.writeText('@payUrl')" class="cms-btn-secondary !h-7 !px-2.5 !text-[11px] shrink-0">Copy URL</button>
+                            <button type="button" onclick='navigator.clipboard?.writeText(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(payUrl)))' class="cms-btn-secondary !h-7 !px-2.5 !text-[11px] shrink-0">Copy URL</button>
                         </div>
                     }
                     <div class="flex flex-wrap gap-3">

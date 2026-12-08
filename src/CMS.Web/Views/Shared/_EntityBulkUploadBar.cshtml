@@ -1,0 +1,94 @@
+@model (string Title, string EntityKey, string UploadAction, string TemplateAction, string FailedCsvAction, string ColumnsHint, EntityBulkImportResult? Result, string? ResultToken, Dictionary<string, string>? ExtraRouteValues)
+@{
+    var title = Model.Title;
+    var entityKey = Model.EntityKey;
+    var result = Model.Result;
+    var token = Model.ResultToken;
+    var routeBase = Model.ExtraRouteValues ?? new Dictionary<string, string>();
+    var csvRoute = new Dictionary<string, string>(routeBase) { ["entity"] = entityKey, ["format"] = "csv" };
+    var xlsxRoute = new Dictionary<string, string>(routeBase) { ["entity"] = entityKey, ["format"] = "xlsx" };
+    var showCreds = result?.AddedItems.Any(i => !string.IsNullOrWhiteSpace(i.PortalUserName)) == true;
+}
+<div class="p-4 border-b space-y-3" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <div class="text-xs font-semibold uppercase tracking-wide">Bulk Upload @title (CSV / Excel)</div>
+            <div class="text-[11px] text-[var(--cms-text-muted)]">Fields: <span class="cms-mono">@Model.ColumnsHint</span>. Valid rows import; duplicates &amp; invalid rows are skipped with reasons.</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <a asp-action="@Model.TemplateAction" asp-all-route-data="csvRoute" class="cms-btn-secondary !h-8 !px-3 !text-xs">Sample CSV</a>
+            <a asp-action="@Model.TemplateAction" asp-all-route-data="xlsxRoute" class="cms-btn-secondary !h-8 !px-3 !text-xs">Sample Excel (.xlsx)</a>
+        </div>
+    </div>
+
+    <form asp-action="@Model.UploadAction" method="post" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2 text-xs">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="entity" value="@entityKey" />
+        @foreach (var kv in routeBase)
+        {
+            <input type="hidden" name="@kv.Key" value="@kv.Value" />
+        }
+        <input name="sheetFile" type="file" accept=".csv,.xlsx" class="cms-input !h-8 !py-1 w-72 text-xs" required />
+        <button type="submit" class="cms-btn-primary !h-8 !px-3 !text-xs">Upload &amp; Import @title</button>
+    </form>
+
+    @if (result != null && string.Equals(result.Entity, entityKey, StringComparison.OrdinalIgnoreCase))
+    {
+        <div class="p-3 rounded-lg border space-y-3" style="background: var(--cms-surface); border-color: var(--cms-border);">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                    <strong>@result.FileName</strong>:
+                    <span class="px-2 py-0.5 rounded-full font-semibold" style="background: var(--cms-success-soft); color: var(--cms-success);">@result.AddedCount Added</span>
+                    <span class="px-2 py-0.5 rounded-full font-semibold ml-1" style="background: @(result.SkippedCount > 0 ? "var(--cms-error-soft)" : "var(--cms-surface-2)"); color: @(result.SkippedCount > 0 ? "var(--cms-error)" : "var(--cms-text-muted)");">@result.SkippedCount Skipped</span>
+                </div>
+                @if (result.SkippedCount > 0 && !string.IsNullOrWhiteSpace(token))
+                {
+                    <a asp-action="@Model.FailedCsvAction" asp-route-token="@token" asp-route-entity="@entityKey" class="cms-btn-secondary !h-7 !px-2.5 !text-xs">Download Skipped Rows CSV</a>
+                }
+            </div>
+
+            @if (result.AddedItems.Count > 0)
+            {
+                <div class="overflow-x-auto max-h-48">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead><tr class="border-b" style="border-color: var(--cms-border);"><th class="py-1.5 pr-3">Code</th><th class="py-1.5 pr-3">Name / Label</th><th class="py-1.5 pr-3">Detail</th>@if (showCreds) { <th class="py-1.5 pr-3">Login Username</th><th class="py-1.5">Temp Password</th> }</tr></thead>
+                        <tbody class="divide-y" style="border-color: var(--cms-border);">
+                            @foreach (var item in result.AddedItems)
+                            {
+                                <tr>
+                                    <td class="py-1.5 pr-3 cms-mono font-semibold">@item.Code</td>
+                                    <td class="py-1.5 pr-3">@item.Name</td>
+                                    <td class="py-1.5 pr-3 text-[var(--cms-text-muted)]">@item.Detail</td>
+                                    @if (showCreds)
+                                    {
+                                        <td class="py-1.5 pr-3 cms-mono">@item.PortalUserName</td>
+                                        <td class="py-1.5 cms-mono">@item.TempPassword</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (result.FailedRows.Count > 0)
+            {
+                <div class="overflow-x-auto max-h-48">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead><tr class="border-b text-[var(--cms-error)]" style="border-color: var(--cms-border);"><th class="py-1.5 pr-3">Row #</th><th class="py-1.5 pr-3">Identifier</th><th class="py-1.5">Skip / Error Reason</th></tr></thead>
+                        <tbody class="divide-y" style="border-color: var(--cms-border);">
+                            @foreach (var err in result.FailedRows)
+                            {
+                                <tr>
+                                    <td class="py-1.5 pr-3 tabular-nums">@err.RowNumber</td>
+                                    <td class="py-1.5 pr-3 cms-mono">@err.Identifier @err.Summary</td>
+                                    <td class="py-1.5 text-[var(--cms-error)]">@err.ErrorReason</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+</div>

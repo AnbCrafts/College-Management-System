@@ -29,10 +29,47 @@ public sealed class FacultyController : ControllerBase
 
     [HttpPost("employees")]
     [Authorize(Roles = "SA,RG")]
-    public async Task<ActionResult<ApiResponse<object>>> CreateEmployee([FromBody] EmployeeCreateRequest request, CancellationToken ct)
+    public async Task<ActionResult<ApiResponse<EmployeeCreateResult>>> CreateEmployee([FromBody] EmployeeCreateRequest request, CancellationToken ct)
     {
-        var id = await _faculty.CreateEmployeeAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
-        return Created($"/api/v1/faculty/employees/{id}", ApiResponse<object>.Ok(new { employeeId = id }, "Employee created.", HttpContext.GetTraceId()));
+        var result = await _faculty.CreateEmployeeWithCredentialsAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        return Created($"/api/v1/faculty/employees/{result.EmployeeId}", ApiResponse<EmployeeCreateResult>.Ok(result, $"Employee {result.EmployeeCode} created.", HttpContext.GetTraceId()));
+    }
+
+    [HttpGet("bulk-template")]
+    [Authorize(Roles = "SA,RG,HOD")]
+    public async Task<IActionResult> DownloadBulkTemplate([FromQuery] string entity = "employees", [FromQuery] string format = "csv", CancellationToken ct = default)
+    {
+        var (bytes, contentType, fileName) = await _faculty.BuildBulkTemplateAsync(entity, format, User.GetUserId(), User.GetPrimaryRole(), ct);
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(bytes, contentType, fileName);
+    }
+
+    [HttpPost("bulk-import")]
+    [Authorize(Roles = "SA,RG,HOD")]
+    [RequestSizeLimit(5_242_880)]
+    public async Task<ActionResult<ApiResponse<EntityBulkImportResult>>> BulkImport(
+        IFormFile file,
+        [FromQuery] string entity = "employees",
+        CancellationToken ct = default)
+    {
+        if (string.Equals(entity, "allocations", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!User.IsInRole("SA") && !User.IsInRole("HOD")) return Forbid();
+        }
+        else if (!User.IsInRole("SA") && !User.IsInRole("RG"))
+        {
+            return Forbid();
+        }
+
+        if (file is null || file.Length <= 0)
+            throw DomainException.Validation("A non-empty CSV or Excel (.xlsx) file is required.", "FILE_EMPTY");
+
+        await using var stream = file.OpenReadStream();
+        var res = await _faculty.BulkImportAsync(entity, file.FileName, stream, User.GetUserId(), User.GetPrimaryRole(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        return Ok(ApiResponse<EntityBulkImportResult>.Ok(
+            res,
+            $"Bulk import finished for {res.Entity}: {res.AddedCount} added, {res.SkippedCount} skipped.",
+            HttpContext.GetTraceId()));
     }
 
     [HttpGet("allocations")]

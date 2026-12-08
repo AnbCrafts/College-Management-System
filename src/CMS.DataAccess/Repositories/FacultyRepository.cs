@@ -8,7 +8,7 @@ namespace CMS.DataAccess.Repositories;
 public interface IFacultyRepository
 {
     Task<PagedResult<EmployeeListItemDto>> ListEmployeesAsync(int? departmentId, string? search, PagedRequest paging, int userId, string roleCode, CancellationToken ct = default);
-    Task<int> CreateEmployeeAsync(EmployeeCreateRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<int> CreateEmployeeAsync(EmployeeCreateRequest request, int userId, string actingUserName, Guid? correlationId, string? tempPasswordHash = null, CancellationToken ct = default);
     Task<List<SubjectAllocationViewDto>> ListAllocationsAsync(int? academicYearId, int? departmentId, int userId, string roleCode, CancellationToken ct = default);
     Task<int> AssignAllocationAsync(SubjectAllocationRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task DeleteAllocationAsync(int allocationId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
@@ -77,7 +77,7 @@ public sealed class FacultyRepository : IFacultyRepository
     }
 
     public async Task<int> CreateEmployeeAsync(
-        EmployeeCreateRequest req, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+        EmployeeCreateRequest req, int userId, string actingUserName, Guid? correlationId, string? tempPasswordHash = null, CancellationToken ct = default)
     {
         var outId = SqlHelper.OutputParam("@EmployeeId", SqlDbType.Int);
         var total = SqlHelper.OutputParam("@TotalCount", SqlDbType.Int);
@@ -89,7 +89,7 @@ public sealed class FacultyRepository : IFacultyRepository
                 outId,
                 SqlHelper.Param("@DepartmentId", SqlDbType.Int, req.DepartmentId),
                 SqlHelper.Param("@EmployeeType", SqlDbType.VarChar, req.EmployeeType),
-                SqlHelper.Param("@EmployeeCode", SqlDbType.NVarChar, req.EmployeeCode.Trim()),
+                SqlHelper.Param("@EmployeeCode", SqlDbType.NVarChar, req.EmployeeCode.Trim().ToUpperInvariant()),
                 SqlHelper.Param("@FirstName", SqlDbType.NVarChar, req.FirstName.Trim()),
                 SqlHelper.Param("@LastName", SqlDbType.NVarChar, req.LastName.Trim()),
                 SqlHelper.Param("@Email", SqlDbType.NVarChar, req.Email.Trim()),
@@ -99,6 +99,10 @@ public sealed class FacultyRepository : IFacultyRepository
                 SqlHelper.Param("@Designation", SqlDbType.NVarChar, req.Designation.Trim()),
                 SqlHelper.Param("@JoiningDate", SqlDbType.Date, req.JoiningDate.Date),
                 SqlHelper.Param("@ExperienceYears", SqlDbType.Decimal, req.ExperienceYears),
+                SqlHelper.Param("@CreatePortalLogin", SqlDbType.Bit, req.CreatePortalLogin),
+                SqlHelper.Param("@PortalRoleCode", SqlDbType.VarChar, req.PortalRoleCode),
+                SqlHelper.Param("@PortalUserName", SqlDbType.NVarChar, req.PortalUserName),
+                SqlHelper.Param("@EmpTempPasswordHash", SqlDbType.NVarChar, tempPasswordHash),
                 SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
                 SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, "SA"),
                 SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),

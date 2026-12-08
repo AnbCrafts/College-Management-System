@@ -1,38 +1,359 @@
+@using System.Text.Json
+@using CMS.Models.Masters
 @model PagedResult<StudentListItemDto>
 @{
     ViewData["Title"] = "Students Directory";
     ViewData["Breadcrumb"] = "Academics / Students";
-    var baseUrl = Url.Action("Index", new { search = ViewBag.Search }) ?? "/Academic/Students";
+    var baseUrl = Url.Action("Index", new { search = ViewBag.Search, programId = ViewBag.ProgramId }) ?? "/Academic/Students";
+
+    string collegeName = ViewBag.CollegeName ?? "College";
+    string collegeSlug = ViewBag.CollegeSlug ?? "";
+    string openPanel = ViewBag.OpenPanel ?? "";
+
+    var years = (List<AcademicYearDto>)(ViewBag.AcademicYears ?? new List<AcademicYearDto>());
+    var depts = (List<DepartmentDto>)(ViewBag.Departments ?? new List<DepartmentDto>());
+    var progs = (List<ProgramDto>)(ViewBag.Programs ?? new List<ProgramDto>());
+    var courses = (List<CourseDto>)(ViewBag.Courses ?? new List<CourseDto>());
+    var batches = (List<BatchDto>)(ViewBag.Batches ?? new List<BatchDto>());
+    var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
+    var schemes = (List<GradeSchemes>)(ViewBag.GradeSchemes ?? new List<GradeSchemes>());
+
+    var lastCreated = ViewBag.LastCreatedStudent as CreateStudentResult;
+    var importRes = ViewBag.BulkImportResult as StudentBulkImportResult;
+    string importToken = ViewBag.BulkImportToken ?? "";
+
+    var jsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var masterSnapshotJson = JsonSerializer.Serialize(new
+    {
+        years = years.Select(y => new { id = y.AcademicYearId, name = y.Name, isActive = y.IsActive }),
+        depts = depts.Select(d => new { id = d.DepartmentId, code = d.Code, name = d.Name }),
+        progs = progs.Select(p => new { id = p.ProgramId, departmentId = p.DepartmentId, code = p.Code, name = p.Name, durationSemesters = p.DurationSemesters }),
+        courses = courses.Select(c => new { id = c.CourseId, programId = c.ProgramId, semesterNo = c.SemesterNo, code = c.Code, name = c.Name, credits = c.Credits, courseType = c.CourseType }),
+        batches = batches.Select(b => new { id = b.BatchId, programId = b.ProgramId, admissionYear = b.AdmissionYear, name = b.Name }),
+        sections = sections.Select(s => new { id = s.SectionId, programId = s.ProgramId, academicYearId = s.AcademicYearId, semesterNo = s.SemesterNo, name = s.Name, capacity = s.Capacity, enrolledStudents = s.EnrolledStudents })
+    }, jsonOpts);
 }
-<div class="space-y-5">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold">Students Directory</h1>
-        <a asp-controller="Promotions" asp-action="Index" class="cms-btn-primary">Semester Promotions</a>
+
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold">Students Directory &amp; Direct Enrollment</h1>
+            <p class="text-xs text-[var(--cms-text-muted)]">Add students directly with portal logins, sync Departments/Programs/Subjects/Sections inline, or bulk-upload CSV/Excel.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            @if (User.IsInRole("SA") || User.IsInRole("RG"))
+            {
+                <button type="button" onclick="togglePanel('add-student-panel')" class="cms-btn-primary text-xs">+ Add Student</button>
+                <button type="button" onclick="togglePanel('bulk-import-panel')" class="cms-btn-secondary text-xs">Bulk Import (CSV / Excel)</button>
+            }
+            <a asp-controller="Promotions" asp-action="Index" class="cms-btn-secondary text-xs">Semester Promotions</a>
+        </div>
     </div>
+
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
-    <form method="get" class="cms-card p-4 flex gap-3">
+    @if (lastCreated != null)
+    {
+        <div class="cms-card p-5 space-y-2 border-l-4" style="border-left-color: var(--cms-success); background: var(--cms-success-soft);">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-bold text-sm" style="color: var(--cms-success);">Student Created &amp; Portal Account Provisioned</h2>
+                <a asp-action="Detail" asp-route-id="@lastCreated.StudentId" class="cms-btn-secondary !h-7 !px-3 !text-xs">Open 360° Profile</a>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                <div><span class="block text-[var(--cms-text-muted)]">Student</span><strong>@lastCreated.FullName</strong></div>
+                <div><span class="block text-[var(--cms-text-muted)]">Enrolment / Program</span><strong class="cms-mono">@lastCreated.EnrolmentNo</strong> (@lastCreated.ProgramCode Sem @lastCreated.CurrentSemesterNo)</div>
+                <div><span class="block text-[var(--cms-text-muted)]">Portal Login Username</span><strong class="cms-mono">@(lastCreated.PortalUserName ?? "—")</strong></div>
+                <div><span class="block text-[var(--cms-text-muted)]">Temporary Password (One-Time)</span><strong class="cms-mono">@(lastCreated.TempPassword ?? "Not provisioned")</strong></div>
+            </div>
+        </div>
+    }
+
+    @if (importRes != null)
+    {
+        <div class="cms-card p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style="border-color: var(--cms-border);">
+                <div>
+                    <h2 class="font-bold text-base">Bulk Import Summary — <span class="cms-mono text-xs">@importRes.FileName</span></h2>
+                    <p class="text-xs text-[var(--cms-text-muted)]">Processed @importRes.TotalRows rows: <strong style="color: var(--cms-success);">@importRes.AddedCount added</strong> · <strong style="color: var(--cms-error);">@importRes.SkippedCount skipped</strong></p>
+                </div>
+                @if (importRes.SkippedCount > 0 && !string.IsNullOrEmpty(importToken))
+                {
+                    <a asp-action="DownloadFailedImportCsv" asp-route-token="@importToken" class="cms-btn-danger !h-8 !px-3 !text-xs">
+                        Download Failed Students Sheet (@importRes.SkippedCount CSV)
+                    </a>
+                }
+            </div>
+
+            @if (importRes.AddedStudents.Any())
+            {
+                <div class="space-y-2">
+                    <h3 class="text-xs font-semibold uppercase text-[var(--cms-success)]">Added Students &amp; Login Credentials (@importRes.AddedStudents.Count)</h3>
+                    <div class="overflow-x-auto max-h-56 border rounded" style="border-color: var(--cms-border);">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead><tr class="border-b" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-3 py-2">EnrolmentNo</th><th class="px-3 py-2">Name</th><th class="px-3 py-2">Program / Sec</th><th class="px-3 py-2">Login Username</th><th class="px-3 py-2">Temp Password</th></tr></thead>
+                            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                                @foreach (var a in importRes.AddedStudents)
+                                {
+                                    <tr>
+                                        <td class="px-3 py-1.5 cms-mono font-semibold">@a.EnrolmentNo</td>
+                                        <td class="px-3 py-1.5">@a.FullName <span class="text-[var(--cms-text-muted)]">(@a.Email)</span></td>
+                                        <td class="px-3 py-1.5">@a.ProgramCode Sem @a.CurrentSemesterNo @(a.SectionName ?? "")</td>
+                                        <td class="px-3 py-1.5 cms-mono">@a.PortalUserName</td>
+                                        <td class="px-3 py-1.5 cms-mono font-semibold">@a.TempPassword</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+
+            @if (importRes.FailedRows.Any())
+            {
+                <div class="space-y-2">
+                    <h3 class="text-xs font-semibold uppercase text-[var(--cms-error)]">Skipped / Not Added Students (@importRes.FailedRows.Count)</h3>
+                    <div class="overflow-x-auto max-h-60 border rounded" style="border-color: var(--cms-border);">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead><tr class="border-b" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-3 py-2">Row</th><th class="px-3 py-2">Student</th><th class="px-3 py-2">Program / Sec</th><th class="px-3 py-2">Error Reason</th></tr></thead>
+                            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                                @foreach (var f in importRes.FailedRows)
+                                {
+                                    <tr>
+                                        <td class="px-3 py-1.5 cms-mono">#@f.RowNumber</td>
+                                        <td class="px-3 py-1.5">@f.FirstName @f.LastName <span class="text-[var(--cms-text-muted)]">(@f.Email)</span></td>
+                                        <td class="px-3 py-1.5 cms-mono">@f.ProgramCode · @f.BatchName · @f.SectionName</td>
+                                        <td class="px-3 py-1.5 font-medium" style="color: var(--cms-error);">@f.ErrorReason</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    @if (User.IsInRole("SA") || User.IsInRole("RG"))
+    {
+        <!-- DIRECT ADD STUDENT WORKSPACE -->
+        <div id="add-student-panel" class="cms-card p-6 space-y-5 @(openPanel == "add" ? "" : "hidden")">
+            <div class="flex items-center justify-between border-b pb-3" style="border-color: var(--cms-border);">
+                <div>
+                    <h2 class="text-lg font-bold">Add Student to College</h2>
+                    <p class="text-xs text-[var(--cms-text-muted)]">All dropdowns sync dynamically with Academic Masters. Create missing masters inline without leaving this screen.</p>
+                </div>
+                <button type="button" onclick="togglePanel('add-student-panel')" class="cms-btn-secondary !h-8 !px-3 !text-xs">Close</button>
+            </div>
+
+            <form id="create-student-form" asp-action="Create" method="post" class="space-y-5">
+                @Html.AntiForgeryToken()
+
+                <!-- 1. Synced College / Dept / Program / Batch / Semester / Section / Subjects -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-lg border text-xs" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                    <div>
+                        <label class="block font-semibold mb-1">1. College (Default)</label>
+                        <input value="@collegeName (@(string.IsNullOrEmpty(collegeSlug) ? "active" : $"{collegeSlug}.academixone.com"))" class="cms-input" readonly />
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="font-semibold">2. Department *</label>
+                            <button type="button" onclick="toggleInline('inline-dept')" class="underline text-[var(--cms-primary)] font-semibold">+ Create New</button>
+                        </div>
+                        <select id="stu-dept" class="cms-select" onchange="onDeptChange()"></select>
+                        <div id="inline-dept" class="hidden mt-2 p-2.5 rounded border space-y-2" style="background: var(--cms-surface); border-color: var(--cms-border);">
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <input id="nd-code" placeholder="Code (IT)" class="cms-input !h-8 cms-mono uppercase" />
+                                <input id="nd-name" placeholder="Department Name" class="cms-input !h-8 col-span-2" />
+                            </div>
+                            <button type="button" onclick="quickCreateDept()" class="cms-btn-primary !h-7 !px-3 !text-[11px]">Save &amp; Select Dept</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="font-semibold">3. Program *</label>
+                            <button type="button" onclick="toggleInline('inline-prog')" class="underline text-[var(--cms-primary)] font-semibold">+ Create New</button>
+                        </div>
+                        <select id="stu-prog" name="ProgramId" class="cms-select" onchange="onProgramChange()" required></select>
+                        <div id="inline-prog" class="hidden mt-2 p-2.5 rounded border space-y-2" style="background: var(--cms-surface); border-color: var(--cms-border);">
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <input id="np-code" placeholder="Code (BTECH-IT)" class="cms-input !h-8 cms-mono uppercase" />
+                                <input id="np-name" placeholder="Program Name" class="cms-input !h-8" />
+                                <select id="np-level" class="cms-select !h-8"><option value="UG">UG</option><option value="PG">PG</option></select>
+                                <input id="np-sem" type="number" min="1" max="12" value="8" placeholder="Semesters" class="cms-input !h-8" />
+                            </div>
+                            <select id="np-gs" class="cms-select !h-8">
+                                @foreach (var g in schemes) { <option value="@g.GradeSchemeId">@g.Code — @g.Name</option> }
+                            </select>
+                            <button type="button" onclick="quickCreateProgram()" class="cms-btn-primary !h-7 !px-3 !text-[11px]">Save &amp; Select Program</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="font-semibold">4. Batch *</label>
+                            <button type="button" onclick="toggleInline('inline-batch')" class="underline text-[var(--cms-primary)] font-semibold">+ Create New</button>
+                        </div>
+                        <select id="stu-batch" name="BatchId" class="cms-select" required></select>
+                        <div id="inline-batch" class="hidden mt-2 p-2.5 rounded border space-y-2" style="background: var(--cms-surface); border-color: var(--cms-border);">
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <input id="nb-year" type="number" min="1990" max="2100" value="@DateTime.UtcNow.Year" class="cms-input !h-8" />
+                                <input id="nb-name" placeholder="Batch (2026-2030)" class="cms-input !h-8" />
+                            </div>
+                            <button type="button" onclick="quickCreateBatch()" class="cms-btn-primary !h-7 !px-3 !text-[11px]">Save &amp; Select Batch</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold mb-1">5. Semester *</label>
+                        <select id="stu-sem" name="CurrentSemesterNo" class="cms-select" onchange="onSemesterChange()" required></select>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="font-semibold">6. Section (Seat Limit)</label>
+                            <button type="button" onclick="toggleInline('inline-sec')" class="underline text-[var(--cms-primary)] font-semibold">+ Create New</button>
+                        </div>
+                        <select id="stu-sec" name="SectionId" class="cms-select"></select>
+                        <div id="inline-sec" class="hidden mt-2 p-2.5 rounded border space-y-2" style="background: var(--cms-surface); border-color: var(--cms-border);">
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <input id="ns-name" placeholder="Section (A)" class="cms-input !h-8 uppercase" />
+                                <input id="ns-cap" type="number" min="1" max="1000" value="60" placeholder="Capacity" class="cms-input !h-8" />
+                            </div>
+                            <button type="button" onclick="quickCreateSection()" class="cms-btn-primary !h-7 !px-3 !text-[11px]">Save &amp; Select Section</button>
+                        </div>
+                    </div>
+
+                    <div class="md:col-span-3 pt-2 border-t space-y-2" style="border-color: var(--cms-border);">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-semibold">Subjects / Courses for Selected Program &amp; Semester:</span>
+                            <button type="button" onclick="toggleInline('inline-course')" class="underline text-[var(--cms-primary)] font-semibold">+ Create New Subject / Course</button>
+                        </div>
+                        <div id="stu-courses-list" class="flex flex-wrap gap-1.5"></div>
+                        <div id="inline-course" class="hidden p-2.5 rounded border flex flex-wrap gap-2 items-end" style="background: var(--cms-surface); border-color: var(--cms-border);">
+                            <input id="nc-code" placeholder="Code (CS101)" class="cms-input !h-8 w-28 cms-mono uppercase" />
+                            <input id="nc-name" placeholder="Subject / Course Name" class="cms-input !h-8 w-52" />
+                            <select id="nc-type" class="cms-select !h-8 w-28"><option value="Theory">Theory</option><option value="Lab">Lab</option><option value="Practical">Practical</option><option value="Project">Project</option><option value="Elective">Elective</option></select>
+                            <input id="nc-credits" type="number" step="0.5" value="4" class="cms-input !h-8 w-20" />
+                            <button type="button" onclick="quickCreateCourse()" class="cms-btn-primary !h-8 !px-3 !text-[11px]">Save Subject to Program/Sem</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Student Profile & Portal Credentials -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3 text-xs">
+                    <div><label class="block font-semibold mb-1">First Name *</label><input name="FirstName" class="cms-input" required /></div>
+                    <div><label class="block font-semibold mb-1">Last Name *</label><input name="LastName" class="cms-input" required /></div>
+                    <div><label class="block font-semibold mb-1">Email *</label><input name="Email" type="email" class="cms-input" required /></div>
+                    <div><label class="block font-semibold mb-1">Mobile *</label><input name="Mobile" class="cms-input" required /></div>
+                    <div><label class="block font-semibold mb-1">Date of Birth *</label><input name="DOB" type="date" class="cms-input" required /></div>
+                    <div>
+                        <label class="block font-semibold mb-1">Gender *</label>
+                        <select name="Gender" class="cms-select" required><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option></select>
+                    </div>
+                    <div><label class="block font-semibold mb-1">Roll No</label><input name="RollNo" class="cms-input cms-mono" placeholder="Optional" /></div>
+                    <div>
+                        <label class="block font-semibold mb-1">Academic Year</label>
+                        <select id="stu-ay" name="AcademicYearId" class="cms-select">
+                            @foreach (var y in years) { <option value="@y.AcademicYearId" selected="@y.IsActive">@y.Name</option> }
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-2"><label class="block font-semibold mb-1">Address *</label><input name="Address" class="cms-input" required /></div>
+                    <div><label class="block font-semibold mb-1">Portal Username</label><input name="PortalUserName" class="cms-input cms-mono" placeholder="Blank = Auto EnrolmentNo" /></div>
+                    <div><label class="block font-semibold mb-1">Temp Password</label><input name="TempPassword" class="cms-input cms-mono" placeholder="Blank = Auto Strong Password" /></div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t" style="border-color: var(--cms-border);">
+                    <label class="inline-flex items-center gap-2 text-xs font-semibold">
+                        <input type="checkbox" name="CreatePortalLogin" value="true" checked class="w-4 h-4" />
+                        <input type="hidden" name="CreatePortalLogin" value="false" />
+                        Auto-create Student Portal Login Account (Role: STU)
+                    </label>
+                    <button type="submit" class="cms-btn-primary">Create Student &amp; Provision Login</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- BULK IMPORT CSV / EXCEL WORKSPACE -->
+        <div id="bulk-import-panel" class="cms-card p-6 space-y-4 @(openPanel == "bulk" ? "" : "hidden")">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style="border-color: var(--cms-border);">
+                <div>
+                    <h2 class="text-lg font-bold">Bulk Upload Students (CSV / Excel .xlsx)</h2>
+                    <p class="text-xs text-[var(--cms-text-muted)]">Valid rows are added with auto-generated Student portal accounts; invalid, duplicate, or capacity-exceeded rows are skipped and returned for download.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <a asp-action="DownloadSampleSheet" asp-route-format="csv" class="cms-btn-secondary !h-8 !px-3 !text-xs">Download Sample CSV</a>
+                    <a asp-action="DownloadSampleSheet" asp-route-format="xlsx" class="cms-btn-secondary !h-8 !px-3 !text-xs">Download Sample Excel (.xlsx)</a>
+                    <button type="button" onclick="togglePanel('bulk-import-panel')" class="cms-btn-secondary !h-8 !px-3 !text-xs">Close</button>
+                </div>
+            </div>
+
+            <div class="p-3 rounded-lg border text-xs space-y-1" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                <div><strong>Columns:</strong> <span class="cms-mono">FirstName, LastName, Email, Mobile, DOB (YYYY-MM-DD), Gender, Address, ProgramCode, BatchName, SectionName, SemesterNo, RollNo, PortalUserName, TempPassword</span></div>
+                <div class="text-[var(--cms-text-muted)]">Tip: If any sheet row omits <code>ProgramCode</code>, <code>BatchName</code>, <code>SectionName</code>, or <code>SemesterNo</code>, the fallback defaults selected below will be used automatically.</div>
+            </div>
+
+            <form asp-action="BulkImport" method="post" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end text-xs">
+                @Html.AntiForgeryToken()
+                <div class="sm:col-span-2">
+                    <label class="block font-semibold mb-1">Select CSV or Excel (.xlsx) Sheet *</label>
+                    <input type="file" name="sheetFile" accept=".csv,.xlsx" class="cms-input !pt-1.5" required />
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Fallback Program</label>
+                    <select name="defaultProgramId" class="cms-select">
+                        <option value="">From Sheet</option>
+                        @foreach (var p in progs) { <option value="@p.ProgramId">@p.Code</option> }
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Fallback Batch</label>
+                    <select name="defaultBatchId" class="cms-select">
+                        <option value="">From Sheet</option>
+                        @foreach (var b in batches) { <option value="@b.BatchId">@b.ProgramCode — @b.Name</option> }
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Fallback Section</label>
+                    <select name="defaultSectionId" class="cms-select">
+                        <option value="">From Sheet</option>
+                        @foreach (var s in sections) { <option value="@s.SectionId">@s.ProgramCode · Sem @s.SemesterNo · @s.Name (@s.EnrolledStudents/@s.Capacity)</option> }
+                    </select>
+                </div>
+                <div class="sm:col-span-5 flex justify-end">
+                    <button type="submit" class="cms-btn-primary">Upload &amp; Process Sheet</button>
+                </div>
+            </form>
+        </div>
+    }
+
+    <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end">
         <input name="search" value="@ViewBag.Search" class="cms-input max-w-sm" placeholder="Search enrolment, name, email..." />
+        <select name="programId" class="cms-select w-44">
+            <option value="">All Programs</option>
+            @foreach (var p in progs) { <option value="@p.ProgramId" selected="@((int?)ViewBag.ProgramId == p.ProgramId)">@p.Code</option> }
+        </select>
         <button type="submit" class="cms-btn-primary">Search</button>
     </form>
 
     @if (!Model.Items.Any())
     {
-        @await Html.PartialAsync("_EmptyState", ("No students found", "Try adjusting your search query.", (string?)null, (string?)null))
+        @await Html.PartialAsync("_EmptyState", ("No students found", "Add students directly using '+ Add Student' or upload a bulk CSV/Excel sheet above.", (string?)null, (string?)null))
     }
     else
     {
         <div class="cms-card overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-sm">
-                    <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Enrolment / Roll</th><th class="px-4 py-3">Student</th><th class="px-4 py-3">Program · Sem</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
+                    <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Enrolment / Roll</th><th class="px-4 py-3">Student</th><th class="px-4 py-3">Program · Sem · Sec</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
                     <tbody class="divide-y" style="border-color: var(--cms-border);">
                         @foreach (var s in Model.Items)
                         {
                             <tr>
                                 <td class="px-4 py-3 cms-mono text-xs font-semibold">@s.EnrolmentNo <div class="text-[var(--cms-text-muted)]">@s.RollNo</div></td>
                                 <td class="px-4 py-3 font-medium">@s.FirstName @s.LastName <div class="text-xs text-[var(--cms-text-muted)]">@s.Email</div></td>
-                                <td class="px-4 py-3">@s.ProgramCode · Sem @s.CurrentSemesterNo (@s.SectionName)</td>
+                                <td class="px-4 py-3">@s.ProgramCode · Sem @s.CurrentSemesterNo (@(s.SectionName ?? "—"))</td>
                                 <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: var(--cms-success-soft); color: var(--cms-success);">@s.Status</span></td>
                                 <td class="px-4 py-3 text-right"><a asp-action="Detail" asp-route-id="@s.StudentId" class="cms-btn-secondary !h-8 !px-3 !text-xs">360° Profile</a></td>
                             </tr>
@@ -44,3 +365,202 @@
         </div>
     }
 </div>
+
+<script>
+const cmsMasterState = @Html.Raw(masterSnapshotJson);
+
+function togglePanel(id) {
+  document.getElementById(id)?.classList.toggle('hidden');
+}
+function toggleInline(id) {
+  document.getElementById(id)?.classList.toggle('hidden');
+}
+function antiForgeryToken() {
+  return document.querySelector('#create-student-form input[name="__RequestVerificationToken"]')?.value || '';
+}
+async function postQuick(url, params) {
+  const body = new URLSearchParams(params);
+  body.append('__RequestVerificationToken', antiForgeryToken());
+  const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+  if (!resp.ok) throw new Error(await resp.text() || 'Create request failed');
+  return await resp.json();
+}
+
+function renderDepts(selectId) {
+  const sel = document.getElementById(selectId || 'stu-dept');
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = '';
+  if (!cmsMasterState.depts.length) {
+    sel.innerHTML = '<option value="">-- Create Department first --</option>';
+  } else {
+    cmsMasterState.depts.forEach(d => {
+      const opt = new Option(`${d.code} — ${d.name}`, d.id);
+      sel.add(opt);
+    });
+    if (cur && [...sel.options].some(o => o.value == cur)) sel.value = cur;
+  }
+  onDeptChange();
+}
+
+function onDeptChange() {
+  const deptId = Number(document.getElementById('stu-dept')?.value || 0);
+  const progSel = document.getElementById('stu-prog');
+  if (!progSel) return;
+  const filtered = deptId ? cmsMasterState.progs.filter(p => p.departmentId === deptId) : cmsMasterState.progs;
+  progSel.innerHTML = '';
+  if (!filtered.length) {
+    progSel.innerHTML = '<option value="">-- No programs in Dept --</option>';
+  } else {
+    filtered.forEach(p => progSel.add(new Option(`${p.code} — ${p.name}`, p.id)));
+  }
+  onProgramChange();
+}
+
+function onProgramChange() {
+  const progId = Number(document.getElementById('stu-prog')?.value || 0);
+  const prog = cmsMasterState.progs.find(p => p.id === progId);
+  const maxSem = prog ? (prog.durationSemesters || 8) : 8;
+
+  const semSel = document.getElementById('stu-sem');
+  const prevSem = Number(semSel?.value || 1);
+  if (semSel) {
+    semSel.innerHTML = '';
+    for (let s = 1; s <= maxSem; s++) semSel.add(new Option(`Semester ${s}`, s));
+    semSel.value = prevSem <= maxSem ? prevSem : 1;
+  }
+
+  const batSel = document.getElementById('stu-batch');
+  if (batSel) {
+    batSel.innerHTML = '';
+    const pBatches = cmsMasterState.batches.filter(b => b.programId === progId);
+    if (!pBatches.length) {
+      batSel.innerHTML = '<option value="">-- Create Batch for Program --</option>';
+    } else {
+      pBatches.forEach(b => batSel.add(new Option(`${b.name} (${b.admissionYear})`, b.id)));
+    }
+  }
+  onSemesterChange();
+}
+
+function onSemesterChange() {
+  const progId = Number(document.getElementById('stu-prog')?.value || 0);
+  const semNo = Number(document.getElementById('stu-sem')?.value || 1);
+
+  const secSel = document.getElementById('stu-sec');
+  if (secSel) {
+    secSel.innerHTML = '<option value="">-- No Section (Optional) --</option>';
+    const pSecs = cmsMasterState.sections.filter(s => s.programId === progId && s.semesterNo === semNo);
+    pSecs.forEach(s => {
+      const full = s.enrolledStudents >= s.capacity;
+      const opt = new Option(`${s.name} (${s.enrolledStudents}/${s.capacity}${full ? ' - FULL' : ' seats'})`, s.id);
+      if (full) opt.disabled = true;
+      secSel.add(opt);
+    });
+  }
+
+  const courseBox = document.getElementById('stu-courses-list');
+  if (courseBox) {
+    const semCourses = cmsMasterState.courses.filter(c => c.programId === progId && c.semesterNo === semNo);
+    courseBox.innerHTML = semCourses.length
+      ? semCourses.map(c => `<span class="px-2.5 py-1 rounded-full text-[11px] font-medium border" style="background: var(--cms-surface); border-color: var(--cms-border);"><strong class="cms-mono">${c.code}</strong> ${c.name} (${c.credits} cr)</span>`).join('')
+      : '<span class="text-[var(--cms-text-muted)]">No subjects configured yet for this Program &amp; Semester — use "+ Create New Subject / Course".</span>';
+  }
+}
+
+async function quickCreateDept() {
+  try {
+    const d = await postQuick('@Url.Action("QuickCreateDepartment")', {
+      code: document.getElementById('nd-code').value,
+      name: document.getElementById('nd-name').value
+    });
+    cmsMasterState.depts.push(d);
+    renderDepts('stu-dept');
+    document.getElementById('stu-dept').value = d.id;
+    onDeptChange();
+    document.getElementById('inline-dept').classList.add('hidden');
+    cmsUI.toast(`Department ${d.code} created & synced.`, 'success');
+  } catch (e) { cmsUI.toast(e.message || 'Failed to create department', 'error'); }
+}
+
+async function quickCreateProgram() {
+  const deptId = document.getElementById('stu-dept').value;
+  if (!deptId) return cmsUI.toast('Select or create a Department first.', 'error');
+  try {
+    const p = await postQuick('@Url.Action("QuickCreateProgram")', {
+      departmentId: deptId,
+      code: document.getElementById('np-code').value,
+      name: document.getElementById('np-name').value,
+      level: document.getElementById('np-level').value,
+      durationSemesters: document.getElementById('np-sem').value,
+      gradeSchemeId: document.getElementById('np-gs').value
+    });
+    cmsMasterState.progs.push(p);
+    onDeptChange();
+    document.getElementById('stu-prog').value = p.id;
+    onProgramChange();
+    document.getElementById('inline-prog').classList.add('hidden');
+    cmsUI.toast(`Program ${p.code} created & synced.`, 'success');
+  } catch (e) { cmsUI.toast(e.message || 'Failed to create program', 'error'); }
+}
+
+async function quickCreateBatch() {
+  const progId = document.getElementById('stu-prog').value;
+  if (!progId) return cmsUI.toast('Select or create a Program first.', 'error');
+  try {
+    const b = await postQuick('@Url.Action("QuickCreateBatch")', {
+      programId: progId,
+      admissionYear: document.getElementById('nb-year').value,
+      name: document.getElementById('nb-name').value
+    });
+    cmsMasterState.batches.push(b);
+    onProgramChange();
+    document.getElementById('stu-batch').value = b.id;
+    document.getElementById('inline-batch').classList.add('hidden');
+    cmsUI.toast(`Batch ${b.name} created & synced.`, 'success');
+  } catch (e) { cmsUI.toast(e.message || 'Failed to create batch', 'error'); }
+}
+
+async function quickCreateSection() {
+  const progId = document.getElementById('stu-prog').value;
+  const semNo = document.getElementById('stu-sem').value;
+  const ayId = document.getElementById('stu-ay').value;
+  if (!progId || !ayId) return cmsUI.toast('Select a Program and Academic Year first.', 'error');
+  try {
+    const s = await postQuick('@Url.Action("QuickCreateSection")', {
+      programId: progId,
+      academicYearId: ayId,
+      semesterNo: semNo,
+      name: document.getElementById('ns-name').value,
+      capacity: document.getElementById('ns-cap').value
+    });
+    cmsMasterState.sections.push(s);
+    onSemesterChange();
+    document.getElementById('stu-sec').value = s.id;
+    document.getElementById('inline-sec').classList.add('hidden');
+    cmsUI.toast(`Section ${s.name} created & synced.`, 'success');
+  } catch (e) { cmsUI.toast(e.message || 'Failed to create section', 'error'); }
+}
+
+async function quickCreateCourse() {
+  const progId = document.getElementById('stu-prog').value;
+  const semNo = document.getElementById('stu-sem').value;
+  if (!progId) return cmsUI.toast('Select a Program first.', 'error');
+  try {
+    const c = await postQuick('@Url.Action("QuickCreateCourse")', {
+      programId: progId,
+      semesterNo: semNo,
+      code: document.getElementById('nc-code').value,
+      name: document.getElementById('nc-name').value,
+      courseType: document.getElementById('nc-type').value,
+      credits: document.getElementById('nc-credits').value
+    });
+    cmsMasterState.courses.push(c);
+    onSemesterChange();
+    document.getElementById('inline-course').classList.add('hidden');
+    cmsUI.toast(`Subject ${c.code} added to Program/Sem ${semNo}.`, 'success');
+  } catch (e) { cmsUI.toast(e.message || 'Failed to create subject', 'error'); }
+}
+
+document.addEventListener('DOMContentLoaded', () => renderDepts('stu-dept'));
+</script>

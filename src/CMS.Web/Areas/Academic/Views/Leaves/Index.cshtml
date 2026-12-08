@@ -11,17 +11,32 @@
     <h1 class="text-2xl font-bold">Faculty Leave Applications</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
-    @if (canApply && employees.Any() && leaveTypes.Any())
+    @if (canApply)
     {
-        <form asp-action="Apply" method="post" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-6 gap-2 items-end text-xs">
-            @Html.AntiForgeryToken()
-            <select name="employeeId" class="cms-select">@foreach (var e in employees) { <option value="@e.EmployeeId">@e.FirstName @e.LastName</option> }</select>
-            <select name="leaveTypeId" class="cms-select">@foreach (var lt in leaveTypes) { <option value="@lt.LeaveTypeId">@lt.Code — @lt.Name</option> }</select>
-            <input name="fromDate" type="date" class="cms-input" required />
-            <input name="toDate" type="date" class="cms-input" required />
-            <input name="days" type="number" step="0.5" value="1" class="cms-input" required />
-            <div class="flex gap-1"><input name="reason" placeholder="Reason" class="cms-input flex-1" required /><button type="submit" class="cms-btn-primary">Apply</button></div>
-        </form>
+        @if (!employees.Any() || !leaveTypes.Any())
+        {
+            <div class="cms-card p-4 text-xs border-l-4" style="border-left-color: var(--cms-warning); background: var(--cms-warning-soft);">
+                @(!employees.Any() ? "No active faculty/staff found yet. Add faculty under Academics → Faculty & Allocations first." : "No leave types configured for this college.")
+            </div>
+        }
+        else
+        {
+            <form asp-action="Apply" method="post" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-end text-xs">
+                @Html.AntiForgeryToken()
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Faculty / Staff *</label>
+                    <select name="employeeId" class="cms-select" required>@foreach (var e in employees) { <option value="@e.EmployeeId">@e.EmployeeCode — @e.FirstName @e.LastName (@e.DepartmentCode)</option> }</select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Leave Type *</label>
+                    <select name="leaveTypeId" class="cms-select" required>@foreach (var lt in leaveTypes) { <option value="@lt.LeaveTypeId">@lt.Code — @lt.Name</option> }</select>
+                </div>
+                <div><label class="block text-[11px] font-semibold mb-1">From *</label><input name="fromDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">To *</label><input name="toDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Days *</label><input name="days" type="number" step="0.5" min="0.5" value="1" class="cms-input" required /></div>
+                <div class="flex gap-1 items-end"><div class="flex-1"><label class="block text-[11px] font-semibold mb-1">Reason *</label><input name="reason" placeholder="Reason" class="cms-input" required /></div><button type="submit" class="cms-btn-primary">Apply</button></div>
+            </form>
+        }
     }
 
     <div class="cms-card overflow-hidden">

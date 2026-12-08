@@ -25,7 +25,9 @@ public sealed class ExamsController : Controller
                 ? await _api.GetAsync<List<RevaluationDto>>("exams/revaluations", ct) ?? []
                 : [];
             ViewBag.ExamTypes = await _api.GetAsync<List<ExamTypeDto>>("exams/types", ct) ?? [];
-            ViewBag.Courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=50", ct))?.Items ?? [];
+            ViewBag.Courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct))?.Items ?? [];
+            ViewBag.Programs = (await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=100", ct))?.Items ?? [];
+            ViewBag.Years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
             ViewBag.Rooms = await _api.GetAsync<List<CMS.Models.Timetable.Rooms>>("timetable/rooms", ct) ?? [];
 
             var targetExamId = examId ?? examList.FirstOrDefault()?.ExamId;
@@ -58,8 +60,50 @@ public sealed class ExamsController : Controller
             ViewBag.Revaluations ??= new List<RevaluationDto>();
             ViewBag.ExamTypes ??= new List<ExamTypeDto>();
             ViewBag.Courses ??= new List<CourseDto>();
+            ViewBag.Programs ??= new List<ProgramDto>();
+            ViewBag.Years ??= new List<AcademicYearDto>();
         }
         return View(exams ?? new PagedResult<ExamDto>());
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateExam(int academicYearId, int programId, byte semesterNo, string name, string status = "Scheduled", CancellationToken ct = default)
+    {
+        try
+        {
+            var created = await _api.PostAsync<System.Text.Json.JsonElement>("exams", new ExamUpsertRequest
+            {
+                AcademicYearId = academicYearId,
+                ProgramId = programId,
+                SemesterNo = semesterNo,
+                Name = name,
+                Status = status
+            }, ct);
+            int? examId = created.TryGetProperty("examId", out var p) && p.TryGetInt32(out var id) ? id : null;
+            TempData["ToastSuccess"] = $"Exam '{name}' created.";
+            return RedirectToAction(nameof(Index), new { examId });
+        }
+        catch (ApiClientException ex)
+        {
+            TempData["ToastError"] = ex.Message;
+            return RedirectToAction(nameof(Index));
+        }
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateExamType(string name, string category = "Internal", decimal weightagePercent = 30, CancellationToken ct = default)
+    {
+        try
+        {
+            await _api.PostAsync<object?>("exams/types", new ExamTypeUpsertRequest { Name = name, Category = category, WeightagePercent = weightagePercent }, ct);
+            TempData["ToastSuccess"] = $"Exam type '{name}' saved.";
+        }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]

@@ -2,9 +2,10 @@
 @{
     ViewData["Title"] = "Semester Promotions";
     ViewData["Breadcrumb"] = "Academics / Promotions";
-    var progs = (List<Programs>)(ViewBag.Programs ?? new List<Programs>());
-    int pid = ViewBag.ProgramId ?? 1;
+    var progs = (List<ProgramDto>)(ViewBag.Programs ?? new List<ProgramDto>());
+    int? pid = ViewBag.ProgramId as int?;
     byte fromSem = ViewBag.FromSemester ?? 1;
+    int? activeYearId = ViewBag.ActiveYearId as int?;
 }
 <div class="space-y-6">
     <h1 class="text-2xl font-bold">Bulk Semester Promotion</h1>
@@ -14,19 +15,32 @@
         <div>
             <label class="block text-xs font-semibold mb-1">Program</label>
             <select name="programId" class="cms-select">
+                @if (!progs.Any()) { <option value="">-- No Programs Configured --</option> }
                 @foreach (var p in progs) { <option value="@p.ProgramId" selected="@(p.ProgramId == pid)">@p.Code — @p.Name</option> }
             </select>
         </div>
         <div>
             <label class="block text-xs font-semibold mb-1">From Semester</label>
             <select name="fromSemester" class="cms-select">
-                @for (byte s = 1; s <= 7; s++) { <option value="@s" selected="@(s == fromSem)">Semester @s → @(s + 1)</option> }
+                @for (byte s = 1; s <= 11; s++) { <option value="@s" selected="@(s == fromSem)">Semester @s → @(s + 1)</option> }
             </select>
         </div>
         <button type="submit" class="cms-btn-secondary">Preview Eligibility</button>
     </form>
 
-    @if (Model.Any())
+    @if (!progs.Any() || !activeYearId.HasValue)
+    {
+        <div class="cms-card p-4 text-xs border-l-4" style="border-left-color: var(--cms-warning); background: var(--cms-warning-soft);">
+            Configure an active <strong>Academic Year</strong> and at least one <strong>Program</strong> before promoting students.
+        </div>
+    }
+    else if (!Model.Any())
+    {
+        <div class="cms-card p-5 text-xs text-[var(--cms-text-muted)]">
+            No active students found in the selected Program &amp; Semester @fromSem.
+        </div>
+    }
+    else if (pid.HasValue)
     {
         <div class="cms-card overflow-hidden">
             <table class="w-full text-left border-collapse text-sm">
@@ -49,8 +63,9 @@
             <div class="p-4 border-t flex justify-end" style="border-color: var(--cms-border);">
                 <form asp-action="Execute" method="post">
                     @Html.AntiForgeryToken()
-                    <input type="hidden" name="programId" value="@pid" />
+                    <input type="hidden" name="programId" value="@pid.Value" />
                     <input type="hidden" name="fromSemesterNo" value="@fromSem" />
+                    <input type="hidden" name="academicYearId" value="@activeYearId.Value" />
                     <button type="submit" class="cms-btn-primary">Execute Promotion</button>
                 </form>
             </div>

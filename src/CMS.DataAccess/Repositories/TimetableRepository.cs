@@ -9,6 +9,8 @@ public interface ITimetableRepository
 {
     Task<List<Periods>> ListPeriodsAsync(CancellationToken ct = default);
     Task<List<Rooms>> ListRoomsAsync(CancellationToken ct = default);
+    Task<int> UpsertPeriodAsync(PeriodUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<int> UpsertRoomAsync(RoomUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<TimetableSlotDto>> GetTimetableAsync(int? academicYearId, int? sectionId, int? employeeId, int? roomId, int userId, string roleCode, CancellationToken ct = default);
     Task<int> UpsertEntryAsync(TimetableUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task DeleteEntryAsync(int entryId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
@@ -72,6 +74,56 @@ public sealed class TimetableRepository : ITimetableRepository
             },
             ct);
         return list;
+    }
+
+    public async Task<int> UpsertPeriodAsync(PeriodUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var recId = new SqlParameter("@RecordId", SqlDbType.Int)
+        {
+            Direction = ParameterDirection.InputOutput,
+            Value = (object?)request.PeriodId ?? DBNull.Value
+        };
+        await _sql.ExecuteNonQueryAsync(
+            StoredProcedures.TtReferenceCrud,
+            [
+                SqlHelper.Param("@Entity", SqlDbType.VarChar, "Periods"),
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "Upsert"),
+                recId,
+                SqlHelper.Param("@PeriodNo", SqlDbType.TinyInt, request.PeriodNo),
+                SqlHelper.Param("@StartTime", SqlDbType.Time, request.StartTime),
+                SqlHelper.Param("@EndTime", SqlDbType.Time, request.EndTime),
+                SqlHelper.Param("@IsBreak", SqlDbType.Bit, request.IsBreak),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+        return (int)recId.Value;
+    }
+
+    public async Task<int> UpsertRoomAsync(RoomUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var recId = new SqlParameter("@RecordId", SqlDbType.Int)
+        {
+            Direction = ParameterDirection.InputOutput,
+            Value = (object?)request.RoomId ?? DBNull.Value
+        };
+        await _sql.ExecuteNonQueryAsync(
+            StoredProcedures.TtReferenceCrud,
+            [
+                SqlHelper.Param("@Entity", SqlDbType.VarChar, "Rooms"),
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "Upsert"),
+                recId,
+                SqlHelper.Param("@Code", SqlDbType.NVarChar, request.Code.Trim().ToUpperInvariant()),
+                SqlHelper.Param("@Name", SqlDbType.NVarChar, request.Name.Trim()),
+                SqlHelper.Param("@Capacity", SqlDbType.Int, request.Capacity),
+                SqlHelper.Param("@RoomType", SqlDbType.VarChar, request.RoomType),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+        return (int)recId.Value;
     }
 
     public async Task<List<TimetableSlotDto>> GetTimetableAsync(

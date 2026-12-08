@@ -2,8 +2,8 @@
 @{
     ViewData["Title"] = "Merit Lists";
     ViewData["Breadcrumb"] = "Admissions / Merit Lists";
-    var years = (List<AcademicYears>)(ViewBag.Years ?? new List<AcademicYears>());
-    var progs = (List<Programs>)(ViewBag.Programs ?? new List<Programs>());
+    var years = (List<AcademicYearDto>)(ViewBag.Years ?? new List<AcademicYearDto>());
+    var progs = (List<ProgramDto>)(ViewBag.Programs ?? new List<ProgramDto>());
     var meritLists = (List<MeritListHeaderDto>)(ViewBag.MeritLists ?? new List<MeritListHeaderDto>());
     var detail = ViewBag.MeritDetail as MeritListDetailDto;
     int? selectedYearId = ViewBag.SelectedYearId as int?;

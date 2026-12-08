@@ -36,3 +36,21 @@ public sealed class TimetableUpsertRequest
     public int EmployeeId { get; set; }
     public int RoomId { get; set; }
 }
+
+public sealed class PeriodUpsertRequest
+{
+    public int? PeriodId { get; set; }
+    public byte PeriodNo { get; set; }
+    public TimeSpan StartTime { get; set; }
+    public TimeSpan EndTime { get; set; }
+    public bool IsBreak { get; set; }
+}
+
+public sealed class RoomUpsertRequest
+{
+    public int? RoomId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public int Capacity { get; set; } = 60;
+    public string RoomType { get; set; } = "Class";
+}

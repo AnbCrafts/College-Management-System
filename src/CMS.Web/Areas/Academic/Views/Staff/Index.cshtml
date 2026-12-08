@@ -3,29 +3,164 @@
     ViewData["Title"] = "Faculty & Staff";
     ViewData["Breadcrumb"] = "Academics / Faculty";
     var baseUrl = Url.Action("Index") ?? "/Academic/Staff";
+    var allEmployees = (List<EmployeeListItemDto>)(ViewBag.AllEmployees ?? Model.Items);
+    var departments = (List<DepartmentDto>)(ViewBag.Departments ?? new List<DepartmentDto>());
     var allocations = (List<SubjectAllocationViewDto>)(ViewBag.Allocations ?? new List<SubjectAllocationViewDto>());
-    var courses = (List<Courses>)(ViewBag.Courses ?? new List<Courses>());
+    var courses = (List<CourseDto>)(ViewBag.Courses ?? new List<CourseDto>());
     var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
-    var years = (List<AcademicYears>)(ViewBag.Years ?? new List<AcademicYears>());
+    var years = (List<AcademicYearDto>)(ViewBag.Years ?? new List<AcademicYearDto>());
     var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId ?? 1;
+    var canCreateEmp = User.IsInRole("SA") || User.IsInRole("RG");
     var canAlloc = User.IsInRole("SA") || User.IsInRole("HOD");
+    var bulkResult = ViewBag.FacultyBulkResult as EntityBulkImportResult;
+    var bulkToken = ViewBag.FacultyBulkToken as string;
+    var lastCreated = ViewBag.LastCreatedEmployee as EmployeeCreateResult;
 }
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Faculty &amp; Staff Directory</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold">Faculty &amp; Staff Directory</h1>
+        @if (canCreateEmp)
+        {
+            <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="toggleStaffPanel('fac-add')" class="cms-btn-primary !h-9 !px-3.5 !text-xs">+ Add Faculty / Staff</button>
+                <button type="button" onclick="toggleStaffPanel('fac-bulk')" class="cms-btn-secondary !h-9 !px-3.5 !text-xs">Bulk Upload Faculty CSV / Excel</button>
+            </div>
+        }
+    </div>
+
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    @if (lastCreated != null)
+    {
+        <div class="cms-card p-4 border-l-4 space-y-1 text-sm" style="border-left-color: var(--cms-success); background: var(--cms-success-soft);">
+            <div class="font-semibold">Faculty/Staff Created: @lastCreated.FullName (<span class="cms-mono">@lastCreated.EmployeeCode</span>)</div>
+            @if (lastCreated.LoginCreated)
+            {
+                <div class="text-xs">Portal Login (<span class="cms-mono">@lastCreated.PortalRoleCode</span>): Username <span class="cms-mono font-semibold">@lastCreated.PortalUserName</span> · Temporary Password: <span class="cms-mono font-semibold">@lastCreated.TempPassword</span> (must change at first login)</div>
+            }
+        </div>
+    }
+
+    @if (canCreateEmp)
+    {
+        <div id="panel-fac-add" class="cms-card p-5 space-y-4 hidden">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-semibold">Add Faculty / Staff Member</h2>
+                <button type="button" onclick="toggleStaffPanel('fac-add')" class="text-xs text-[var(--cms-text-muted)]">Close</button>
+            </div>
+            @if (!departments.Any())
+            {
+                <div class="p-3 rounded-lg text-xs border" style="background: var(--cms-warning-soft); border-color: var(--cms-border);">
+                    No departments configured yet. Create or bulk-upload departments in <a asp-area="Admin" asp-controller="MasterData" asp-action="Index" asp-route-tab="depts" class="underline font-semibold">Academic Masters → Departments</a> first.
+                </div>
+            }
+            <form asp-action="CreateEmployee" method="post" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                @Html.AntiForgeryToken()
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Employee Code *</label>
+                    <input name="EmployeeCode" placeholder="FAC-001" class="cms-input uppercase cms-mono" required />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">First Name *</label>
+                    <input name="FirstName" placeholder="Meera" class="cms-input" required />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Last Name *</label>
+                    <input name="LastName" placeholder="Nair" class="cms-input" required />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Department *</label>
+                    <select name="DepartmentId" class="cms-select" required>
+                        @foreach (var d in departments) { <option value="@d.DepartmentId">@d.Code — @d.Name</option> }
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Email *</label>
+                    <input name="Email" type="email" placeholder="meera.nair@college.edu" class="cms-input" required />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Mobile *</label>
+                    <input name="Mobile" placeholder="9876501234" class="cms-input" required />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">DOB *</label>
+                    <input name="DOB" type="date" value="1988-08-20" class="cms-input" required />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Gender *</label>
+                    <select name="Gender" class="cms-select">
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Designation *</label>
+                    <input name="Designation" value="Assistant Professor" class="cms-input" required />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Joining Date *</label>
+                    <input name="JoiningDate" type="date" value="@DateTime.UtcNow.ToString("yyyy-MM-dd")" class="cms-input" required />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Experience (Years)</label>
+                    <input name="ExperienceYears" type="number" step="0.5" min="0" value="2" class="cms-input" />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Employee Type *</label>
+                    <select name="EmployeeType" class="cms-select">
+                        <option value="Teaching">Teaching</option>
+                        <option value="NonTeaching">NonTeaching</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Portal Role</label>
+                    <select name="PortalRoleCode" class="cms-select">
+                        <option value="FAC">Faculty (FAC)</option>
+                        <option value="HOD">Head of Dept (HOD)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Login Username (optional)</label>
+                    <input name="PortalUserName" placeholder="Blank = EmployeeCode" class="cms-input cms-mono" />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Temp Password (optional)</label>
+                    <input name="TempPassword" placeholder="Blank = auto-generated" class="cms-input cms-mono" />
+                </div>
+                <div class="flex items-end gap-2 pb-1">
+                    <input id="emp-login" name="CreatePortalLogin" type="checkbox" value="true" checked class="w-4 h-4" />
+                    <input type="hidden" name="CreatePortalLogin" value="false" />
+                    <label for="emp-login" class="text-xs font-medium">Provision Portal Login</label>
+                </div>
+                <div class="sm:col-span-2 lg:col-span-4 flex justify-end pt-1">
+                    <button type="submit" class="cms-btn-primary">Create Faculty / Staff</button>
+                </div>
+            </form>
+        </div>
+
+        <div id="panel-fac-bulk" class="cms-card overflow-hidden @(bulkResult?.Entity == "employees" ? "" : "hidden")">
+            @await Html.PartialAsync("_EntityBulkUploadBar", ("Faculty / Staff", "employees", "BulkImport", "DownloadBulkTemplate", "DownloadFailedImportCsv", "EmployeeCode, FirstName, LastName, Email, Mobile, DOB, Gender, DepartmentCode, Designation, JoiningDate, ExperienceYears, EmployeeType, PortalRoleCode, PortalUserName, TempPassword", bulkResult, bulkToken, (Dictionary<string, string>?)null))
+        </div>
+    }
 
     <div class="cms-card overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Department</th><th class="px-4 py-3">Designation</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Department</th><th class="px-4 py-3">Designation</th><th class="px-4 py-3">Type</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
+                    @if (!Model.Items.Any())
+                    {
+                        <tr><td colspan="5" class="px-4 py-6 text-center text-xs text-[var(--cms-text-muted)]">No faculty or staff records yet. Use <strong>+ Add Faculty / Staff</strong> or <strong>Bulk Upload Faculty CSV / Excel</strong> above.</td></tr>
+                    }
                     @foreach (var f in Model.Items)
                     {
                         <tr>
                             <td class="px-4 py-3 cms-mono text-xs font-semibold">@f.EmployeeCode</td>
                             <td class="px-4 py-3 font-medium">@f.FirstName @f.LastName <div class="text-xs text-[var(--cms-text-muted)]">@f.Email</div></td>
-                            <td class="px-4 py-3">@f.DepartmentName</td>
+                            <td class="px-4 py-3">@f.DepartmentCode — @f.DepartmentName</td>
                             <td class="px-4 py-3">@f.Designation</td>
+                            <td class="px-4 py-3 text-xs">@f.EmployeeType</td>
                         </tr>
                     }
                 </tbody>
@@ -34,31 +169,99 @@
         @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
     </div>
 
-    <div class="cms-card p-5 space-y-4">
-        <h2 class="text-base font-semibold">Subject Allocations (@allocations.Count)</h2>
+    <div class="cms-card overflow-hidden">
+        <div class="p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-base font-semibold">Subject Allocations (@allocations.Count)</h2>
+                <span class="text-xs text-[var(--cms-text-muted)]">@courses.Count course(s) · @sections.Count section(s) · @allEmployees.Count staff</span>
+            </div>
+            @if (canAlloc)
+            {
+                @if (!allEmployees.Any() || !courses.Any() || !sections.Any())
+                {
+                    <div class="p-3 rounded-lg text-xs border" style="background: var(--cms-warning-soft); border-color: var(--cms-border);">
+                        To assign a subject allocation you need at least one <strong>Faculty member</strong>, one <strong>Course</strong>, and one <strong>Section</strong> matching the course's Program &amp; Semester.
+                    </div>
+                }
+                <form asp-action="AssignAllocation" method="post" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-end text-xs">
+                    @Html.AntiForgeryToken()
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1">Academic Year *</label>
+                        <select name="academicYearId" class="cms-select" required>
+                            @foreach (var y in years) { <option value="@y.AcademicYearId" selected="@(y.AcademicYearId == activeYearId)">@y.Name @(y.IsActive ? "(Active)" : "")</option> }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1">Faculty *</label>
+                        <select name="employeeId" class="cms-select" required>
+                            <option value="">-- Select Faculty --</option>
+                            @foreach (var f in allEmployees) { <option value="@f.EmployeeId">@f.EmployeeCode — @f.FirstName @f.LastName (@f.DepartmentCode)</option> }
+                        </select>
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label class="block text-[11px] font-semibold mb-1">Course / Subject *</label>
+                        <select id="alloc-course" name="courseId" onchange="filterAllocSections()" class="cms-select" required>
+                            <option value="">-- Select Course / Subject --</option>
+                            @foreach (var c in courses) { <option value="@c.CourseId" data-prog="@c.ProgramId" data-sem="@c.SemesterNo">@c.Code — @c.Name (@c.ProgramCode · Sem @c.SemesterNo)</option> }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1">Section *</label>
+                        <select id="alloc-section" name="sectionId" class="cms-select" required>
+                            <option value="">-- Select Section --</option>
+                            @foreach (var s in sections) { <option value="@s.SectionId" data-prog="@s.ProgramId" data-sem="@s.SemesterNo">@s.ProgramCode Sem @s.SemesterNo · Sec @s.Name (@s.EnrolledStudents/@s.Capacity)</option> }
+                        </select>
+                    </div>
+                    <div class="flex gap-2 items-end">
+                        <div class="w-20">
+                            <label class="block text-[11px] font-semibold mb-1">Hrs/Wk *</label>
+                            <input name="weeklyHours" type="number" value="4" min="1" max="40" class="cms-input" required />
+                        </div>
+                        <button type="submit" class="cms-btn-primary">Assign</button>
+                    </div>
+                </form>
+            }
+
+            <div class="divide-y text-sm" style="border-color: var(--cms-border);">
+                @foreach (var a in allocations)
+                {
+                    <div class="py-2.5 flex items-center justify-between gap-2">
+                        <div><span class="cms-mono text-xs font-semibold">@a.CourseCode</span> · @a.CourseName — <strong>@a.FacultyName</strong> <span class="text-xs text-[var(--cms-text-muted)]">(@a.ProgramCode Sem @a.SemesterNo Sec @a.SectionName · @a.WeeklyHours h/w)</span></div>
+                        @if (canAlloc)
+                        {
+                            <form asp-action="DeleteAllocation" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@a.AllocationId" /><button class="cms-btn-secondary !h-7 !px-2 !text-xs">Remove</button></form>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
         @if (canAlloc)
         {
-            <form asp-action="AssignAllocation" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end text-xs">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="academicYearId" value="@activeYearId" />
-                <select name="employeeId" class="cms-select">@foreach (var f in Model.Items) { <option value="@f.EmployeeId">@f.FirstName @f.LastName</option> }</select>
-                <select name="courseId" class="cms-select">@foreach (var c in courses) { <option value="@c.CourseId">@c.Code</option> }</select>
-                <select name="sectionId" class="cms-select">@foreach (var s in sections) { <option value="@s.SectionId">@s.ProgramCode @s.Name</option> }</select>
-                <input name="weeklyHours" type="number" value="4" min="1" max="20" class="cms-input" />
-                <button type="submit" class="cms-btn-primary">Assign</button>
-            </form>
+            @await Html.PartialAsync("_EntityBulkUploadBar", ("Subject Allocations", "allocations", "BulkImport", "DownloadBulkTemplate", "DownloadFailedImportCsv", "AcademicYearName, EmployeeCode, ProgramCode, SemesterNo, CourseCode, SectionName, WeeklyHours", bulkResult, bulkToken, (Dictionary<string, string>?)null))
         }
-        <div class="divide-y text-sm" style="border-color: var(--cms-border);">
-            @foreach (var a in allocations)
-            {
-                <div class="py-2 flex items-center justify-between gap-2">
-                    <div><span class="cms-mono text-xs font-semibold">@a.CourseCode</span> · @a.CourseName — <strong>@a.FacultyName</strong> <span class="text-xs text-[var(--cms-text-muted)]">(@a.ProgramCode @a.SectionName · @a.WeeklyHours h/w)</span></div>
-                    @if (canAlloc)
-                    {
-                        <form asp-action="DeleteAllocation" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@a.AllocationId" /><button class="cms-btn-secondary !h-7 !px-2 !text-xs">Remove</button></form>
-                    }
-                </div>
-            }
-        </div>
     </div>
 </div>
+<script>
+function toggleStaffPanel(name) {
+  const el = document.getElementById('panel-' + name);
+  if (el) el.classList.toggle('hidden');
+}
+function filterAllocSections() {
+  const crsSel = document.getElementById('alloc-course');
+  const secSel = document.getElementById('alloc-section');
+  if (!crsSel || !secSel) return;
+  const opt = crsSel.options[crsSel.selectedIndex];
+  const prog = opt ? opt.getAttribute('data-prog') : '';
+  const sem = opt ? opt.getAttribute('data-sem') : '';
+  let firstMatch = '';
+  for (const o of secSel.options) {
+    if (!o.value) continue;
+    const match = !prog || (o.getAttribute('data-prog') === prog && (!sem || o.getAttribute('data-sem') === sem));
+    o.hidden = !match;
+    o.disabled = !match;
+    if (match && !firstMatch) firstMatch = o.value;
+  }
+  if (secSel.value && secSel.options[secSel.selectedIndex]?.disabled) secSel.value = firstMatch;
+}
+filterAllocSections();
+</script>

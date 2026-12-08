@@ -22,10 +22,19 @@ public sealed class TransportController : Controller
             ViewBag.Stops = await _api.GetAsync<List<TransportStopDto>>("transport/stops", ct) ?? [];
             ViewBag.Vehicles = await _api.GetAsync<List<TransportVehicleDto>>("transport/vehicles", ct) ?? [];
             ViewBag.Allocations = await _api.GetAsync<List<TransportAllocationDto>>("transport/allocations?activeOnly=true", ct) ?? [];
-            ViewBag.Students = (await _api.GetAsync<PagedResult<StudentListItemDto>>("students?pageSize=50", ct))?.Items ?? [];
+            ViewBag.Students = (await _api.GetAsync<PagedResult<StudentListItemDto>>("students?pageSize=100", ct))?.Items ?? [];
             return View(routes);
         }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; return View(new List<TransportRouteDto>()); }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveRoute(string name, decimal fare, CancellationToken ct)
+    {
+        try { await _api.PostAsync<object?>("transport/routes", new { name, fare }, ct); TempData["ToastSuccess"] = $"Route '{name}' saved."; }
+        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]

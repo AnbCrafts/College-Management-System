@@ -1,16 +1,19 @@
+@using CMS.Models.Masters
+@using CMS.Models.Timetable
 @{
     ViewData["Title"] = "Attendance & Shortage";
     ViewData["Breadcrumb"] = "Academics / Attendance";
     var shortage = (List<AttendanceShortageRowDto>)(ViewBag.Shortage ?? new List<AttendanceShortageRowDto>());
     var edits = (List<AttendanceEditRequestViewDto>)(ViewBag.EditRequests ?? new List<AttendanceEditRequestViewDto>());
     var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
-    var courses = (List<Courses>)(ViewBag.Courses ?? new List<Courses>());
+    var courses = (List<CourseDto>)(ViewBag.Courses ?? new List<CourseDto>());
     var periods = (List<Periods>)(ViewBag.Periods ?? new List<Periods>());
     var students = (List<StudentListItemDto>)(ViewBag.Students ?? new List<StudentListItemDto>());
-    int selSection = ViewBag.SelectedSectionId ?? 1;
-    int selCourse = ViewBag.SelectedCourseId ?? 1;
-    int yearId = ViewBag.ActiveYearId ?? 1;
+    int? selSection = ViewBag.SelectedSectionId as int?;
+    int? selCourse = ViewBag.SelectedCourseId as int?;
+    int? yearId = ViewBag.ActiveYearId as int?;
     var canMark = User.IsInRole("SA") || User.IsInRole("HOD") || User.IsInRole("FAC");
+    var teachingPeriods = periods.Where(x => !x.IsBreak).ToList();
 }
 <div class="space-y-6">
     <h1 class="text-2xl font-bold">Attendance Marking, Shortage (&lt; 75%) &amp; Edit Requests</h1>
@@ -19,26 +22,44 @@
     <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end text-xs">
         <div>
             <label class="block font-semibold mb-1">Section</label>
-            <select name="sectionId" class="cms-select w-48" onchange="this.form.submit()">@foreach (var s in sections) { <option value="@s.SectionId" selected="@(s.SectionId == selSection)">@s.ProgramCode @s.Name</option> }</select>
+            <select name="sectionId" class="cms-select w-60" onchange="this.form.submit()">
+                @if (!sections.Any()) { <option value="">-- No Sections --</option> }
+                @foreach (var s in sections) { <option value="@s.SectionId" selected="@(s.SectionId == selSection)">@s.ProgramCode Sem @s.SemesterNo · Sec @s.Name (@s.EnrolledStudents/@s.Capacity)</option> }
+            </select>
         </div>
         <div>
-            <label class="block font-semibold mb-1">Course</label>
-            <select name="courseId" class="cms-select w-52" onchange="this.form.submit()">@foreach (var c in courses) { <option value="@c.CourseId" selected="@(c.CourseId == selCourse)">@c.Code — @c.Name</option> }</select>
+            <label class="block font-semibold mb-1">Subject / Course</label>
+            <select name="courseId" class="cms-select w-72" onchange="this.form.submit()">
+                @if (!courses.Any()) { <option value="">-- No Courses --</option> }
+                @foreach (var c in courses) { <option value="@c.CourseId" selected="@(c.CourseId == selCourse)">@c.Code — @c.Name (@c.ProgramCode · Sem @c.SemesterNo)</option> }
+            </select>
         </div>
     </form>
 
-    @if (canMark && students.Any())
+    @if (!sections.Any() || !courses.Any() || !teachingPeriods.Any() || !yearId.HasValue)
+    {
+        <div class="cms-card p-4 text-xs border-l-4" style="border-left-color: var(--cms-warning); background: var(--cms-warning-soft);">
+            To mark attendance, ensure you have configured at least one <strong>Academic Year</strong>, <strong>Section</strong>, <strong>Course</strong>, and <strong>Period</strong> (manage Periods in Timetable).
+        </div>
+    }
+    else if (canMark && !students.Any())
+    {
+        <div class="cms-card p-4 text-xs text-[var(--cms-text-muted)]">
+            No active students enrolled in this section yet. Add or bulk-import students under <a asp-area="Academic" asp-controller="Students" asp-action="Index" class="underline font-semibold">Students 360°</a>.
+        </div>
+    }
+    else if (canMark && students.Any() && selSection.HasValue && selCourse.HasValue)
     {
         <form asp-action="MarkBulk" method="post" class="cms-card p-5 space-y-3">
             @Html.AntiForgeryToken()
-            <input type="hidden" name="academicYearId" value="@yearId" />
-            <input type="hidden" name="sectionId" value="@selSection" />
-            <input type="hidden" name="courseId" value="@selCourse" />
+            <input type="hidden" name="academicYearId" value="@yearId.Value" />
+            <input type="hidden" name="sectionId" value="@selSection.Value" />
+            <input type="hidden" name="courseId" value="@selCourse.Value" />
             <div class="flex flex-wrap gap-3 items-center justify-between">
                 <h2 class="text-base font-semibold">Mark Period Attendance (@students.Count students)</h2>
                 <div class="flex flex-wrap gap-2 items-center text-xs">
-                    <select name="periodId" class="cms-select w-28">@foreach (var p in periods.Where(x => !x.IsBreak)) { <option value="@p.PeriodId">P@(p.PeriodNo)</option> }</select>
-                    <input name="sessionDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input w-36" />
+                    <select name="periodId" class="cms-select w-40" required>@foreach (var p in teachingPeriods) { <option value="@p.PeriodId">P@(p.PeriodNo) (@p.StartTime.ToString(@"hh\:mm"))</option> }</select>
+                    <input name="sessionDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input w-36" required />
                     <button type="submit" class="cms-btn-primary">Save Attendance</button>
                 </div>
             </div>

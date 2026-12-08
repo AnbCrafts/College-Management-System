@@ -1,5 +1,6 @@
 using CMS.Models.Masters;
 using CMS.Models.Core;
+using CMS.Web.Services;
 using CMS.Web.Services.ApiClient;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,98 +17,232 @@ public sealed class MasterDataController : Controller
     public async Task<IActionResult> Index(string tab = "years", CancellationToken ct = default)
     {
         ViewBag.Tab = tab;
+        var token = TempData["MasterBulkToken"] as string;
+        ViewBag.MasterBulkToken = token;
+        ViewBag.MasterBulkResult = BulkImportTempStore.TryGet(token);
         try
         {
-            ViewBag.Years = (await _api.GetAsync<PagedResult<AcademicYears>>("masters/academic-years?pageSize=50", ct))?.Items ?? [];
-            ViewBag.Depts = (await _api.GetAsync<PagedResult<Departments>>("masters/departments?pageSize=50", ct))?.Items ?? [];
-            ViewBag.Programs = (await _api.GetAsync<PagedResult<Programs>>("masters/programs?pageSize=50", ct))?.Items ?? [];
-            ViewBag.Courses = (await _api.GetAsync<PagedResult<Courses>>("masters/courses?pageSize=50", ct))?.Items ?? [];
-            ViewBag.Sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=50", ct))?.Items ?? [];
-            ViewBag.Batches = (await _api.GetAsync<PagedResult<BatchDto>>("masters/batches?pageSize=50", ct))?.Items ?? [];
+            ViewBag.Years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=100", ct))?.Items ?? [];
+            ViewBag.Depts = (await _api.GetAsync<PagedResult<DepartmentDto>>("masters/departments?pageSize=100", ct))?.Items ?? [];
+            ViewBag.Programs = (await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=100", ct))?.Items ?? [];
+            ViewBag.Courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct))?.Items ?? [];
+            ViewBag.Sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=100", ct))?.Items ?? [];
+            ViewBag.Batches = (await _api.GetAsync<PagedResult<BatchDto>>("masters/batches?pageSize=100", ct))?.Items ?? [];
             ViewBag.GradeSchemes = await _api.GetAsync<List<GradeSchemes>>("masters/grade-schemes", ct) ?? [];
         }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View();
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ActivateYear(int id, CancellationToken ct)
+    private static byte[]? ParseRowVersion(string? rowVersionBase64)
+    {
+        if (string.IsNullOrWhiteSpace(rowVersionBase64)) return null;
+        try { return Convert.FromBase64String(rowVersionBase64); } catch { return null; }
+    }
+
+    private async Task<IActionResult> ExecuteAndRedirectAsync(Func<Task> op, string successMsg, string tab)
     {
         try
         {
-            await _api.PatchAsync<object?>($"masters/academic-years/{id}/activate", new { }, ct);
-            TempData["ToastSuccess"] = "Active academic year updated.";
+            await op();
+            TempData["ToastSuccess"] = successMsg;
         }
         catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
-        return RedirectToAction(nameof(Index), new { tab = "years" });
+        return RedirectToAction(nameof(Index), new { tab });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateYear(string name, DateTime startDate, DateTime endDate, CancellationToken ct)
-    {
-        try
+    public Task<IActionResult> SaveYear(int? id, string name, DateTime startDate, DateTime endDate, string? rowVersionBase64, CancellationToken ct) =>
+        ExecuteAndRedirectAsync(async () =>
         {
-            await _api.PostAsync<object?>("masters/academic-years", new { name, startDate, endDate }, ct);
-            TempData["ToastSuccess"] = $"Academic year '{name}' created.";
-        }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
-        return RedirectToAction(nameof(Index), new { tab = "years" });
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SaveDepartment(int? id, string code, string name, CancellationToken ct)
-    {
-        try
-        {
-            if (id.HasValue && id.Value > 0)
-                await _api.PutAsync<object?>($"masters/departments/{id.Value}", new { code, name }, ct);
+            var payload = new { name, startDate, endDate, rowVersion = ParseRowVersion(rowVersionBase64) };
+            if (id is > 0)
+                await _api.PutAsync<object?>($"masters/academic-years/{id.Value}", payload, ct);
             else
-                await _api.PostAsync<object?>("masters/departments", new { code, name }, ct);
-            TempData["ToastSuccess"] = $"Department '{code}' saved.";
-        }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
-        return RedirectToAction(nameof(Index), new { tab = "depts" });
+                await _api.PostAsync<object?>("masters/academic-years", payload, ct);
+        }, $"Academic year '{name}' saved.", "years");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> ActivateYear(int id, CancellationToken ct) =>
+        ExecuteAndRedirectAsync(
+            () => _api.PatchAsync<object?>($"masters/academic-years/{id}/activate", new { }, ct),
+            "Active academic year updated.",
+            "years");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteYear(int id, CancellationToken ct) =>
+        ExecuteAndRedirectAsync(
+            () => _api.DeleteAsync<object?>($"masters/academic-years/{id}", ct),
+            "Academic year deleted.",
+            "years");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> SaveDepartment(int? id, string code, string name, string? rowVersionBase64, CancellationToken ct) =>
+        ExecuteAndRedirectAsync(async () =>
+        {
+            var payload = new { code, name, rowVersion = ParseRowVersion(rowVersionBase64) };
+            if (id is > 0)
+                await _api.PutAsync<object?>($"masters/departments/{id.Value}", payload, ct);
+            else
+                await _api.PostAsync<object?>("masters/departments", payload, ct);
+        }, $"Department '{code}' saved.", "depts");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteDepartment(int id, CancellationToken ct) =>
+        ExecuteAndRedirectAsync(
+            () => _api.DeleteAsync<object?>($"masters/departments/{id}", ct),
+            "Department deleted.",
+            "depts");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> SaveProgram(int? id, int departmentId, string code, string name, string level = "UG", byte durationSemesters = 6, int gradeSchemeId = 1, string? rowVersionBase64 = null, CancellationToken ct = default) =>
+        ExecuteAndRedirectAsync(async () =>
+        {
+            var payload = new { departmentId, code, name, level, durationSemesters, gradeSchemeId, rowVersion = ParseRowVersion(rowVersionBase64) };
+            if (id is > 0)
+                await _api.PutAsync<object?>($"masters/programs/{id.Value}", payload, ct);
+            else
+                await _api.PostAsync<object?>("masters/programs", payload, ct);
+        }, $"Program '{code}' saved.", "programs");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteProgram(int id, CancellationToken ct) =>
+        ExecuteAndRedirectAsync(
+            () => _api.DeleteAsync<object?>($"masters/programs/{id}", ct),
+            "Program deleted.",
+            "programs");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> SaveCourse(int? id, int programId, byte semesterNo, string code, string name, decimal credits = 4, string courseType = "Theory", decimal maxInternalMarks = 30, decimal maxExternalMarks = 70, decimal passMarksPercent = 40, bool isElective = false, string? rowVersionBase64 = null, CancellationToken ct = default) =>
+        ExecuteAndRedirectAsync(async () =>
+        {
+            var payload = new { programId, semesterNo, code, name, credits, courseType, maxInternalMarks, maxExternalMarks, passMarksPercent, isElective, rowVersion = ParseRowVersion(rowVersionBase64) };
+            if (id is > 0)
+                await _api.PutAsync<object?>($"masters/courses/{id.Value}", payload, ct);
+            else
+                await _api.PostAsync<object?>("masters/courses", payload, ct);
+        }, $"Course '{code}' saved.", "courses");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteCourse(int id, CancellationToken ct) =>
+        ExecuteAndRedirectAsync(
+            () => _api.DeleteAsync<object?>($"masters/courses/{id}", ct),
+            "Course deleted.",
+            "courses");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> SaveSection(int? id, int programId, int academicYearId, byte semesterNo, string name, int capacity, string? rowVersionBase64 = null, CancellationToken ct = default) =>
+        ExecuteAndRedirectAsync(async () =>
+        {
+            var payload = new { programId, academicYearId, semesterNo, name, capacity, rowVersion = ParseRowVersion(rowVersionBase64) };
+            if (id is > 0)
+                await _api.PutAsync<object?>($"masters/sections/{id.Value}", payload, ct);
+            else
+                await _api.PostAsync<object?>("masters/sections", payload, ct);
+        }, $"Section '{name}' saved.", "sections");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteSection(int id, CancellationToken ct) =>
+        ExecuteAndRedirectAsync(
+            () => _api.DeleteAsync<object?>($"masters/sections/{id}", ct),
+            "Section deleted.",
+            "sections");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> SaveBatch(int? id, int programId, short admissionYear, string name, string? rowVersionBase64 = null, CancellationToken ct = default) =>
+        ExecuteAndRedirectAsync(async () =>
+        {
+            var payload = new { programId, admissionYear, name, rowVersion = ParseRowVersion(rowVersionBase64) };
+            if (id is > 0)
+                await _api.PutAsync<object?>($"masters/batches/{id.Value}", payload, ct);
+            else
+                await _api.PostAsync<object?>("masters/batches", payload, ct);
+        }, $"Batch '{name}' saved.", "batches");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteBatch(int id, CancellationToken ct) =>
+        ExecuteAndRedirectAsync(
+            () => _api.DeleteAsync<object?>($"masters/batches/{id}", ct),
+            "Batch deleted.",
+            "batches");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> SaveGradeScheme(int? id, string code, string name, string regulation, decimal passMarksPercent = 40, bool isDefault = false, string? rowVersionBase64 = null, CancellationToken ct = default) =>
+        ExecuteAndRedirectAsync(async () =>
+        {
+            var payload = new { code, name, regulation, passMarksPercent, isDefault, rowVersion = ParseRowVersion(rowVersionBase64) };
+            if (id is > 0)
+                await _api.PutAsync<object?>($"masters/grade-schemes/{id.Value}", payload, ct);
+            else
+                await _api.PostAsync<object?>("masters/grade-schemes", payload, ct);
+        }, $"Grade scheme '{code}' saved.", "schemes");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteGradeScheme(int id, CancellationToken ct) =>
+        ExecuteAndRedirectAsync(
+            () => _api.DeleteAsync<object?>($"masters/grade-schemes/{id}", ct),
+            "Grade scheme deleted.",
+            "schemes");
+
+    [HttpGet]
+    public async Task<IActionResult> DownloadBulkTemplate(string entity, string format = "csv", CancellationToken ct = default)
+    {
+        var isXlsx = string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase);
+        var bytes = await _api.GetBytesAsync($"masters/{Uri.EscapeDataString(entity)}/bulk-template?format={(isXlsx ? "xlsx" : "csv")}", ct);
+        return File(
+            bytes,
+            isXlsx ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv",
+            $"CMS_{entity}_Template.{(isXlsx ? "xlsx" : "csv")}");
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteDepartment(int id, CancellationToken ct)
+    [RequestSizeLimit(5_242_880)]
+    public async Task<IActionResult> BulkImport(string entity, string tab, IFormFile? sheetFile, CancellationToken ct = default)
     {
+        if (sheetFile is not { Length: > 0 })
+        {
+            TempData["ToastError"] = "Please select a .csv or .xlsx file.";
+            return RedirectToAction(nameof(Index), new { tab });
+        }
+
         try
         {
-            await _api.DeleteAsync<object?>($"masters/departments/{id}", ct);
-            TempData["ToastSuccess"] = "Department deleted.";
+            var res = await _api.PostFileAsync<EntityBulkImportResult>($"masters/{Uri.EscapeDataString(entity)}/bulk-import", sheetFile, ct);
+            if (res != null)
+            {
+                TempData["MasterBulkToken"] = BulkImportTempStore.Put(res);
+                TempData["ToastSuccess"] = $"{res.Entity} bulk import: {res.AddedCount} added, {res.SkippedCount} skipped.";
+            }
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
-        return RedirectToAction(nameof(Index), new { tab = "depts" });
+        catch (ApiClientException ex)
+        {
+            TempData["ToastError"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Index), new { tab });
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateProgram(int departmentId, string code, string name, string level = "UG", int durationSemesters = 6, int gradeSchemeId = 1, CancellationToken ct = default)
+    [HttpGet]
+    public IActionResult DownloadFailedImportCsv(string token, string entity = "Masters")
     {
-        try
-        {
-            await _api.PostAsync<object?>("masters/programs", new { departmentId, code, name, level, durationSemesters, gradeSchemeId }, ct);
-            TempData["ToastSuccess"] = $"Program '{code}' created.";
-        }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
-        return RedirectToAction(nameof(Index), new { tab = "programs" });
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateCourse(int programId, byte semesterNo, string code, string name, decimal credits = 4, CancellationToken ct = default)
-    {
-        try
-        {
-            await _api.PostAsync<object?>("masters/courses", new { programId, semesterNo, code, name, credits }, ct);
-            TempData["ToastSuccess"] = $"Course '{code}' created.";
-        }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
-        return RedirectToAction(nameof(Index), new { tab = "courses" });
+        var bytes = BulkImportTempStore.BuildFailedCsvBytes(token);
+        if (bytes is null)
+            return NotFound("No skipped import rows available for this session.");
+        return File(bytes, "text/csv", $"CMS_{entity}_FailedRows.csv");
     }
 }

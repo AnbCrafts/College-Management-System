@@ -1,6 +1,7 @@
 using CMS.Models.Core;
 using CMS.Models.Fees;
 using CMS.Models.Masters;
+using CMS.Models.Students;
 using CMS.Web.Services.ApiClient;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -20,18 +21,19 @@ public sealed class FeesController : Controller
         {
             var payments = await _api.GetAsync<PagedResult<PaymentRegisterItemDto>>($"fees/payments?page={page}&pageSize=20", ct);
             var refunds = await _api.GetAsync<List<RefundDto>>("fees/refunds", ct) ?? [];
-            var heads = (await _api.GetAsync<PagedResult<FeeHeadDto>>("fees/heads?pageSize=50", ct))?.Items ?? [];
+            var heads = (await _api.GetAsync<PagedResult<FeeHeadDto>>("fees/heads?pageSize=100", ct))?.Items ?? [];
             var structures = await _api.GetAsync<List<FeeStructureDto>>("fees/structures", ct) ?? [];
             var selStructureId = structureId ?? structures.FirstOrDefault()?.FeeStructureId;
             var structureDetail = selStructureId.HasValue ? await _api.GetAsync<FeeStructureWithDetailsDto>($"fees/structures/{selStructureId.Value}", ct) : null;
-            var demands = (await _api.GetAsync<PagedResult<StudentFeeDemandItemDto>>("fees/demands?page=1&pageSize=25", ct))?.Items ?? [];
+            var demands = (await _api.GetAsync<PagedResult<StudentFeeDemandItemDto>>("fees/demands?page=1&pageSize=50", ct))?.Items ?? [];
             var concessions = await _api.GetAsync<List<ConcessionDto>>("fees/concessions", ct) ?? [];
             var lateRules = await _api.GetAsync<List<LateFeeRuleDto>>("fees/late-fee-rules", ct) ?? [];
             var daily = await _api.GetAsync<List<DailyCollectionReportRow>>("fees/reports/daily-collection", ct) ?? [];
             var headWise = await _api.GetAsync<List<HeadWiseReportRow>>("fees/reports/head-wise", ct) ?? [];
             var defaulters = await _api.GetAsync<List<DefaulterReportRow>>("fees/reports/defaulters?overdueOnly=false", ct) ?? [];
-            var programs = (await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=50", ct))?.Items ?? [];
+            var programs = (await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=100", ct))?.Items ?? [];
             var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
+            var students = (await _api.GetAsync<PagedResult<StudentListItemDto>>("students?pageSize=100", ct))?.Items ?? [];
 
             ViewBag.Payments = payments ?? new PagedResult<PaymentRegisterItemDto>();
             ViewBag.Refunds = refunds;
@@ -46,6 +48,7 @@ public sealed class FeesController : Controller
             ViewBag.Defaulters = defaulters;
             ViewBag.Programs = programs;
             ViewBag.Years = years;
+            ViewBag.Students = students;
 
             if (studentId.HasValue)
             {

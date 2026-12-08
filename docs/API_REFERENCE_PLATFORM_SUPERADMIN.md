@@ -1,9 +1,9 @@
 # CMS Backend API Reference — Platform SuperAdmin Side
 
-> **Target Frontend:** External Platform SuperAdmin UI (`admin.yourcms.com`, Phase `MT-5`)  
+> **Target Frontend:** Platform SuperAdmin UI (`CMS.SuperAdmin`, `https://localhost:7021` / `https://admin.academixone.com`)  
 > **Backend API Version:** `v1` (`CMS.Api` on `.NET 10 LTS`)  
 > **Serialization:** JSON `camelCase` (`System.Text.Json`, `JsonSerializerDefaults.Web`)  
-> **Total Endpoints Covered:** `12` Platform SuperAdmin endpoints (`/api/v1/platform/*`) + `2` Health endpoints *(with Public SaaS companion notes)*  
+> **Total Endpoints Covered:** `13` Platform SuperAdmin endpoints (`/api/v1/platform/*`) + `2` Health endpoints *(with Public SaaS Stripe Onboarding companion notes)*  
 > **Companion Tenant/Public Doc:** See [API_REFERENCE_USERS_AND_TENANT.md](./API_REFERENCE_USERS_AND_TENANT.md) for `/api/v1/public/*` and tenant-scoped `/api/v1/*` endpoints.
 
 ---
@@ -18,19 +18,19 @@
 - [2. Platform Authentication](#2-platform-authentication)
 - [3. Platform Dashboard & Cross-Tenant Activity](#3-platform-dashboard--cross-tenant-activity)
 - [4. Subscription Plans](#4-subscription-plans)
-- [5. College Onboarding Requests & Atomic Provisioning](#5-college-onboarding-requests--atomic-provisioning)
+- [5. College Onboarding Verification, Stripe Payment & Provisioning](#5-college-onboarding-verification-stripe-payment--provisioning)
 - [6. College Tenants & Lifecycle Management](#6-college-tenants--lifecycle-management)
-- [Appendix A. Public Discovery Endpoints (No Auth)](#appendix-a-public-discovery-endpoints-no-auth)
+- [Appendix A. Public Discovery, Onboarding Stripe Flow & Tenant Usage Endpoints](#appendix-a-public-discovery-onboarding-stripe-flow--tenant-usage-endpoints)
 
 ---
 
 ## 0. Global Integration Conventions
 
 ### 0.1 Base URLs & CORS
-- **Local Dev Base URL:** `http://127.0.0.1:5189` or `https://localhost:7xxx` (configurable in `launchSettings.json`)
-- **Production Base URL:** `https://api.yourcms.com`
+- **Local Dev API Base URL:** `https://localhost:7101` or `http://localhost:5101` (from `CMS.Api/Properties/launchSettings.json`)
+- **Production API Base URL:** `https://api.academixone.com`
 - **All API paths below are relative to the Base URL** (e.g., `/api/v1/platform/auth/login`).
-- **CORS:** Ensure the SuperAdmin UI origin (e.g., `http://localhost:5174` / `https://admin.yourcms.com`) is listed in `Cors:AllowedOrigins` in `CMS.Api` configuration.
+- **CORS:** Server-side BFF calls from `CMS.SuperAdmin` (`HttpClient`) do not require browser CORS. For browser SPAs, ensure the frontend origin (e.g., `http://localhost:5174` / `https://admin.academixone.com`) is listed in `Cors:AllowedOrigins` in `CMS.Api` configuration.
 
 ### 0.2 Authentication, Claims & Isolation Guardrails
 - **Auth Policy:** All protected `/api/v1/platform/*` endpoints enforce `[Authorize(Policy = "PlatformAdmin")]`, requiring:
@@ -108,9 +108,9 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
 |---|---|
 | `200 OK` | Request succeeded |
 | `201 Created` | Resource created (`Location` header set) |
-| `400 Bad Request` | `VALIDATION_ERROR`, `INVALID_INPUT`, `WEAK_PASSWORD`, `PLT_INVALID_PLAN` (invalid target plan or weak `adminTempPassword`) |
+| `400 Bad Request` | `VALIDATION_ERROR`, `INVALID_INPUT`, `WEAK_PASSWORD`, `INVALID_STATUS`, `PAYMENT_NOT_COMPLETED`, `PLT_INVALID_PLAN` (invalid target plan or weak `adminTempPassword`) |
 | `401 Unauthorized` | `INVALID_CREDENTIALS`, missing/expired JWT, or invalidated `SecurityStamp` |
-| `403 Forbidden` | `ACCOUNT_INACTIVE`, or non-`PSA` token attempting `/api/v1/platform/*` |
+| `403 Forbidden` | `ACCOUNT_INACTIVE`, `INVALID_WEBHOOK_SIGNATURE`, or non-`PSA` token attempting `/api/v1/platform/*` |
 | `404 Not Found` | `NOT_FOUND` (plan, onboarding request, or tenant ID does not exist) |
 | `409 Conflict` | Duplicate approval (`Onboarding request has already been processed`), duplicate slug/college code, duplicate plan code, or `rowVersion` concurrency conflict |
 | `423 Locked` | `ACCOUNT_LOCKED` (after 5 failed platform login attempts) |
@@ -316,13 +316,13 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
 
 ---
 
-## 5. College Onboarding Requests & Atomic Provisioning
+## 5. College Onboarding Verification, Stripe Payment & Provisioning
 
 ### 5.1 List Onboarding Requests (Paged Queue)
 - **Method & URL:** `GET /api/v1/platform/onboarding-requests`
 - **Auth:** `[Authorize(Policy = "PlatformAdmin")]`
 - **Query Params:**
-  - `status` (`string?`, e.g. `"PendingApproval" | "Approved" | "Rejected"`)
+  - `status` (`string?`, e.g. `"PendingApproval" | "PaymentPending" | "Approved" | "Rejected"`)
   - `search` (`string?`)
   - `page` (`int`, default `1`)
   - `pageSize` (`int`, default `20`, max `100`)
@@ -348,15 +348,18 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
         "planName": "Growth Campus",
         "billingCycle": "Annual",
         "quotedAmountInr": 99990.00,
-        "paymentReference": "UTR20261204001",
+        "paymentReference": null,
         "paymentProofPath": null,
-        "status": "PendingApproval",
-        "reviewedByPlatformUserId": null,
-        "reviewedOn": null,
-        "reviewRemarks": null,
+        "stripeSessionId": "cs_test_a1B2c3D4...",
+        "paymentCheckoutUrl": "https://checkout.stripe.com/c/pay/cs_test_...",
+        "paidOn": null,
+        "status": "PaymentPending",
+        "reviewedByPlatformUserId": 1,
+        "reviewedOn": "2026-12-08T05:30:00Z",
+        "reviewRemarks": "Institution details verified. Please complete Stripe subscription payment.",
         "provisionedTenantId": null,
         "provisionedSlug": null,
-        "createdAt": "2026-12-04T05:30:00Z",
+        "createdAt": "2026-12-08T05:25:00Z",
         "rowVersion": "AAAAAAAAB9I="
       }
     ],
@@ -371,6 +374,7 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
   "traceId": "..."
 }
 ```
+*(Note: On initial inquiry submission `status` is `"PendingApproval"` with `paymentReference`, `paymentProofPath`, `stripeSessionId`, `paymentCheckoutUrl`, and `paidOn` all `null`. After `verify`, `status` transitions to `"PaymentPending"` with `stripeSessionId` and `paymentCheckoutUrl` populated. Once Stripe payment succeeds, `paymentReference` stores the Stripe PaymentIntent/Session ID, `paidOn` is set, and `status` becomes `"Approved"` with `provisionedTenantId` and `provisionedSlug` populated.)*
 
 ### 5.2 Get Onboarding Request by ID
 - **Method & URL:** `GET /api/v1/platform/onboarding-requests/{id}`
@@ -378,18 +382,50 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
 - **Route Params:** `id` (`long` onboardingRequestId)
 - **Response (`200 OK` — `data: OnboardingRequestDto`):** Single `OnboardingRequestDto` object as shown in `5.1`.
 
-### 5.3 Approve Onboarding Request & Provision College Tenant
+### 5.3 Verify Onboarding Request & Issue Stripe Payment Link
+- **Method & URL:** `POST /api/v1/platform/onboarding-requests/{id}/verify`
+- **Auth:** `[Authorize(Policy = "PlatformAdmin")]`
+- **Route Params:** `id` (`long` onboardingRequestId)
+- **Side Effects:** Validates that status is `"PendingApproval"` or `"PaymentPending"`, creates (or re-issues) a Stripe Checkout Session for `quotedAmountInr` INR (`success_url`: `{webBaseUrl}/Onboarding/PaymentSuccess?session_id={CHECKOUT_SESSION_ID}`, `cancel_url`: `{webBaseUrl}/Onboarding/Track?collegeName=...&collegeCode=...`), transitions status to `"PaymentPending"`, and emails the verification + Stripe Checkout URL to `officialEmail`. When Stripe payment completes (via `POST /api/v1/public/onboarding-requests/stripe/complete` or `stripe-webhook`), the tenant and initial `admin` user are automatically provisioned and invoices/credentials are dispatched.
+- **Request Body (`OnboardingVerifyRequest`):**
+```json
+{
+  "reviewRemarks": "Institution details verified. Please complete Stripe subscription payment.",
+  "webBaseUrl": "https://localhost:7011",
+  "rowVersion": "AAAAAAAAB9I="
+}
+```
+*(Note: `reviewRemarks`, `webBaseUrl`, and `rowVersion` are all optional. If `webBaseUrl` is omitted or `null`, the API falls back to `CMS:SaaS:WebBaseUrl`.)*
+- **Response (`200 OK` — `data: OnboardingVerifyResult`):**
+```json
+{
+  "success": true,
+  "message": "Onboarding request verified and Stripe payment link issued.",
+  "data": {
+    "onboardingRequestId": 12,
+    "status": "PaymentPending",
+    "stripeSessionId": "cs_test_a1B2c3D4...",
+    "paymentCheckoutUrl": "https://checkout.stripe.com/c/pay/cs_test_..."
+  },
+  "errors": [],
+  "traceId": "..."
+}
+```
+- **Conflict Behavior:** Attempting to verify an already-`Approved` or `Rejected` request, or passing a stale `rowVersion`, returns **`409 Conflict`**.
+
+### 5.4 Approve Onboarding Request & Provision College Tenant (Manual Offline Override)
 - **Method & URL:** `POST /api/v1/platform/onboarding-requests/{id}/approve`
 - **Auth:** `[Authorize(Policy = "PlatformAdmin")]`
 - **Route Params:** `id` (`long` onboardingRequestId)
+- **Use Case:** Bypasses Stripe Checkout for offline/enterprise contracts directly from `"PendingApproval"`.
 - **Side Effects (Atomic SQL Transaction):** Creates `Tenants`, `TenantSubscriptions`, paid `TenantInvoices`, `TenantSequences`, `InstitutionProfile`, default 11 `Roles` + `RolePermissions`, default `GradeScheme` (`CBCS-10PT`), initial `AcademicYear`, College Admin `Users` account (`MustChangePassword = 1`), and queues welcome email/notification.
 - **Request Body (`OnboardingApproveRequest`):**
 ```json
 {
-  "adminUserName": "admin.mitaoe",
+  "adminUserName": "admin",
   "adminEmail": "admin@mitaoe.edu.in",
   "adminTempPassword": "Temp@Password123",
-  "reviewRemarks": "UTR payment verified with finance",
+  "reviewRemarks": "Manually approved by SuperAdmin",
   "rowVersion": "AAAAAAAAB9I="
 }
 ```
@@ -402,8 +438,8 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
   "data": {
     "onboardingRequestId": 12,
     "provisionedTenantId": 6,
-    "adminUserName": "admin.mitaoe",
-    "reviewRemarks": "UTR payment verified with finance"
+    "adminUserName": "admin",
+    "reviewRemarks": "Manually approved by SuperAdmin"
   },
   "errors": [],
   "traceId": "..."
@@ -411,18 +447,18 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
 ```
 - **Conflict Behavior:** Attempting to approve an already-approved or rejected request returns **`409 Conflict`**.
 
-### 5.4 Reject Onboarding Request
+### 5.5 Reject Onboarding Request
 - **Method & URL:** `POST /api/v1/platform/onboarding-requests/{id}/reject`
 - **Auth:** `[Authorize(Policy = "PlatformAdmin")]`
 - **Route Params:** `id` (`long` onboardingRequestId)
 - **Request Body (`OnboardingRejectRequest`):**
 ```json
 {
-  "reviewRemarks": "Payment UTR could not be matched; please resubmit.",
+  "reviewRemarks": "Institution domain could not be verified; please resubmit.",
   "rowVersion": "AAAAAAAAB9I="
 }
 ```
-*(Validation: `reviewRemarks` is required; `400 INVALID_INPUT` if empty. Returns `409` if already processed or `rowVersion` changed.)*
+*(Validation: `reviewRemarks` is required; `400 INVALID_INPUT` if empty. Works on `"PendingApproval"` and `"PaymentPending"`; returns `409` if already provisioned/rejected or `rowVersion` changed.)*
 - **Response (`200 OK`):** `ApiResponse` (`data: null`, `"message": "Onboarding request rejected."`).
 
 ---
@@ -498,12 +534,16 @@ On failure (`4xx` / `5xx`), `ExceptionMiddleware` returns:
 
 ---
 
-## Appendix A. Public Discovery & Tenant Usage Endpoints
+## Appendix A. Public Discovery, Onboarding Stripe Flow & Tenant Usage Endpoints
 
-Available anonymously for marketing/preview links or onboarding status checks (full request/response schemas in [API_REFERENCE_USERS_AND_TENANT.md](./API_REFERENCE_USERS_AND_TENANT.md#2-public-saas-plans-onboarding--tenant-discovery)):
-- `GET /api/v1/public/plans`
-- `POST /api/v1/files/public-upload?category=onboarding`
-- `POST /api/v1/public/onboarding-requests`
-- `GET /api/v1/public/onboarding-requests/{requestNo}`
-- `GET /api/v1/public/tenants/resolve?slug={slug}&collegeCode={code}`
-- Tenant-side live quota & expiry inspection (`SA,MG,RG,HOD,ACC`): `GET /api/v1/institution-profile/usage`
+Available anonymously for college onboarding, status tracking, Stripe Checkout completion/webhook handling, and tenant discovery (companion doc: [API_REFERENCE_USERS_AND_TENANT.md](./API_REFERENCE_USERS_AND_TENANT.md#2-public-saas-plans-onboarding--tenant-discovery)):
+- `GET /api/v1/public/plans` — Lists public `SubscriptionPlanDto[]` options.
+- `POST /api/v1/files/public-upload?category=onboarding` — Optional anonymous onboarding file upload.
+- `POST /api/v1/public/onboarding-requests` — Submits college inquiry (`OnboardingSubmitRequest` -> `OnboardingSubmitResult`), creating a `"PendingApproval"` record without requiring upfront payment details.
+- `GET /api/v1/public/onboarding-requests/lookup?collegeName={collegeName}&collegeCode={collegeCode}` — Tracks onboarding status & payment link by exact College Name and College Code (`OnboardingRequestDto`).
+- `GET /api/v1/public/onboarding-requests/{requestNo}` — Looks up onboarding request status by `requestNo` (`OnboardingRequestDto`).
+- `POST /api/v1/public/onboarding-requests/{id}/refresh-checkout?webBaseUrl={webBaseUrl}` — Refreshes an expired Stripe Checkout Session for a `"PaymentPending"` request (`OnboardingVerifyResult`).
+- `POST /api/v1/public/onboarding-requests/stripe/complete` — Verifies Stripe Checkout `sessionId` (`OnboardingStripeCompleteRequest`), provisions the tenant + invoice + temporary `admin` credentials if not yet provisioned via webhook, and returns `OnboardingPaymentReceiptDto` (revealing `tempPassword` once).
+- `POST /api/v1/public/onboarding-requests/stripe-webhook` — Stripe webhook receiver (`Stripe-Signature` verified for `checkout.session.completed` and `checkout.session.async_payment_succeeded`; returns `{ "received": true }`).
+- `GET /api/v1/public/tenants/resolve?slug={slug}&collegeCode={code}` — Resolves tenant metadata (`TenantResolutionDto`).
+- Tenant-side live quota & expiry inspection (`SA,MG,RG,HOD,ACC`): `GET /api/v1/institution-profile/usage` (`TenantPlanUsageDto`).

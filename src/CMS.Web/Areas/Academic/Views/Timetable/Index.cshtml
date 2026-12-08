@@ -1,3 +1,4 @@
+@using CMS.Models.Masters
 @model List<TimetableSlotDto>
 @{
     ViewData["Title"] = "Timetable";
@@ -5,39 +6,109 @@
     var periods = (List<Periods>)(ViewBag.Periods ?? new List<Periods>());
     var rooms = (List<Rooms>)(ViewBag.Rooms ?? new List<Rooms>());
     var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
-    var courses = (List<Courses>)(ViewBag.Courses ?? new List<Courses>());
+    var courses = (List<CourseDto>)(ViewBag.Courses ?? new List<CourseDto>());
     var staff = (List<EmployeeListItemDto>)(ViewBag.Staff ?? new List<EmployeeListItemDto>());
-    int activeSectionId = ViewBag.SectionId ?? 1;
+    int? activeSectionId = ViewBag.SectionId as int?;
+    int? activeYearId = ViewBag.ActiveAcademicYearId as int?;
     var canEdit = User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("HOD");
+    var teachingPeriods = periods.Where(x => !x.IsBreak).ToList();
+    var activeSecObj = activeSectionId.HasValue ? sections.FirstOrDefault(s => s.SectionId == activeSectionId.Value) : null;
 }
 <div class="space-y-5">
-    <h1 class="text-2xl font-bold">Timetable</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold">Timetable</h1>
+        @if (canEdit)
+        {
+            <button type="button" onclick="document.getElementById('tt-setup').classList.toggle('hidden')" class="cms-btn-secondary !h-9 !px-3.5 !text-xs">Manage Periods (@periods.Count) &amp; Rooms (@rooms.Count)</button>
+        }
+    </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
     <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end">
         <div>
             <label class="block text-xs font-semibold mb-1">Section</label>
-            <select name="sectionId" class="cms-select w-56" onchange="this.form.submit()">
-                @foreach (var s in sections) { <option value="@s.SectionId" selected="@(s.SectionId == activeSectionId)">@s.ProgramCode @s.Name (Sem @s.SemesterNo)</option> }
+            <select name="sectionId" class="cms-select w-64" onchange="this.form.submit()">
+                @if (!sections.Any()) { <option value="">-- No Sections Configured --</option> }
+                @foreach (var s in sections) { <option value="@s.SectionId" selected="@(s.SectionId == activeSectionId)">@s.ProgramCode Sem @s.SemesterNo · Sec @s.Name (@s.AcademicYearName)</option> }
             </select>
         </div>
     </form>
 
     @if (canEdit)
     {
-        <form asp-action="SaveSlot" method="post" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-6 gap-2 items-end text-xs">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="academicYearId" value="@(ViewBag.ActiveAcademicYearId ?? 1)" />
-            <input type="hidden" name="sectionId" value="@activeSectionId" />
-            <select name="dayOfWeek" class="cms-select">
-                <option value="1">Mon</option><option value="2">Tue</option><option value="3">Wed</option><option value="4">Thu</option><option value="5">Fri</option><option value="6">Sat</option>
-            </select>
-            <select name="periodId" class="cms-select">@foreach (var p in periods.Where(x => !x.IsBreak)) { <option value="@p.PeriodId">P@(p.PeriodNo)</option> }</select>
-            <select name="courseId" class="cms-select">@foreach (var c in courses) { <option value="@c.CourseId">@c.Code</option> }</select>
-            <select name="employeeId" class="cms-select">@foreach (var e in staff) { <option value="@e.EmployeeId">@e.FirstName @e.LastName</option> }</select>
-            <select name="roomId" class="cms-select">@foreach (var r in rooms) { <option value="@r.RoomId">@r.Code (@r.Capacity)</option> }</select>
-            <button type="submit" class="cms-btn-primary">Add Slot</button>
-        </form>
+        <div id="tt-setup" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <form asp-action="SavePeriod" method="post" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-5 gap-2 items-end text-xs">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="sectionId" value="@activeSectionId" />
+                <div><label class="block text-[11px] font-semibold mb-1">Period # *</label><input name="periodNo" type="number" min="1" max="15" value="@(periods.Count + 1)" class="cms-input" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Start *</label><input name="startTime" type="time" value="15:00" class="cms-input" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">End *</label><input name="endTime" type="time" value="15:50" class="cms-input" required /></div>
+                <div class="flex items-center gap-1.5 pb-2"><input id="tt-brk" name="isBreak" type="checkbox" value="true" class="w-4 h-4" /><input type="hidden" name="isBreak" value="false" /><label for="tt-brk">Break</label></div>
+                <button type="submit" class="cms-btn-secondary">Add Period</button>
+            </form>
+            <form asp-action="SaveRoom" method="post" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-5 gap-2 items-end text-xs">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="sectionId" value="@activeSectionId" />
+                <div><label class="block text-[11px] font-semibold mb-1">Room Code *</label><input name="code" placeholder="LH-103" class="cms-input uppercase cms-mono" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Name *</label><input name="name" placeholder="Lecture Hall 103" class="cms-input" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Capacity</label><input name="capacity" type="number" min="1" value="60" class="cms-input" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Type</label><select name="roomType" class="cms-select"><option value="Class">Class</option><option value="Lab">Lab</option></select></div>
+                <button type="submit" class="cms-btn-secondary">Add Room</button>
+            </form>
+        </div>
+
+        @if (!activeSectionId.HasValue || !activeYearId.HasValue || !courses.Any() || !staff.Any() || !teachingPeriods.Any() || !rooms.Any())
+        {
+            <div class="cms-card p-4 text-xs border-l-4" style="border-left-color: var(--cms-warning); background: var(--cms-warning-soft);">
+                Missing prerequisites to add timetable slots:
+                @(!activeYearId.HasValue ? " [Academic Year]" : "")
+                @(!activeSectionId.HasValue ? " [Section]" : "")
+                @(!courses.Any() ? " [Courses]" : "")
+                @(!staff.Any() ? " [Faculty/Staff]" : "")
+                @(!teachingPeriods.Any() ? " [Periods]" : "")
+                @(!rooms.Any() ? " [Rooms]" : "").
+            </div>
+        }
+        else
+        {
+            <form asp-action="SaveSlot" method="post" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-end text-xs">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="academicYearId" value="@activeYearId.Value" />
+                <input type="hidden" name="sectionId" value="@activeSectionId.Value" />
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Day *</label>
+                    <select name="dayOfWeek" class="cms-select">
+                        <option value="1">Mon</option><option value="2">Tue</option><option value="3">Wed</option><option value="4">Thu</option><option value="5">Fri</option><option value="6">Sat</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Period *</label>
+                    <select name="periodId" class="cms-select" required>@foreach (var p in teachingPeriods) { <option value="@p.PeriodId">P@(p.PeriodNo) (@p.StartTime.ToString(@"hh\:mm"))</option> }</select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Subject / Course *</label>
+                    <select name="courseId" class="cms-select" required>
+                        <option value="">-- Select Course --</option>
+                        @foreach (var c in courses.Where(c => activeSecObj == null || (c.ProgramId == activeSecObj.ProgramId && c.SemesterNo == activeSecObj.SemesterNo)).Concat(courses.Where(c => activeSecObj != null && !(c.ProgramId == activeSecObj.ProgramId && c.SemesterNo == activeSecObj.SemesterNo))))
+                        {
+                            <option value="@c.CourseId">@c.Code — @c.Name (@c.ProgramCode Sem @c.SemesterNo)</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Faculty *</label>
+                    <select name="employeeId" class="cms-select" required>
+                        <option value="">-- Select Faculty --</option>
+                        @foreach (var e in staff) { <option value="@e.EmployeeId">@e.EmployeeCode — @e.FirstName @e.LastName</option> }
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Room *</label>
+                    <select name="roomId" class="cms-select" required>@foreach (var r in rooms) { <option value="@r.RoomId">@r.Code — @r.Name (@r.Capacity)</option> }</select>
+                </div>
+                <button type="submit" class="cms-btn-primary">Add Slot</button>
+            </form>
+        }
     }
 
     <div class="cms-card overflow-hidden">

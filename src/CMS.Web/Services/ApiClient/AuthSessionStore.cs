@@ -141,7 +141,7 @@ public sealed class AuthSessionStore : IAuthSessionStore
             new AuthenticationProperties
             {
                 IsPersistent = true,
-                ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(30)
+                ExpiresUtc = DateTimeOffset.UtcNow.AddDays(7)
             });
 
         if (u.Wards.Count > 0)
@@ -169,7 +169,7 @@ public sealed class AuthSessionStore : IAuthSessionStore
             new AuthenticationProperties
             {
                 IsPersistent = true,
-                ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(30)
+                ExpiresUtc = DateTimeOffset.UtcNow.AddDays(7)
             });
     }
 

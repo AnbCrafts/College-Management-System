@@ -6,14 +6,59 @@
     var revals = (List<RevaluationDto>)(ViewBag.Revaluations ?? new List<RevaluationDto>());
     var examTypes = (List<ExamTypeDto>)(ViewBag.ExamTypes ?? new List<ExamTypeDto>());
     var courses = (List<CourseDto>)(ViewBag.Courses ?? new List<CourseDto>());
+    var programs = (List<ProgramDto>)(ViewBag.Programs ?? new List<ProgramDto>());
+    var years = (List<AcademicYearDto>)(ViewBag.Years ?? new List<AcademicYearDto>());
+    var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId;
     var grid = (List<MarksGridRowDto>)(ViewBag.MarksGrid ?? new List<MarksGridRowDto>());
     int? selExamId = ViewBag.SelectedExamId as int?;
     int? selCourseId = ViewBag.SelectedCourseId as int?;
     int? selTypeId = ViewBag.SelectedExamTypeId as int?;
+    var canExc = User.IsInRole("SA") || User.IsInRole("EXC");
 }
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Examinations, Marks, Results &amp; Revaluations</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold">Examinations, Marks, Results &amp; Revaluations</h1>
+        @if (canExc)
+        {
+            <button type="button" onclick="document.getElementById('exm-create-box').classList.toggle('hidden')" class="cms-btn-primary !h-9 !px-3.5 !text-xs">+ Create Exam / Exam Type</button>
+        }
+    </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
+
+    @if (canExc)
+    {
+        <div id="exm-create-box" class="@(Model.Items.Any() ? "hidden" : "") grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <form asp-action="CreateExam" method="post" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-5 gap-2 items-end text-xs">
+                @Html.AntiForgeryToken()
+                <div class="col-span-2 sm:col-span-5 text-sm font-semibold">Create Exam Cycle</div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Academic Year *</label>
+                    <select name="academicYearId" class="cms-select" required>@foreach (var y in years) { <option value="@y.AcademicYearId" selected="@(y.AcademicYearId == activeYearId)">@y.Name</option> }</select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Program *</label>
+                    <select name="programId" class="cms-select" required>@foreach (var p in programs) { <option value="@p.ProgramId">@p.Code — @p.Name</option> }</select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Sem *</label>
+                    <input name="semesterNo" type="number" min="1" max="12" value="1" class="cms-input" required />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1">Exam Name *</label>
+                    <input name="name" placeholder="Mid-Sem Oct 2026" class="cms-input" required />
+                </div>
+                <button type="submit" class="cms-btn-primary">Create Exam</button>
+            </form>
+            <form asp-action="CreateExamType" method="post" class="cms-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-2 items-end text-xs">
+                @Html.AntiForgeryToken()
+                <div class="col-span-2 sm:col-span-4 text-sm font-semibold">Add Exam Type</div>
+                <div><label class="block text-[11px] font-semibold mb-1">Name *</label><input name="name" placeholder="Practical" class="cms-input" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Category *</label><select name="category" class="cms-select"><option value="Internal">Internal</option><option value="SemesterEnd">SemesterEnd</option></select></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Weight % *</label><input name="weightagePercent" type="number" step="1" min="1" max="100" value="30" class="cms-input" required /></div>
+                <button type="submit" class="cms-btn-secondary">Add Type</button>
+            </form>
+        </div>
+    }
 
     <div class="cms-card overflow-hidden">
         <div class="px-5 py-3 border-b font-semibold text-sm flex justify-between items-center" style="border-color: var(--cms-border);">
@@ -52,7 +97,7 @@
             <div>
                 <label class="block text-xs font-semibold mb-1">Course</label>
                 <select name="courseId" class="cms-select">
-                    @foreach (var c in courses) { <option value="@c.CourseId" selected="@(selCourseId == c.CourseId)">@c.Code — @c.Name</option> }
+                    @foreach (var c in courses) { <option value="@c.CourseId" selected="@(selCourseId == c.CourseId)">@c.Code — @c.Name (@c.ProgramCode Sem @c.SemesterNo)</option> }
                 </select>
             </div>
             <div>
@@ -147,14 +192,23 @@
             </div>
             @if (isExc)
             {
-                <form asp-action="SaveSchedule" method="post" class="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
+                <form asp-action="SaveSchedule" method="post" class="grid grid-cols-2 sm:grid-cols-7 gap-2 text-xs items-end">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="examId" value="@selExamId" />
-                    <select name="courseId" class="cms-select">@foreach (var c in courses) { <option value="@c.CourseId">@c.Code</option> }</select>
-                    <select name="examTypeId" class="cms-select">@foreach (var t in examTypes) { <option value="@t.ExamTypeId">@t.Name</option> }</select>
-                    <input name="examDate" type="date" value="@DateTime.Today.AddDays(7).ToString("yyyy-MM-dd")" class="cms-input" required />
-                    <input name="startTime" type="time" value="10:00" class="cms-input" required />
-                    <input name="endTime" type="time" value="13:00" class="cms-input" required />
+                    <div class="sm:col-span-2">
+                        <label class="block text-[11px] font-semibold mb-1">Course *</label>
+                        <select name="courseId" class="cms-select" required>@foreach (var c in courses) { <option value="@c.CourseId">@c.Code — @c.Name (@c.ProgramCode Sem @c.SemesterNo)</option> }</select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1">Exam Type *</label>
+                        <select name="examTypeId" class="cms-select" required>@foreach (var t in examTypes) { <option value="@t.ExamTypeId">@t.Name</option> }</select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1">Room</label>
+                        <select name="roomId" class="cms-select"><option value="">(Optional)</option>@foreach (var rm in rooms) { <option value="@rm.RoomId">@rm.Code (@rm.Capacity)</option> }</select>
+                    </div>
+                    <div><label class="block text-[11px] font-semibold mb-1">Date *</label><input name="examDate" type="date" value="@DateTime.Today.AddDays(7).ToString("yyyy-MM-dd")" class="cms-input" required /></div>
+                    <div><label class="block text-[11px] font-semibold mb-1">Start – End</label><div class="flex gap-1"><input name="startTime" type="time" value="10:00" class="cms-input" required /><input name="endTime" type="time" value="13:00" class="cms-input" required /></div></div>
                     <button type="submit" class="cms-btn-primary">Add Schedule</button>
                 </form>
             }

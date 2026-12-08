@@ -530,12 +530,16 @@ public sealed class AuthService : IAuthService
                 profile.EnabledModules.AddRange(_tenantContext.EnabledModules);
         }
 
-        if (profile.EnabledModules.Count == 0 && _platformRepo is not null && profile.TenantId > 0)
+        if (_platformRepo is not null && profile.TenantId > 0 && (string.IsNullOrWhiteSpace(profile.TenantSlug) || profile.EnabledModules.Count == 0))
         {
             var resolved = await _platformRepo.ResolveTenantAsync(null, null, profile.TenantId, ct);
-            var parsed = ParseModules(resolved?.EnabledModulesJson);
-            if (parsed is { Length: > 0 })
-                profile.EnabledModules.AddRange(parsed);
+            profile.TenantSlug ??= resolved?.Slug;
+            if (profile.EnabledModules.Count == 0)
+            {
+                var parsed = ParseModules(resolved?.EnabledModulesJson);
+                if (parsed is { Length: > 0 })
+                    profile.EnabledModules.AddRange(parsed);
+            }
         }
     }
 

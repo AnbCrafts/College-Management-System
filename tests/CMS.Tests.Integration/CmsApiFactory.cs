@@ -66,6 +66,8 @@ public sealed class CmsApiFactory : WebApplicationFactory<Program>
             "CMS.Users",
             "CMS.Roles",
             "CMS.MessageTemplates",
+            "CMS.Periods",
+            "CMS.Rooms",
             "CMS.ExamTypes",
             "CMS.LeaveTypes",
             "CMS.FeeHeads",

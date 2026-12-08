@@ -113,3 +113,67 @@ public sealed class StudentStatusUpdateRequest
     public string Status { get; set; } = string.Empty;
     public string? Remarks { get; set; }
 }
+
+public sealed class CreateStudentRequest
+{
+    public string? RollNo { get; set; }
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public DateTime DOB { get; set; }
+    public string Gender { get; set; } = "Male";
+    public string Email { get; set; } = string.Empty;
+    public string Mobile { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public int ProgramId { get; set; }
+    public int BatchId { get; set; }
+    public int? SectionId { get; set; }
+    public byte CurrentSemesterNo { get; set; } = 1;
+    public int? AcademicYearId { get; set; }
+    public DateTime? AdmissionDate { get; set; }
+    public bool CreatePortalLogin { get; set; } = true;
+    public string? PortalUserName { get; set; }
+    public string? TempPassword { get; set; }
+}
+
+public sealed class CreateStudentResult
+{
+    public int StudentId { get; set; }
+    public string EnrolmentNo { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string ProgramCode { get; set; } = string.Empty;
+    public string? SectionName { get; set; }
+    public byte CurrentSemesterNo { get; set; }
+    public bool LoginCreated { get; set; }
+    public string? PortalUserName { get; set; }
+    public string? TempPassword { get; set; }
+}
+
+public sealed class StudentBulkImportRowError
+{
+    public int RowNumber { get; set; }
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Mobile { get; set; } = string.Empty;
+    public string DOB { get; set; } = string.Empty;
+    public string Gender { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public string ProgramCode { get; set; } = string.Empty;
+    public string BatchName { get; set; } = string.Empty;
+    public string SectionName { get; set; } = string.Empty;
+    public string SemesterNo { get; set; } = string.Empty;
+    public string RollNo { get; set; } = string.Empty;
+    public string PortalUserName { get; set; } = string.Empty;
+    public string ErrorReason { get; set; } = string.Empty;
+}
+
+public sealed class StudentBulkImportResult
+{
+    public int TotalRows { get; set; }
+    public int AddedCount { get; set; }
+    public int SkippedCount { get; set; }
+    public string FileName { get; set; } = string.Empty;
+    public List<CreateStudentResult> AddedStudents { get; set; } = [];
+    public List<StudentBulkImportRowError> FailedRows { get; set; } = [];
+}

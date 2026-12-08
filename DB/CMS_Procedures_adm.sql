@@ -640,6 +640,14 @@ BEGIN
                 THROW 50003, 'PLAN_QUOTA_EXCEEDED: Active student limit for this subscription plan has been reached.', 1;
         END
 
+        IF NOT EXISTS (SELECT 1 FROM CMS.Batches WHERE BatchId = @BatchId AND TenantId = @TenantId AND isDeleted = 0)
+            THROW 50001, 'Batch not found.', 1;
+
+        EXEC CMS.usp_MST_CheckSectionCapacity
+            @TenantId = @TenantId,
+            @SectionId = @SectionId,
+            @AddingCount = 1;
+
         SELECT @YearStart = YEAR(ay.StartDate)
         FROM CMS.AcademicYears ay
         WHERE ay.AcademicYearId = @AcademicYearId AND ay.isDeleted = 0;

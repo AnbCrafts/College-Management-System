@@ -32,6 +32,50 @@ public sealed class StudentsController : ControllerBase
         return Ok(ApiResponse<Student360Dto>.Ok(profile, "Student 360 loaded.", HttpContext.GetTraceId()));
     }
 
+    [HttpPost]
+    [Authorize(Roles = "SA,RG")]
+    public async Task<ActionResult<ApiResponse<CreateStudentResult>>> Create([FromBody] CreateStudentRequest request, CancellationToken ct)
+    {
+        var result = await _students.CreateStudentAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        return Created($"/api/v1/students/{result.StudentId}", ApiResponse<CreateStudentResult>.Ok(result, $"Student {result.EnrolmentNo} created.", HttpContext.GetTraceId()));
+    }
+
+    [HttpGet("bulk-template")]
+    [Authorize(Roles = "SA,RG")]
+    public async Task<IActionResult> DownloadBulkTemplate([FromQuery] string format = "csv", CancellationToken ct = default)
+    {
+        var (bytes, contentType, fileName) = await _students.BuildBulkTemplateAsync(format, ct);
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(bytes, contentType, fileName);
+    }
+
+    [HttpPost("bulk-import")]
+    [Authorize(Roles = "SA,RG")]
+    [RequestSizeLimit(5_242_880)]
+    public async Task<ActionResult<ApiResponse<StudentBulkImportResult>>> BulkImport(
+        IFormFile file,
+        [FromForm] int? defaultProgramId,
+        [FromForm] int? defaultBatchId,
+        [FromForm] int? defaultSectionId,
+        [FromForm] byte? defaultSemesterNo,
+        [FromForm] int? defaultAcademicYearId,
+        CancellationToken ct = default)
+    {
+        if (file is null || file.Length <= 0)
+            throw DomainException.Validation("A non-empty CSV or Excel (.xlsx) file is required.", "FILE_EMPTY");
+
+        await using var stream = file.OpenReadStream();
+        var res = await _students.BulkImportStudentsAsync(
+            file.FileName, stream, defaultProgramId, defaultBatchId, defaultSectionId,
+            defaultSemesterNo, defaultAcademicYearId, User.GetUserId(), User.GetUserName(),
+            HttpContext.GetCorrelationId(), ct);
+
+        return Ok(ApiResponse<StudentBulkImportResult>.Ok(
+            res,
+            $"Bulk import finished: {res.AddedCount} added, {res.SkippedCount} skipped.",
+            HttpContext.GetTraceId()));
+    }
+
     [HttpPost("promotions")]
     [Authorize(Roles = "SA,RG")]
     public async Task<ActionResult<ApiResponse<List<PromotionEvaluationRowDto>>>> Promote([FromBody] PromotionExecuteRequest request, CancellationToken ct)

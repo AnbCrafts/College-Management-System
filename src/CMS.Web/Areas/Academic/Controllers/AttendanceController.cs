@@ -20,21 +20,33 @@ public sealed class AttendanceController : Controller
     {
         try
         {
-            var sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=50", ct))?.Items ?? [];
-            var courses = (await _api.GetAsync<PagedResult<Courses>>("masters/courses?pageSize=50", ct))?.Items ?? [];
+            var sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=100", ct))?.Items ?? [];
+            var courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct))?.Items ?? [];
             var periods = await _api.GetAsync<List<Periods>>("timetable/periods", ct) ?? [];
-            var years = (await _api.GetAsync<PagedResult<AcademicYears>>("masters/academic-years?pageSize=10", ct))?.Items ?? [];
-            var targetSection = sectionId ?? sections.FirstOrDefault()?.SectionId ?? 1;
-            var students = (await _api.GetAsync<PagedResult<StudentListItemDto>>($"students?sectionId={targetSection}&pageSize=100", ct))?.Items ?? [];
-            var shortage = await _api.GetAsync<List<AttendanceShortageRowDto>>($"attendance/shortage?sectionId={targetSection}&threshold=75", ct) ?? [];
+            var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
+
+            var targetSection = sectionId ?? sections.FirstOrDefault()?.SectionId;
+            var secObj = targetSection.HasValue ? sections.FirstOrDefault(s => s.SectionId == targetSection.Value) : null;
+            var targetCourse = courseId
+                ?? (secObj != null
+                    ? courses.FirstOrDefault(c => c.ProgramId == secObj.ProgramId && c.SemesterNo == secObj.SemesterNo)?.CourseId
+                    : null)
+                ?? courses.FirstOrDefault()?.CourseId;
+
+            var students = targetSection.HasValue
+                ? (await _api.GetAsync<PagedResult<StudentListItemDto>>($"students?sectionId={targetSection.Value}&pageSize=100", ct))?.Items ?? []
+                : [];
+            var shortage = targetSection.HasValue
+                ? await _api.GetAsync<List<AttendanceShortageRowDto>>($"attendance/shortage?sectionId={targetSection.Value}&threshold=75", ct) ?? []
+                : [];
             var edits = await _api.GetAsync<List<AttendanceEditRequestViewDto>>("attendance/edit-requests", ct) ?? [];
 
             ViewBag.Sections = sections;
             ViewBag.Courses = courses;
             ViewBag.Periods = periods;
-            ViewBag.ActiveYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId ?? 1;
+            ViewBag.ActiveYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId;
             ViewBag.SelectedSectionId = targetSection;
-            ViewBag.SelectedCourseId = courseId ?? courses.FirstOrDefault()?.CourseId ?? 1;
+            ViewBag.SelectedCourseId = targetCourse;
             ViewBag.Students = students;
             ViewBag.Shortage = shortage;
             ViewBag.EditRequests = edits;
@@ -43,6 +55,10 @@ public sealed class AttendanceController : Controller
         {
             ViewBag.ErrorMsg = ex.Message;
             ViewBag.TraceId = ex.TraceId;
+            ViewBag.Sections = new List<SectionDto>();
+            ViewBag.Courses = new List<CourseDto>();
+            ViewBag.Periods = new List<Periods>();
+            ViewBag.Students = new List<StudentListItemDto>();
             ViewBag.Shortage = new List<AttendanceShortageRowDto>();
             ViewBag.EditRequests = new List<AttendanceEditRequestViewDto>();
         }

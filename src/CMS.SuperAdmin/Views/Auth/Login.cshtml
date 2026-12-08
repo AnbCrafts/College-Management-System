@@ -1,6 +1,9 @@
 @model PlatformLoginRequest
-@{ ViewData["Title"] = "Platform SuperAdmin Sign In"; }
-<div class="max-w-[400px] mx-auto py-14">
+@{
+    ViewData["Title"] = "Platform SuperAdmin Sign In";
+    bool isDev = ViewBag.IsDev is bool d && d;
+}
+<div class="max-w-[420px] mx-auto py-12">
     <div class="cms-card p-6 sm:p-8 space-y-5">
         <div class="text-center space-y-2">
             <div class="flex justify-center">@await Html.PartialAsync("_BrandLogo", 40)</div>
@@ -11,9 +14,38 @@
         @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null)) }
         <form asp-action="Login" method="post" class="space-y-4">
             @Html.AntiForgeryToken()
-            <div><label asp-for="UserName" class="block text-xs font-semibold mb-1">Username *</label><input asp-for="UserName" class="cms-input" placeholder="platform.admin" required /></div>
-            <div><label asp-for="Password" class="block text-xs font-semibold mb-1">Password *</label><input asp-for="Password" type="password" class="cms-input" required /></div>
+            <div><label asp-for="UserName" class="block text-xs font-semibold mb-1">Username *</label><input asp-for="UserName" id="psa-username" class="cms-input" placeholder="platform.admin" required /></div>
+            <div><label asp-for="Password" class="block text-xs font-semibold mb-1">Password *</label><input asp-for="Password" id="psa-password" type="password" class="cms-input" required /></div>
             <button type="submit" class="cms-btn-primary w-full">Sign in</button>
         </form>
+
+        @if (isDev)
+        {
+            <div class="pt-4 border-t space-y-3" style="border-color: var(--cms-border);">
+                <div class="flex items-center justify-between text-[11px]">
+                    <span class="font-semibold uppercase tracking-wide text-[var(--cms-text-muted)]">Dev / Test Credentials</span>
+                    <span class="cms-mono px-2 py-0.5 rounded" style="background: var(--cms-warning-soft); color: var(--cms-warning);">Development Only</span>
+                </div>
+                <div class="p-3 rounded-lg border text-xs space-y-1.5" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[var(--cms-text-muted)]">Username</span>
+                        <span class="cms-mono font-semibold">platform.admin</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[var(--cms-text-muted)]">Password</span>
+                        <span class="cms-mono font-semibold">Cms@12345</span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button"
+                            onclick="document.getElementById('psa-username').value='platform.admin';document.getElementById('psa-password').value='Cms@12345';"
+                            class="cms-btn-secondary !h-9 !text-xs w-full">Fill Credentials</button>
+                    <form asp-action="DevQuickLogin" method="post">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="cms-btn-secondary !h-9 !text-xs w-full font-semibold">One-Click Sign In</button>
+                    </form>
+                </div>
+            </div>
+        }
     </div>
 </div>

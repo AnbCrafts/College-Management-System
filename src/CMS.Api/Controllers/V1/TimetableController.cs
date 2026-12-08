@@ -22,9 +22,25 @@ public sealed class TimetableController : ControllerBase
     public async Task<ActionResult<ApiResponse<List<Periods>>>> Periods(CancellationToken ct) =>
         Ok(ApiResponse<List<Periods>>.Ok(await _tt.ListPeriodsAsync(ct), "Periods loaded.", HttpContext.GetTraceId()));
 
+    [HttpPost("periods")]
+    [Authorize(Roles = "SA,RG,HOD")]
+    public async Task<ActionResult<ApiResponse<object>>> UpsertPeriod([FromBody] PeriodUpsertRequest request, CancellationToken ct)
+    {
+        var id = await _tt.UpsertPeriodAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        return Ok(ApiResponse<object>.Ok(new { periodId = id }, "Period saved.", HttpContext.GetTraceId()));
+    }
+
     [HttpGet("rooms")]
     public async Task<ActionResult<ApiResponse<List<Rooms>>>> Rooms(CancellationToken ct) =>
         Ok(ApiResponse<List<Rooms>>.Ok(await _tt.ListRoomsAsync(ct), "Rooms loaded.", HttpContext.GetTraceId()));
+
+    [HttpPost("rooms")]
+    [Authorize(Roles = "SA,RG,HOD")]
+    public async Task<ActionResult<ApiResponse<object>>> UpsertRoom([FromBody] RoomUpsertRequest request, CancellationToken ct)
+    {
+        var id = await _tt.UpsertRoomAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+        return Ok(ApiResponse<object>.Ok(new { roomId = id }, "Room saved.", HttpContext.GetTraceId()));
+    }
 
     [HttpGet]
     public async Task<ActionResult<ApiResponse<List<TimetableSlotDto>>>> Get(

@@ -1,5 +1,6 @@
 using CMS.Models.Admissions;
 using CMS.Models.Core;
+using CMS.Models.Masters;
 using CMS.Web.Services.ApiClient;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -31,7 +32,15 @@ public sealed class ApplicationsController : Controller
     public async Task<IActionResult> Detail(int id, CancellationToken ct)
     {
         ApplicationDetailDto? detail = null;
-        try { detail = await _api.GetAsync<ApplicationDetailDto>($"admissions/applications/{id}", ct); }
+        try
+        {
+            detail = await _api.GetAsync<ApplicationDetailDto>($"admissions/applications/{id}", ct);
+            if (detail != null)
+            {
+                ViewBag.Batches = (await _api.GetAsync<PagedResult<BatchDto>>($"masters/batches?programId={detail.Application.ProgramId}&pageSize=50", ct))?.Items ?? [];
+                ViewBag.Sections = (await _api.GetAsync<PagedResult<SectionDto>>($"masters/sections?programId={detail.Application.ProgramId}&pageSize=50", ct))?.Items ?? [];
+            }
+        }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View(detail);
     }

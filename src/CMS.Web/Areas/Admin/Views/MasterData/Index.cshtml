@@ -1,14 +1,29 @@
+@using System.Text.Json
 @{
     ViewData["Title"] = "Academic Masters";
     ViewData["Breadcrumb"] = "Admin / Academic Masters";
     string tab = ViewBag.Tab ?? "years";
-    var years = (List<AcademicYears>)(ViewBag.Years ?? new List<AcademicYears>());
-    var depts = (List<Departments>)(ViewBag.Depts ?? new List<Departments>());
-    var progs = (List<Programs>)(ViewBag.Programs ?? new List<Programs>());
-    var courses = (List<Courses>)(ViewBag.Courses ?? new List<Courses>());
+    var years = (List<AcademicYearDto>)(ViewBag.Years ?? new List<AcademicYearDto>());
+    var depts = (List<DepartmentDto>)(ViewBag.Depts ?? new List<DepartmentDto>());
+    var progs = (List<ProgramDto>)(ViewBag.Programs ?? new List<ProgramDto>());
+    var courses = (List<CourseDto>)(ViewBag.Courses ?? new List<CourseDto>());
     var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
     var batches = (List<BatchDto>)(ViewBag.Batches ?? new List<BatchDto>());
     var schemes = (List<GradeSchemes>)(ViewBag.GradeSchemes ?? new List<GradeSchemes>());
+    string Rv(byte[]? b) => b != null ? Convert.ToBase64String(b) : "";
+    var jsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var bulkResult = ViewBag.MasterBulkResult as EntityBulkImportResult;
+    var bulkToken = ViewBag.MasterBulkToken as string;
+    var (bulkTitle, bulkEntity, bulkHint) = tab switch
+    {
+        "years" => ("Academic Years", "AcademicYears", "Name, StartDate, EndDate, IsActive"),
+        "depts" => ("Departments", "Departments", "Code, Name"),
+        "programs" => ("Programs", "Programs", "DepartmentCode, Code, Name, Level (UG/PG), DurationSemesters, GradeSchemeCode"),
+        "courses" => ("Courses / Subjects", "Courses", "ProgramCode, SemesterNo, Code, Name, Credits, CourseType, MaxInternalMarks, MaxExternalMarks, PassMarksPercent, IsElective"),
+        "sections" => ("Sections", "Sections", "ProgramCode, AcademicYearName, SemesterNo, Name, Capacity (>0)"),
+        "batches" => ("Batches", "Batches", "ProgramCode, AdmissionYear, Name"),
+        _ => ("Grade Schemes", "GradeSchemes", "Code, Name, Regulation, PassMarksPercent, MinSubjectInternalPercent, MinSubjectExternalPercent, IsDefault")
+    };
 }
 <div class="space-y-6">
     <h1 class="text-2xl font-bold">Academic Masters</h1>
@@ -23,27 +38,38 @@
     </div>
 
     <div class="cms-card overflow-hidden">
+        @await Html.PartialAsync("_EntityBulkUploadBar", (bulkTitle, bulkEntity, "BulkImport", "DownloadBulkTemplate", "DownloadFailedImportCsv", bulkHint, bulkResult, bulkToken, new Dictionary<string, string> { ["tab"] = tab }))
         @if (tab == "years")
         {
-            <form asp-action="CreateYear" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+            <form id="yr-form" asp-action="SaveYear" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
                 @Html.AntiForgeryToken()
-                <input name="name" placeholder="Year (e.g. 2027-28)" class="cms-input w-40" required />
-                <input name="startDate" type="date" class="cms-input w-40" required />
-                <input name="endDate" type="date" class="cms-input w-40" required />
-                <button type="submit" class="cms-btn-primary">Add Year</button>
+                <input type="hidden" id="yr-id" name="id" />
+                <input type="hidden" id="yr-rv" name="rowVersionBase64" />
+                <div><label class="block text-[11px] font-semibold mb-1">Academic Year *</label><input id="yr-name" name="name" placeholder="2027-28" class="cms-input w-36" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Start Date *</label><input id="yr-start" name="startDate" type="date" class="cms-input w-40" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">End Date *</label><input id="yr-end" name="endDate" type="date" class="cms-input w-40" required /></div>
+                <button id="yr-submit" type="submit" class="cms-btn-primary">Add Year</button>
+                <button id="yr-cancel" type="button" onclick="resetForm('yr', 'Add Year')" class="hidden cms-btn-secondary">Cancel</button>
             </form>
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Year</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Year</th><th class="px-4 py-3">Window</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
                     @foreach (var y in years)
                     {
+                        var payload = JsonSerializer.Serialize(new { id = y.AcademicYearId, name = y.Name, start = y.StartDate.ToString("yyyy-MM-dd"), end = y.EndDate.ToString("yyyy-MM-dd"), rv = Rv(y.RowVersion) }, jsonOpts);
                         <tr>
                             <td class="px-4 py-3 font-medium">@y.Name</td>
+                            <td class="px-4 py-3 text-xs tabular-nums text-[var(--cms-text-muted)]">@y.StartDate.ToString("dd-MMM-yyyy") – @y.EndDate.ToString("dd-MMM-yyyy")</td>
                             <td class="px-4 py-3">@(y.IsActive ? "Current Active ✓" : "Inactive")</td>
-                            <td class="px-4 py-3 text-right">
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
                                 @if (!y.IsActive)
                                 {
                                     <form asp-action="ActivateYear" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@y.AcademicYearId" /><button class="cms-btn-primary !h-8 !px-3 !text-xs">Activate</button></form>
+                                }
+                                <button type="button" onclick='fillYear(@Html.Raw(payload))' class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Edit</button>
+                                @if (!y.IsActive)
+                                {
+                                    <form asp-action="DeleteYear" method="post" class="inline" onsubmit="return confirm('Delete academic year @y.Name?')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@y.AcademicYearId" /><button class="cms-btn-danger !h-8 !px-2.5 !text-xs">Delete</button></form>
                                 }
                             </td>
                         </tr>
@@ -53,22 +79,27 @@
         }
         else if (tab == "depts")
         {
-            <form asp-action="SaveDepartment" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+            <form id="dept-form" asp-action="SaveDepartment" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
                 @Html.AntiForgeryToken()
-                <input name="code" placeholder="Code (e.g. IT)" class="cms-input w-32" required />
-                <input name="name" placeholder="Department Name" class="cms-input w-64" required />
-                <button type="submit" class="cms-btn-primary">Add Department</button>
+                <input type="hidden" id="dept-id" name="id" />
+                <input type="hidden" id="dept-rv" name="rowVersionBase64" />
+                <div><label class="block text-[11px] font-semibold mb-1">Code *</label><input id="dept-code" name="code" placeholder="IT" class="cms-input w-32 uppercase cms-mono" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Department Name *</label><input id="dept-name" name="name" placeholder="Information Technology" class="cms-input w-64" required /></div>
+                <button id="dept-submit" type="submit" class="cms-btn-primary">Add Department</button>
+                <button id="dept-cancel" type="button" onclick="resetForm('dept', 'Add Department')" class="hidden cms-btn-secondary">Cancel</button>
             </form>
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Department</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Department</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
                     @foreach (var d in depts)
                     {
+                        var payload = JsonSerializer.Serialize(new { id = d.DepartmentId, code = d.Code, name = d.Name, rv = Rv(d.RowVersion) }, jsonOpts);
                         <tr>
                             <td class="px-4 py-3 cms-mono text-xs">@d.Code</td>
                             <td class="px-4 py-3 font-medium">@d.Name</td>
-                            <td class="px-4 py-3 text-right">
-                                <form asp-action="DeleteDepartment" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@d.DepartmentId" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Delete</button></form>
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                <button type="button" onclick='fillDept(@Html.Raw(payload))' class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Edit</button>
+                                <form asp-action="DeleteDepartment" method="post" class="inline" onsubmit="return confirm('Delete department @d.Code?')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@d.DepartmentId" /><button class="cms-btn-danger !h-8 !px-2.5 !text-xs">Delete</button></form>
                             </td>
                         </tr>
                     }
@@ -77,66 +108,208 @@
         }
         else if (tab == "programs")
         {
-            <form asp-action="CreateProgram" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+            <form id="prog-form" asp-action="SaveProgram" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
                 @Html.AntiForgeryToken()
-                <select name="departmentId" class="cms-select w-44">@foreach (var d in depts) { <option value="@d.DepartmentId">@d.Code — @d.Name</option> }</select>
-                <input name="code" placeholder="Code" class="cms-input w-28" required />
-                <input name="name" placeholder="Program Name" class="cms-input w-52" required />
-                <input name="durationSemesters" type="number" value="8" class="cms-input w-20" />
-                <select name="gradeSchemeId" class="cms-select w-36">@foreach (var g in schemes) { <option value="@g.GradeSchemeId">@g.Code</option> }</select>
-                <button type="submit" class="cms-btn-primary">Add Program</button>
+                <input type="hidden" id="prog-id" name="id" />
+                <input type="hidden" id="prog-rv" name="rowVersionBase64" />
+                <div><label class="block text-[11px] font-semibold mb-1">Department *</label><select id="prog-dept" name="departmentId" class="cms-select w-44" required>@foreach (var d in depts) { <option value="@d.DepartmentId">@d.Code — @d.Name</option> }</select></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Code *</label><input id="prog-code" name="code" placeholder="BTECH-CSE" class="cms-input w-28 uppercase cms-mono" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Program Name *</label><input id="prog-name" name="name" placeholder="B.Tech Computer Science" class="cms-input w-52" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Level</label><select id="prog-level" name="level" class="cms-select w-20"><option value="UG">UG</option><option value="PG">PG</option></select></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Semesters *</label><input id="prog-sem" name="durationSemesters" type="number" min="1" max="12" value="8" class="cms-input w-20" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Grade Scheme *</label><select id="prog-gs" name="gradeSchemeId" class="cms-select w-36" required>@foreach (var g in schemes) { <option value="@g.GradeSchemeId">@g.Code</option> }</select></div>
+                <button id="prog-submit" type="submit" class="cms-btn-primary">Add Program</button>
+                <button id="prog-cancel" type="button" onclick="resetForm('prog', 'Add Program')" class="hidden cms-btn-secondary">Cancel</button>
             </form>
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Program</th><th class="px-4 py-3 text-right">Semesters</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Program</th><th class="px-4 py-3">Dept / Level</th><th class="px-4 py-3 text-right">Semesters</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var p in progs) { <tr><td class="px-4 py-3 cms-mono text-xs">@p.Code</td><td class="px-4 py-3 font-medium">@p.Name</td><td class="px-4 py-3 text-right tabular-nums">@p.DurationSemesters</td></tr> }
+                    @foreach (var p in progs)
+                    {
+                        var payload = JsonSerializer.Serialize(new { id = p.ProgramId, dept = p.DepartmentId, code = p.Code, name = p.Name, level = p.Level, sem = p.DurationSemesters, gs = p.GradeSchemeId, rv = Rv(p.RowVersion) }, jsonOpts);
+                        <tr>
+                            <td class="px-4 py-3 cms-mono text-xs">@p.Code</td>
+                            <td class="px-4 py-3 font-medium">@p.Name <div class="text-[11px] text-[var(--cms-text-muted)]">@p.GradeSchemeCode</div></td>
+                            <td class="px-4 py-3 text-xs">@p.DepartmentCode · @p.Level</td>
+                            <td class="px-4 py-3 text-right tabular-nums">@p.DurationSemesters</td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                <button type="button" onclick='fillProg(@Html.Raw(payload))' class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Edit</button>
+                                <form asp-action="DeleteProgram" method="post" class="inline" onsubmit="return confirm('Delete program @p.Code?')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.ProgramId" /><button class="cms-btn-danger !h-8 !px-2.5 !text-xs">Delete</button></form>
+                            </td>
+                        </tr>
+                    }
                 </tbody>
             </table>
         }
         else if (tab == "courses")
         {
-            <form asp-action="CreateCourse" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+            <form id="crs-form" asp-action="SaveCourse" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
                 @Html.AntiForgeryToken()
-                <select name="programId" class="cms-select w-44">@foreach (var p in progs) { <option value="@p.ProgramId">@p.Code</option> }</select>
-                <input name="semesterNo" type="number" value="1" min="1" max="12" class="cms-input w-20" />
-                <input name="code" placeholder="Code" class="cms-input w-28" required />
-                <input name="name" placeholder="Course Name" class="cms-input w-52" required />
-                <input name="credits" type="number" step="0.5" value="4" class="cms-input w-20" />
-                <button type="submit" class="cms-btn-primary">Add Course</button>
+                <input type="hidden" id="crs-id" name="id" />
+                <input type="hidden" id="crs-rv" name="rowVersionBase64" />
+                <div><label class="block text-[11px] font-semibold mb-1">Program *</label><select id="crs-prog" name="programId" class="cms-select w-40" required>@foreach (var p in progs) { <option value="@p.ProgramId">@p.Code</option> }</select></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Sem *</label><input id="crs-sem" name="semesterNo" type="number" value="1" min="1" max="12" class="cms-input w-16" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Code *</label><input id="crs-code" name="code" placeholder="CS101" class="cms-input w-24 uppercase cms-mono" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Course Name *</label><input id="crs-name" name="name" placeholder="Programming in C" class="cms-input w-48" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Type</label><select id="crs-type" name="courseType" class="cms-select w-28"><option value="Theory">Theory</option><option value="Lab">Lab</option><option value="Practical">Practical</option><option value="Project">Project</option><option value="Elective">Elective</option></select></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Credits *</label><input id="crs-credits" name="credits" type="number" step="0.5" value="4" class="cms-input w-16" required /></div>
+                <div class="flex items-center gap-1.5 pb-2">
+                    <input id="crs-elec" name="isElective" type="checkbox" value="true" class="w-4 h-4" />
+                    <input type="hidden" name="isElective" value="false" />
+                    <label for="crs-elec" class="text-[11px] font-semibold">Elective</label>
+                </div>
+                <button id="crs-submit" type="submit" class="cms-btn-primary">Add Course</button>
+                <button id="crs-cancel" type="button" onclick="resetForm('crs', 'Add Course')" class="hidden cms-btn-secondary">Cancel</button>
             </form>
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Course</th><th class="px-4 py-3 text-right">Credits</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Course</th><th class="px-4 py-3">Program / Sem</th><th class="px-4 py-3 text-right">Credits</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var c in courses) { <tr><td class="px-4 py-3 cms-mono text-xs">@c.Code</td><td class="px-4 py-3 font-medium">@c.Name</td><td class="px-4 py-3 text-right tabular-nums">@c.Credits</td></tr> }
+                    @foreach (var c in courses)
+                    {
+                        var payload = JsonSerializer.Serialize(new { id = c.CourseId, prog = c.ProgramId, sem = c.SemesterNo, code = c.Code, name = c.Name, type = c.CourseType, credits = c.Credits, elec = c.IsElective, rv = Rv(c.RowVersion) }, jsonOpts);
+                        <tr>
+                            <td class="px-4 py-3 cms-mono text-xs">@c.Code</td>
+                            <td class="px-4 py-3 font-medium">@c.Name <span class="text-[11px] text-[var(--cms-text-muted)]">· @c.CourseType@(c.IsElective ? " (Elective)" : "")</span></td>
+                            <td class="px-4 py-3 text-xs">@c.ProgramCode · Sem @c.SemesterNo</td>
+                            <td class="px-4 py-3 text-right tabular-nums">@c.Credits</td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                <button type="button" onclick='fillCourse(@Html.Raw(payload))' class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Edit</button>
+                                <form asp-action="DeleteCourse" method="post" class="inline" onsubmit="return confirm('Delete course @c.Code?')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.CourseId" /><button class="cms-btn-danger !h-8 !px-2.5 !text-xs">Delete</button></form>
+                            </td>
+                        </tr>
+                    }
                 </tbody>
             </table>
         }
         else if (tab == "sections")
         {
+            <form id="sec-form" asp-action="SaveSection" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="sec-id" name="id" />
+                <input type="hidden" id="sec-rv" name="rowVersionBase64" />
+                <div><label class="block text-[11px] font-semibold mb-1">Program *</label><select id="sec-prog" name="programId" class="cms-select w-40" required>@foreach (var p in progs) { <option value="@p.ProgramId">@p.Code</option> }</select></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Academic Year *</label><select id="sec-ay" name="academicYearId" class="cms-select w-32" required>@foreach (var y in years) { <option value="@y.AcademicYearId" selected="@y.IsActive">@y.Name</option> }</select></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Sem *</label><input id="sec-sem" name="semesterNo" type="number" min="1" max="12" value="1" class="cms-input w-16" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Section *</label><input id="sec-name" name="name" placeholder="A" class="cms-input w-24 uppercase" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Student Limit *</label><input id="sec-cap" name="capacity" type="number" min="1" max="1000" value="60" class="cms-input w-24 tabular-nums" required /></div>
+                <button id="sec-submit" type="submit" class="cms-btn-primary">Add Section</button>
+                <button id="sec-cancel" type="button" onclick="resetForm('sec', 'Add Section')" class="hidden cms-btn-secondary">Cancel</button>
+            </form>
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Program</th><th class="px-4 py-3">Semester</th><th class="px-4 py-3">Section</th><th class="px-4 py-3 text-right">Capacity</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Program</th><th class="px-4 py-3">Academic Year / Sem</th><th class="px-4 py-3">Section</th><th class="px-4 py-3 text-right">Enrolled / Limit</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var s in sections) { <tr><td class="px-4 py-3 cms-mono text-xs">@s.ProgramCode</td><td class="px-4 py-3">Sem @s.SemesterNo</td><td class="px-4 py-3 font-medium">@s.Name</td><td class="px-4 py-3 text-right tabular-nums">@s.Capacity</td></tr> }
+                    @foreach (var s in sections)
+                    {
+                        var isFull = s.EnrolledStudents >= s.Capacity;
+                        var payload = JsonSerializer.Serialize(new { id = s.SectionId, prog = s.ProgramId, ay = s.AcademicYearId, sem = s.SemesterNo, name = s.Name, cap = s.Capacity, rv = Rv(s.RowVersion) }, jsonOpts);
+                        <tr>
+                            <td class="px-4 py-3 cms-mono text-xs">@s.ProgramCode</td>
+                            <td class="px-4 py-3 text-xs">@s.AcademicYearName · Sem @s.SemesterNo</td>
+                            <td class="px-4 py-3 font-medium">@s.Name</td>
+                            <td class="px-4 py-3 text-right tabular-nums">
+                                <span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: @(isFull ? "var(--cms-error-soft)" : "var(--cms-success-soft)"); color: @(isFull ? "var(--cms-error)" : "var(--cms-success)");">
+                                    @s.EnrolledStudents / @s.Capacity @(isFull ? "(Full)" : "")
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                <button type="button" onclick='fillSection(@Html.Raw(payload))' class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Edit</button>
+                                <form asp-action="DeleteSection" method="post" class="inline" onsubmit="return confirm('Delete section @s.Name?')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@s.SectionId" /><button class="cms-btn-danger !h-8 !px-2.5 !text-xs">Delete</button></form>
+                            </td>
+                        </tr>
+                    }
                 </tbody>
             </table>
         }
         else if (tab == "batches")
         {
+            <form id="bat-form" asp-action="SaveBatch" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="bat-id" name="id" />
+                <input type="hidden" id="bat-rv" name="rowVersionBase64" />
+                <div><label class="block text-[11px] font-semibold mb-1">Program *</label><select id="bat-prog" name="programId" class="cms-select w-44" required>@foreach (var p in progs) { <option value="@p.ProgramId">@p.Code</option> }</select></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Admission Year *</label><input id="bat-year" name="admissionYear" type="number" min="1990" max="2100" value="@DateTime.UtcNow.Year" class="cms-input w-28 tabular-nums" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Batch Name *</label><input id="bat-name" name="name" placeholder="2026-2030" class="cms-input w-44" required /></div>
+                <button id="bat-submit" type="submit" class="cms-btn-primary">Add Batch</button>
+                <button id="bat-cancel" type="button" onclick="resetForm('bat', 'Add Batch')" class="hidden cms-btn-secondary">Cancel</button>
+            </form>
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Program</th><th class="px-4 py-3">Batch</th><th class="px-4 py-3 text-right">Admission Year</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Program</th><th class="px-4 py-3">Batch</th><th class="px-4 py-3 text-right">Admission Year</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var b in batches) { <tr><td class="px-4 py-3 cms-mono text-xs">@b.ProgramCode</td><td class="px-4 py-3 font-medium">@b.Name</td><td class="px-4 py-3 text-right tabular-nums">@b.AdmissionYear</td></tr> }
+                    @foreach (var b in batches)
+                    {
+                        var payload = JsonSerializer.Serialize(new { id = b.BatchId, prog = b.ProgramId, year = b.AdmissionYear, name = b.Name, rv = Rv(b.RowVersion) }, jsonOpts);
+                        <tr>
+                            <td class="px-4 py-3 cms-mono text-xs">@b.ProgramCode</td>
+                            <td class="px-4 py-3 font-medium">@b.Name</td>
+                            <td class="px-4 py-3 text-right tabular-nums">@b.AdmissionYear</td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                <button type="button" onclick='fillBatch(@Html.Raw(payload))' class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Edit</button>
+                                <form asp-action="DeleteBatch" method="post" class="inline" onsubmit="return confirm('Delete batch @b.Name?')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@b.BatchId" /><button class="cms-btn-danger !h-8 !px-2.5 !text-xs">Delete</button></form>
+                            </td>
+                        </tr>
+                    }
                 </tbody>
             </table>
         }
         else
         {
+            <form id="gs-form" asp-action="SaveGradeScheme" method="post" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="gs-id" name="id" />
+                <input type="hidden" id="gs-rv" name="rowVersionBase64" />
+                <div><label class="block text-[11px] font-semibold mb-1">Code *</label><input id="gs-code" name="code" placeholder="CBCS-10PT" class="cms-input w-32 uppercase cms-mono" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Name *</label><input id="gs-name" name="name" placeholder="CBCS 10-Point Scale" class="cms-input w-48" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Regulation *</label><input id="gs-reg" name="regulation" placeholder="UGC-2026" class="cms-input w-36" required /></div>
+                <div><label class="block text-[11px] font-semibold mb-1">Pass % *</label><input id="gs-pass" name="passMarksPercent" type="number" step="0.5" min="0" max="100" value="40" class="cms-input w-20 tabular-nums" required /></div>
+                <div class="flex items-center gap-1.5 pb-2">
+                    <input id="gs-def" name="isDefault" type="checkbox" value="true" class="w-4 h-4" />
+                    <input type="hidden" name="isDefault" value="false" />
+                    <label for="gs-def" class="text-[11px] font-semibold">Default</label>
+                </div>
+                <button id="gs-submit" type="submit" class="cms-btn-primary">Add Grade Scheme</button>
+                <button id="gs-cancel" type="button" onclick="resetForm('gs', 'Add Grade Scheme')" class="hidden cms-btn-secondary">Cancel</button>
+            </form>
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Regulation</th><th class="px-4 py-3 text-right">Pass %</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Regulation</th><th class="px-4 py-3 text-right">Pass %</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var g in schemes) { <tr><td class="px-4 py-3 cms-mono text-xs">@g.Code</td><td class="px-4 py-3 font-medium">@g.Name</td><td class="px-4 py-3">@g.Regulation</td><td class="px-4 py-3 text-right tabular-nums">@g.PassMarksPercent%</td></tr> }
+                    @foreach (var g in schemes)
+                    {
+                        var payload = JsonSerializer.Serialize(new { id = g.GradeSchemeId, code = g.Code, name = g.Name, reg = g.Regulation, pass = g.PassMarksPercent, def = g.IsDefault, rv = Rv(g.RowVersion) }, jsonOpts);
+                        <tr>
+                            <td class="px-4 py-3 cms-mono text-xs">@g.Code @(g.IsDefault ? "★" : "")</td>
+                            <td class="px-4 py-3 font-medium">@g.Name</td>
+                            <td class="px-4 py-3">@g.Regulation</td>
+                            <td class="px-4 py-3 text-right tabular-nums">@g.PassMarksPercent%</td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                <button type="button" onclick='fillScheme(@Html.Raw(payload))' class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Edit</button>
+                                <form asp-action="DeleteGradeScheme" method="post" class="inline" onsubmit="return confirm('Delete grade scheme @g.Code?')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@g.GradeSchemeId" /><button class="cms-btn-danger !h-8 !px-2.5 !text-xs">Delete</button></form>
+                            </td>
+                        </tr>
+                    }
                 </tbody>
             </table>
         }
     </div>
 </div>
+<script>
+function startEdit(prefix, id, rv, submitLabel) {
+  document.getElementById(prefix + '-id').value = id;
+  document.getElementById(prefix + '-rv').value = rv || '';
+  document.getElementById(prefix + '-submit').textContent = submitLabel;
+  document.getElementById(prefix + '-cancel').classList.remove('hidden');
+}
+function resetForm(prefix, defaultLabel) {
+  document.getElementById(prefix + '-form').reset();
+  document.getElementById(prefix + '-id').value = '';
+  document.getElementById(prefix + '-rv').value = '';
+  document.getElementById(prefix + '-submit').textContent = defaultLabel;
+  document.getElementById(prefix + '-cancel').classList.add('hidden');
+}
+function fillYear(y) { startEdit('yr', y.id, y.rv, 'Save Year'); document.getElementById('yr-name').value = y.name; document.getElementById('yr-start').value = y.start; document.getElementById('yr-end').value = y.end; }
+function fillDept(d) { startEdit('dept', d.id, d.rv, 'Save Dept'); document.getElementById('dept-code').value = d.code; document.getElementById('dept-name').value = d.name; }
+function fillProg(p) { startEdit('prog', p.id, p.rv, 'Save Program'); document.getElementById('prog-dept').value = p.dept; document.getElementById('prog-code').value = p.code; document.getElementById('prog-name').value = p.name; document.getElementById('prog-level').value = p.level; document.getElementById('prog-sem').value = p.sem; document.getElementById('prog-gs').value = p.gs; }
+function fillCourse(c) { startEdit('crs', c.id, c.rv, 'Save Course'); document.getElementById('crs-prog').value = c.prog; document.getElementById('crs-sem').value = c.sem; document.getElementById('crs-code').value = c.code; document.getElementById('crs-name').value = c.name; document.getElementById('crs-type').value = c.type; document.getElementById('crs-credits').value = c.credits; document.getElementById('crs-elec').checked = !!c.elec; }
+function fillSection(s) { startEdit('sec', s.id, s.rv, 'Save Section'); document.getElementById('sec-prog').value = s.prog; document.getElementById('sec-ay').value = s.ay; document.getElementById('sec-sem').value = s.sem; document.getElementById('sec-name').value = s.name; document.getElementById('sec-cap').value = s.cap; }
+function fillBatch(b) { startEdit('bat', b.id, b.rv, 'Save Batch'); document.getElementById('bat-prog').value = b.prog; document.getElementById('bat-year').value = b.year; document.getElementById('bat-name').value = b.name; }
+function fillScheme(g) { startEdit('gs', g.id, g.rv, 'Save Scheme'); document.getElementById('gs-code').value = g.code; document.getElementById('gs-name').value = g.name; document.getElementById('gs-reg').value = g.reg; document.getElementById('gs-pass').value = g.pass; document.getElementById('gs-def').checked = !!g.def; }
+</script>
