@@ -18,7 +18,7 @@ public sealed class StaffController : Controller
 
     public StaffController(ICmsApiClient api) => _api = api;
 
-    public async Task<IActionResult> Index(int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? search = null, int? departmentId = null, int page = 1, CancellationToken ct = default)
     {
         PagedResult<EmployeeListItemDto>? res = null;
         var token = TempData["FacultyBulkToken"] as string;
@@ -29,7 +29,18 @@ public sealed class StaffController : Controller
 
         try
         {
-            res = await _api.GetAsync<PagedResult<EmployeeListItemDto>>($"faculty/employees?page={page}&pageSize=20", ct);
+            var q = $"faculty/employees?page={page}&pageSize=20";
+            if (!string.IsNullOrWhiteSpace(search)) q += $"&search={Uri.EscapeDataString(search.Trim())}";
+            if (departmentId.HasValue) q += $"&departmentId={departmentId.Value}";
+            res = await _api.GetAsync<PagedResult<EmployeeListItemDto>>(q, ct);
+            if (res != null && (!string.IsNullOrWhiteSpace(search) || departmentId.HasValue))
+            {
+                var s = search?.Trim() ?? "";
+                var filtered = res.Items.Where(e =>
+                    (string.IsNullOrEmpty(s) || e.EmployeeCode.Contains(s, StringComparison.OrdinalIgnoreCase) || $"{e.FirstName} {e.LastName}".Contains(s, StringComparison.OrdinalIgnoreCase) || (e.Email ?? "").Contains(s, StringComparison.OrdinalIgnoreCase) || e.Designation.Contains(s, StringComparison.OrdinalIgnoreCase))
+                    && (!departmentId.HasValue || e.DepartmentId == departmentId.Value)).ToList();
+                res = new PagedResult<EmployeeListItemDto> { Items = filtered, Page = res.Page, PageSize = res.PageSize, TotalCount = filtered.Count };
+            }
             ViewBag.AllEmployees = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?page=1&pageSize=100", ct))?.Items ?? [];
             ViewBag.Departments = (await _api.GetAsync<PagedResult<DepartmentDto>>("masters/departments?pageSize=100", ct))?.Items ?? [];
             ViewBag.Allocations = await _api.GetAsync<List<SubjectAllocationViewDto>>("faculty/allocations", ct) ?? [];
@@ -42,6 +53,8 @@ public sealed class StaffController : Controller
             ViewBag.ErrorMsg = ex.Message;
             ViewBag.TraceId = ex.TraceId;
         }
+        ViewBag.Search = search ?? "";
+        ViewBag.DepartmentId = departmentId;
 
         return View(res ?? new PagedResult<EmployeeListItemDto>());
     }

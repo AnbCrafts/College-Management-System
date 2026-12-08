@@ -696,15 +696,23 @@
     @if (isAuth && HasMod("COM"))
     {
         <script>
-            fetch('/Communication/Notices/UnreadCount')
-                .then(r => r.ok ? r.json() : null)
-                .then(d => {
-                    const b = document.getElementById('cms-unread-badge');
-                    if (b && d && d.count > 0) {
-                        b.textContent = d.count;
-                        b.classList.remove('hidden');
-                    }
-                }).catch(() => {});
+            window.cmsRefreshNotifications = function () {
+                fetch('/Communication/Notices/UnreadCount?_t=' + Date.now(), { credentials: 'same-origin' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (d) {
+                        var b = document.getElementById('cms-unread-badge');
+                        if (!b || !d) return;
+                        if (d.count > 0) {
+                            b.textContent = d.count;
+                            b.classList.remove('hidden');
+                        } else {
+                            b.textContent = '0';
+                            b.classList.add('hidden');
+                        }
+                    }).catch(function () {});
+            };
+            document.addEventListener('DOMContentLoaded', window.cmsRefreshNotifications);
+            window.addEventListener('cms:page-loaded', window.cmsRefreshNotifications);
         </script>
     }
     @if (TempData["ToastSuccess"] is string okMsg)
@@ -719,6 +727,6 @@
     {
         <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(warnMsg)), 'warning'));</script>
     }
-    @await RenderSectionAsync("Scripts", required: false)
+    <div id="cms-page-scripts">@await RenderSectionAsync("Scripts", required: false)</div>
 </body>
 </html>

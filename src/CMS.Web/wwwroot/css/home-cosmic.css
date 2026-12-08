@@ -23,7 +23,7 @@ body[data-cms-saas-bg="true"] {
 
     background-color: var(--cosmic-bg) !important;
     color: var(--cosmic-text) !important;
-    overflow-x: hidden;
+    overflow-x: clip;
     transition: background-color 0.35s ease, color 0.35s ease;
 }
 
@@ -80,8 +80,8 @@ body[data-cms-landing="true"] > header .cms-btn-secondary {
    ========================================================================== */
 .cosmic-hero {
     position: relative;
-    padding: 5.5rem 0 4rem;
-    min-height: 92vh;
+    padding: 4.5rem 0 1.5rem;
+    min-height: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -247,7 +247,7 @@ body[data-cms-landing="true"] > main > footer {
 
 @media (min-width: 1024px) {
     .cosmic-laptop-stage {
-        min-height: 138vh;
+        min-height: 112vh;
     }
 
     .cosmic-laptop-sticky {
@@ -614,14 +614,15 @@ html[data-theme="light"] body[data-cms-landing="true"] .workspace-step-item.acti
 
 @media (min-width: 1024px) {
     .workspace-scroll-section {
-        min-height: 260vh;
+        min-height: 220vh;
         position: relative;
     }
 
     .workspace-sticky-stage {
         position: sticky;
-        top: 5.25rem;
-        min-height: calc(100vh - 6.5rem);
+        top: 5rem;
+        min-height: calc(100vh - 6rem);
+        padding: 1rem 0;
         display: flex;
         align-items: center;
     }
@@ -711,13 +712,13 @@ html[data-theme="light"] body[data-cms-landing="true"] .glass-subcard {
    ========================================================================== */
 .iso-stack-stage {
     position: relative;
-    min-height: 380px;
+    min-height: 300px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     perspective: 1200px;
-    padding: 1.5rem 0;
+    padding: 0.5rem 0;
 }
 
 .iso-layer-card {

@@ -89,7 +89,7 @@
                     </a>
                 </nav>
             </aside>
-            <main class="flex-1 min-w-0 p-4 sm:p-6 flex flex-col">
+            <main id="main-content" class="flex-1 min-w-0 p-4 sm:p-6 flex flex-col">
                 <div class="flex-1">@RenderBody()</div>
                 <footer class="mt-10 pt-4 border-t flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cms-text-muted)]" style="border-color: var(--cms-border);">
                     <div class="flex items-center gap-2">
@@ -115,6 +115,10 @@
     }
 
     <script src="~/js/cms-ui.js" asp-append-version="true"></script>
+    @if (isAuth)
+    {
+        <script src="~/js/ajax-router.js" asp-append-version="true"></script>
+    }
     @if (TempData["ToastSuccess"] is string okMsg)
     {
         <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(okMsg)), 'success'));</script>
@@ -123,6 +127,6 @@
     {
         <script>document.addEventListener('DOMContentLoaded', () => cmsUI.toast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(errMsg)), 'error'));</script>
     }
-    @await RenderSectionAsync("Scripts", required: false)
+    <div id="cms-page-scripts">@await RenderSectionAsync("Scripts", required: false)</div>
 </body>
 </html>

@@ -13,17 +13,30 @@ public sealed class LeavesController : Controller
     private readonly ICmsApiClient _api;
     public LeavesController(ICmsApiClient api) => _api = api;
 
-    public async Task<IActionResult> Index(int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? search = null, string? status = null, int page = 1, CancellationToken ct = default)
     {
         PagedResult<LeaveApplicationViewDto>? res = null;
         try
         {
             var list = await _api.GetAsync<List<LeaveApplicationViewDto>>("faculty/leaves", ct) ?? [];
+            if (!string.IsNullOrWhiteSpace(status))
+                list = list.Where(l => string.Equals(l.Status, status.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var s = search.Trim();
+                list = list.Where(l =>
+                    l.EmployeeName.Contains(s, StringComparison.OrdinalIgnoreCase)
+                    || l.EmployeeCode.Contains(s, StringComparison.OrdinalIgnoreCase)
+                    || l.Reason.Contains(s, StringComparison.OrdinalIgnoreCase)
+                    || l.LeaveTypeName.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
             ViewBag.LeaveTypes = await _api.GetAsync<List<LeaveTypes>>("faculty/leave-types", ct) ?? [];
             ViewBag.Employees = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=100", ct))?.Items ?? [];
             res = new PagedResult<LeaveApplicationViewDto> { Items = list, Page = 1, PageSize = Math.Max(1, list.Count), TotalCount = list.Count };
         }
         catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        ViewBag.Search = search ?? "";
+        ViewBag.Status = status ?? "";
         return View(res ?? new PagedResult<LeaveApplicationViewDto>());
     }
 

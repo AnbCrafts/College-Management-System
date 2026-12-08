@@ -29,12 +29,19 @@
     <h1 class="text-2xl font-bold">Academic Masters</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
-    <div class="flex flex-wrap gap-2">
-        @foreach (var t in new[] { ("years", "Academic Years"), ("depts", "Departments"), ("programs", "Programs"), ("courses", "Courses"), ("sections", "Sections"), ("batches", "Batches"), ("schemes", "Grade Schemes") })
-        {
-            <a asp-action="Index" asp-route-tab="@t.Item1" class="px-3 py-1.5 rounded-full text-xs font-semibold border"
-               style="@(tab == t.Item1 ? "background: var(--cms-primary); color: var(--cms-on-primary); border-color: var(--cms-primary);" : "border-color: var(--cms-border);")">@t.Item2</a>
-        }
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2">
+            @foreach (var t in new[] { ("years", "Academic Years"), ("depts", "Departments"), ("programs", "Programs"), ("courses", "Courses"), ("sections", "Sections"), ("batches", "Batches"), ("schemes", "Grade Schemes") })
+            {
+                <a asp-action="Index" asp-route-tab="@t.Item1" class="px-3 py-1.5 rounded-full text-xs font-semibold border"
+                   style="@(tab == t.Item1 ? "background: var(--cms-primary); color: var(--cms-on-primary); border-color: var(--cms-primary);" : "border-color: var(--cms-border);")">@t.Item2</a>
+            }
+        </div>
+        <form method="get" class="flex items-center gap-2">
+            <input type="hidden" name="tab" value="@tab" />
+            <input name="search" value="@ViewBag.Search" class="cms-input !h-8 !text-xs w-56" placeholder="Search @tab..." />
+            <button type="submit" class="cms-btn-secondary !h-8 !px-3 !text-xs">Search</button>
+        </form>
     </div>
 
     <div class="cms-card overflow-hidden">
