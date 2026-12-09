@@ -29,6 +29,8 @@ public interface IAuthRepository
     Task<PagedResult<UserListItemDto>> SearchUsersAsync(UserSearchFilter filter, CancellationToken ct = default);
     Task<int> UpsertUserAsync(UserUpsertRequest request, string? passwordHash, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task AdminActionAsync(int targetUserId, string action, string? newTempPasswordHash, byte[]? rowVersion, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task AdminActionAsync(int targetUserId, string action, string? newTempPasswordHash, byte[]? rowVersion, int requestingUserId, string actingUserName, Guid? correlationId, string? tempPasswordPlain, CancellationToken ct = default) =>
+        AdminActionAsync(targetUserId, action, newTempPasswordHash, rowVersion, requestingUserId, actingUserName, correlationId, ct);
     Task<RoleMatrixDto> GetRolePermissionMatrixAsync(CancellationToken ct = default);
     Task UpdateRolePermissionsAsync(int roleId, IEnumerable<int> permissionIds, int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
 }
@@ -457,6 +459,7 @@ public sealed class AuthRepository : IAuthRepository
                 SqlHelper.Param("@PageSize", SqlDbType.Int, filter.PageSize),
                 SqlHelper.Param("@SortBy", SqlDbType.NVarChar, filter.SortBy ?? "UserId"),
                 SqlHelper.Param("@SortDir", SqlDbType.VarChar, filter.SortDir),
+                SqlHelper.Param("@RoleCode", SqlDbType.VarChar, string.IsNullOrWhiteSpace(filter.RoleCode) ? null : filter.RoleCode.Trim().ToUpperInvariant()),
                 total
             ],
             async (reader, token) =>
@@ -477,6 +480,8 @@ public sealed class AuthRepository : IAuthRepository
                         LinkedEntityId = reader.GetNullableInt32("LinkedEntityId"),
                         LastLoginOn = reader.GetNullableDateTime("LastLoginOn"),
                         RolesSummary = reader.HasColumn("RolesSummary") ? reader.GetNullableString("RolesSummary") ?? string.Empty : string.Empty,
+                        FullName = reader.HasColumn("FullName") ? reader.GetNullableString("FullName") : null,
+                        IssuedTempPassword = reader.HasColumn("IssuedTempPassword") ? reader.GetNullableString("IssuedTempPassword") : null,
                         RowVersion = reader.GetNullableBytes("rowVersion")
                     });
                 }
@@ -516,7 +521,9 @@ public sealed class AuthRepository : IAuthRepository
                 SqlHelper.Param("@RowVer", SqlDbType.Binary, request.RowVersion),
                 SqlHelper.Param("@RequestingUserId", SqlDbType.Int, requestingUserId),
                 SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
-                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId),
+                SqlHelper.Param("@TempPasswordPlain", SqlDbType.NVarChar, string.IsNullOrWhiteSpace(request.TemporaryPassword) ? null : request.TemporaryPassword),
+                SqlHelper.Param("@MustChangePassword", SqlDbType.Bit, false)
             ],
             ct);
 
@@ -525,7 +532,12 @@ public sealed class AuthRepository : IAuthRepository
 
     public Task AdminActionAsync(
         int targetUserId, string action, string? newTempPasswordHash, byte[]? rowVersion,
-        int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+        int requestingUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        AdminActionAsync(targetUserId, action, newTempPasswordHash, rowVersion, requestingUserId, actingUserName, correlationId, null, ct);
+
+    public Task AdminActionAsync(
+        int targetUserId, string action, string? newTempPasswordHash, byte[]? rowVersion,
+        int requestingUserId, string actingUserName, Guid? correlationId, string? tempPasswordPlain, CancellationToken ct = default)
     {
         return _sql.ExecuteNonQueryAsync(
             StoredProcedures.AuthUserAdminAction,
@@ -536,7 +548,8 @@ public sealed class AuthRepository : IAuthRepository
                 SqlHelper.Param("@RowVer", SqlDbType.Binary, rowVersion),
                 SqlHelper.Param("@RequestingUserId", SqlDbType.Int, requestingUserId),
                 SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
-                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId),
+                SqlHelper.Param("@TempPasswordPlain", SqlDbType.NVarChar, tempPasswordPlain)
             ],
             ct);
     }

@@ -23,6 +23,7 @@ public interface IFeesService
     Task DeleteStructureDetailAsync(int feeStructureDetailId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
 
     Task<int> GenerateDemandsAsync(GenerateFeeDemandsRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<long> CreateManualDemandAsync(CreateManualFeeDemandRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<StudentDuesSummaryDto> GetStudentDuesAsync(int? studentId, int userId, string roleCode, CancellationToken ct = default);
     Task<PagedResult<StudentFeeDemandItemDto>> SearchDemandsAsync(int? academicYearId, int? programId, int? studentId, string? status, PagedRequest paging, int userId, string roleCode, CancellationToken ct = default);
 
@@ -136,6 +137,13 @@ public sealed class FeesService : IFeesService
         if (request.AcademicYearId <= 0 || request.ProgramId <= 0 || request.Term == 0)
             throw DomainException.Validation("Academic Year, Program, and Term are required.", "DEMAND_GEN_INVALID");
         return _repo.GenerateDemandsAsync(request, userId, actingUserName, correlationId, ct);
+    }
+
+    public Task<long> CreateManualDemandAsync(CreateManualFeeDemandRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        if (request.StudentId <= 0 || request.FeeHeadId <= 0 || request.AcademicYearId <= 0 || request.Amount <= 0 || request.Term is < 1 or > 12)
+            throw DomainException.Validation("Student, Fee Head, Academic Year, Term (1-12), and positive Amount are required.", "MANUAL_DEMAND_INVALID");
+        return _repo.CreateManualDemandAsync(request, userId, actingUserName, correlationId, ct);
     }
 
     public Task<StudentDuesSummaryDto> GetStudentDuesAsync(int? studentId, int userId, string roleCode, CancellationToken ct = default)

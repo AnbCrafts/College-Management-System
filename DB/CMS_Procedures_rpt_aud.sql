@@ -70,6 +70,8 @@ BEGIN
     SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
+
+    DECLARE @ExplicitYear BIT = CASE WHEN @AcademicYearId IS NOT NULL THEN 1 ELSE 0 END;
     IF @AcademicYearId IS NULL
         SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE IsActive = 1 AND isDeleted = 0;
 
@@ -78,16 +80,38 @@ BEGIN
     IF @RequestingRole = 'HOD'
         SELECT TOP (1) @HodDeptId = DepartmentId FROM CMS.Departments WHERE HodEmployeeId = @LinkedEmpId AND isDeleted = 0;
 
+    -- Include all non-deleted applications when the default active academic year has none yet
+    DECLARE @FilterAppYear BIT = CASE
+        WHEN @ExplicitYear = 1 OR EXISTS (SELECT 1 FROM CMS.Applications WHERE AcademicYearId = @AcademicYearId AND isDeleted = 0) THEN 1
+        ELSE 0
+    END;
+
+    DECLARE @AppTotal INT = 0, @AppAdmitted INT = 0, @DirectAdmitted INT = 0;
+    SELECT
+        @AppTotal = COUNT(1),
+        @AppAdmitted = COALESCE(SUM(CASE WHEN a.Status = 'Admitted' THEN 1 ELSE 0 END), 0)
+    FROM CMS.Applications a
+    JOIN CMS.Programs p ON p.ProgramId = a.ProgramId
+    WHERE (@FilterAppYear = 0 OR a.AcademicYearId = @AcademicYearId)
+      AND a.isDeleted = 0
+      AND (@HodDeptId IS NULL OR p.DepartmentId = @HodDeptId);
+
+    -- Count direct / bulk-imported students without an Application row so Admissions matches Active Students
+    SELECT @DirectAdmitted = COUNT(1)
+    FROM CMS.Students s
+    JOIN CMS.Programs p ON p.ProgramId = s.ProgramId
+    WHERE s.isDeleted = 0
+      AND s.ApplicationId IS NULL
+      AND (@HodDeptId IS NULL OR p.DepartmentId = @HodDeptId);
+
     -- 1. Core KPIs
     SELECT
         (SELECT COUNT(1) FROM CMS.Students s JOIN CMS.Programs p ON p.ProgramId = s.ProgramId
          WHERE s.Status = 'Active' AND s.isDeleted = 0 AND (@HodDeptId IS NULL OR p.DepartmentId = @HodDeptId)) AS ActiveStudents,
         (SELECT COUNT(1) FROM CMS.Employees e
          WHERE e.Status = 'Active' AND e.isDeleted = 0 AND (@HodDeptId IS NULL OR e.DepartmentId = @HodDeptId)) AS ActiveEmployees,
-        (SELECT COUNT(1) FROM CMS.Applications a JOIN CMS.Programs p ON p.ProgramId = a.ProgramId
-         WHERE a.AcademicYearId = @AcademicYearId AND a.isDeleted = 0 AND (@HodDeptId IS NULL OR p.DepartmentId = @HodDeptId)) AS TotalApplications,
-        (SELECT COUNT(1) FROM CMS.Applications a JOIN CMS.Programs p ON p.ProgramId = a.ProgramId
-         WHERE a.AcademicYearId = @AcademicYearId AND a.Status = 'Admitted' AND a.isDeleted = 0 AND (@HodDeptId IS NULL OR p.DepartmentId = @HodDeptId)) AS AdmittedApplications,
+        (@AppTotal + @DirectAdmitted) AS TotalApplications,
+        (@AppAdmitted + @DirectAdmitted) AS AdmittedApplications,
         (SELECT COALESCE(SUM(d.Amount - d.ConcessionAmount + d.LateFee), 0) FROM CMS.StudentFeeDemands d JOIN CMS.Students s ON s.StudentId = d.StudentId JOIN CMS.Programs p ON p.ProgramId = s.ProgramId
          WHERE d.AcademicYearId = @AcademicYearId AND d.Status <> 'Cancelled' AND d.isDeleted = 0 AND (@HodDeptId IS NULL OR p.DepartmentId = @HodDeptId)) AS TotalFeeDemanded,
         (SELECT COALESCE(SUM(d.PaidAmount), 0) FROM CMS.StudentFeeDemands d JOIN CMS.Students s ON s.StudentId = d.StudentId JOIN CMS.Programs p ON p.ProgramId = s.ProgramId
@@ -127,13 +151,21 @@ BEGIN
     GROUP BY FORMAT(p.PaymentDate, 'yyyy-MM')
     ORDER BY YearMonth ASC;
 
-    -- 4. Admissions Funnel by Status
-    SELECT a.Status, COUNT(1) AS ApplicationCount
-    FROM CMS.Applications a
-    JOIN CMS.Programs p ON p.ProgramId = a.ProgramId
-    WHERE a.AcademicYearId = @AcademicYearId AND a.isDeleted = 0
-      AND (@HodDeptId IS NULL OR p.DepartmentId = @HodDeptId)
-    GROUP BY a.Status;
+    -- 4. Admissions Funnel by Status (applications + direct/bulk student admissions)
+    SELECT Status, SUM(ApplicationCount) AS ApplicationCount
+    FROM (
+        SELECT a.Status, COUNT(1) AS ApplicationCount
+        FROM CMS.Applications a
+        JOIN CMS.Programs p ON p.ProgramId = a.ProgramId
+        WHERE (@FilterAppYear = 0 OR a.AcademicYearId = @AcademicYearId)
+          AND a.isDeleted = 0
+          AND (@HodDeptId IS NULL OR p.DepartmentId = @HodDeptId)
+        GROUP BY a.Status
+        UNION ALL
+        SELECT N'Direct Admitted' AS Status, @DirectAdmitted AS ApplicationCount
+        WHERE @DirectAdmitted > 0
+    ) fn
+    GROUP BY fn.Status;
 END;
 GO
 

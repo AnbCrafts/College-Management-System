@@ -35,6 +35,11 @@ public interface IExamsRepository
     Task<List<RevaluationDto>> ListRevaluationsAsync(int? examId, string? statusFilter, int userId, string roleCode, CancellationToken ct = default);
     Task<int> SubmitRevaluationAsync(RevaluationSubmitRequest request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task DecideRevaluationAsync(int revaluationId, RevaluationDecideRequest request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+
+    Task<List<StudentBacklogDto>> ListBacklogsAsync(int? programId, int? studentId, string? status, int? targetExamId, bool allowOneTimeClearance, int userId, CancellationToken ct = default) => Task.FromResult<List<StudentBacklogDto>>([]);
+    Task<int> SeedBacklogsAsync(int? programId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) => Task.FromResult(0);
+    Task<int> RegisterBacklogsAsync(BacklogRegisterRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) => Task.FromResult(0);
+    Task<int> DropBacklogRegistrationAsync(List<long> backlogIds, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) => Task.FromResult(0);
 }
 
 public sealed class ExamsRepository : IExamsRepository
@@ -742,4 +747,125 @@ public sealed class ExamsRepository : IExamsRepository
                 SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
             ],
             ct);
+
+    public async Task<List<StudentBacklogDto>> ListBacklogsAsync(
+        int? programId, int? studentId, string? status, int? targetExamId, bool allowOneTimeClearance, int userId, CancellationToken ct = default)
+    {
+        var list = new List<StudentBacklogDto>();
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.ExmBacklogsManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "List"),
+                SqlHelper.Param("@ProgramId", SqlDbType.Int, programId),
+                SqlHelper.Param("@StudentId", SqlDbType.Int, studentId),
+                SqlHelper.Param("@StatusFilter", SqlDbType.VarChar, status),
+                SqlHelper.Param("@TargetExamId", SqlDbType.Int, targetExamId),
+                SqlHelper.Param("@AllowOneTimeClearance", SqlDbType.Bit, allowOneTimeClearance),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId)
+            ],
+            async (r, token) =>
+            {
+                while (await r.ReadAsync(token))
+                {
+                    list.Add(new StudentBacklogDto
+                    {
+                        BacklogId = r.GetInt64("BacklogId"),
+                        StudentId = r.GetInt32("StudentId"),
+                        EnrolmentNo = r.GetString("EnrolmentNo"),
+                        StudentName = r.GetString("StudentName"),
+                        CurrentSemesterNo = r.GetByte("CurrentSemesterNo"),
+                        StudentStatus = r.GetString("StudentStatus"),
+                        ProgramId = r.GetInt32("ProgramId"),
+                        ProgramCode = r.GetString("ProgramCode"),
+                        DurationSemesters = r.GetByte("DurationSemesters"),
+                        CourseId = r.GetInt32("CourseId"),
+                        CourseCode = r.GetString("CourseCode"),
+                        CourseName = r.GetString("CourseName"),
+                        OriginExamId = r.GetInt32("OriginExamId"),
+                        OriginExamName = r.GetString("OriginExamName"),
+                        FailedSemesterNo = r.GetByte("FailedSemesterNo"),
+                        EligibleFromSemesterNo = r.GetByte("EligibleFromSemesterNo"),
+                        AttemptCount = r.GetInt32("AttemptCount"),
+                        Status = r.GetString("Status"),
+                        RegisteredExamId = r.GetInt32OrNull("RegisteredExamId"),
+                        RegisteredExamName = r.GetNullableString("RegisteredExamName"),
+                        ClearedExamId = r.GetInt32OrNull("ClearedExamId"),
+                        ClearedExamName = r.GetNullableString("ClearedExamName"),
+                        ClearedOn = r.GetDateTimeOrNull("ClearedOn"),
+                        IsOneTimeClearance = r.GetBoolean("IsOneTimeClearance"),
+                        IsEligibleForTarget = r.GetBoolean("IsEligibleForTarget"),
+                        EligibilityNote = r.GetNullableString("EligibilityNote") ?? string.Empty
+                    });
+                }
+            },
+            ct);
+        return list;
+    }
+
+    public async Task<int> SeedBacklogsAsync(int? programId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var affected = 0;
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.ExmBacklogsManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "SeedFromResults"),
+                SqlHelper.Param("@ProgramId", SqlDbType.Int, programId),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            async (r, token) =>
+            {
+                if (await r.ReadAsync(token))
+                    affected = r.GetInt32("SeededCount");
+            },
+            ct);
+        return affected;
+    }
+
+    public async Task<int> RegisterBacklogsAsync(BacklogRegisterRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var affected = 0;
+        var json = System.Text.Json.JsonSerializer.Serialize(request.BacklogIds);
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.ExmBacklogsManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "Register"),
+                SqlHelper.Param("@TargetExamId", SqlDbType.Int, request.TargetExamId),
+                SqlHelper.Param("@AllowOneTimeClearance", SqlDbType.Bit, request.AllowOneTimeClearance),
+                SqlHelper.Param("@BacklogIdsJson", SqlDbType.NVarChar, json),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            async (r, token) =>
+            {
+                if (await r.ReadAsync(token))
+                    affected = r.GetInt32("RegisteredCount");
+            },
+            ct);
+        return affected;
+    }
+
+    public async Task<int> DropBacklogRegistrationAsync(List<long> backlogIds, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var affected = 0;
+        var json = System.Text.Json.JsonSerializer.Serialize(backlogIds);
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.ExmBacklogsManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "DropRegistration"),
+                SqlHelper.Param("@BacklogIdsJson", SqlDbType.NVarChar, json),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            async (r, token) =>
+            {
+                if (await r.ReadAsync(token))
+                    affected = r.GetInt32("DroppedCount");
+            },
+            ct);
+        return affected;
+    }
 }

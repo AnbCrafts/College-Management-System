@@ -45,7 +45,7 @@ public sealed class MeritListController : Controller
             ViewBag.SelectedYearId = detail?.Header.AcademicYearId ?? activeYearId;
             ViewBag.SelectedProgramId = detail?.Header.ProgramId ?? progs.FirstOrDefault()?.ProgramId;
         }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View();
     }
 
@@ -66,7 +66,7 @@ public sealed class MeritListController : Controller
             TempData["ToastSuccess"] = "Merit list generated.";
             return RedirectToAction(nameof(Index), new { meritListId = generatedId });
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             TempData["ToastError"] = ex.Message;
             return RedirectToAction(nameof(Index));

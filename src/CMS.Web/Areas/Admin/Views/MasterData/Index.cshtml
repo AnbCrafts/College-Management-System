@@ -10,6 +10,25 @@
     var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
     var batches = (List<BatchDto>)(ViewBag.Batches ?? new List<BatchDto>());
     var schemes = (List<GradeSchemes>)(ViewBag.GradeSchemes ?? new List<GradeSchemes>());
+    int curPage = ViewBag.Page is int pg ? pg : 1;
+    int pageSize = ViewBag.PageSize is int ps ? ps : 25;
+    int tabTotal = tab switch
+    {
+        "years" => years.Count,
+        "depts" => depts.Count,
+        "programs" => progs.Count,
+        "courses" => courses.Count,
+        "sections" => sections.Count,
+        "batches" => batches.Count,
+        _ => schemes.Count
+    };
+    var pagedYears = years.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedDepts = depts.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedProgs = progs.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedCourses = courses.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedSections = sections.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedBatches = batches.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedSchemes = schemes.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
     string Rv(byte[]? b) => b != null ? Convert.ToBase64String(b) : "";
     var jsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     var bulkResult = ViewBag.MasterBulkResult as EntityBulkImportResult;
@@ -61,7 +80,7 @@
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Year</th><th class="px-4 py-3">Window</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var y in years)
+                    @foreach (var y in pagedYears)
                     {
                         var payload = JsonSerializer.Serialize(new { id = y.AcademicYearId, name = y.Name, start = y.StartDate.ToString("yyyy-MM-dd"), end = y.EndDate.ToString("yyyy-MM-dd"), rv = Rv(y.RowVersion) }, jsonOpts);
                         <tr>
@@ -98,7 +117,7 @@
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Department</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var d in depts)
+                    @foreach (var d in pagedDepts)
                     {
                         var payload = JsonSerializer.Serialize(new { id = d.DepartmentId, code = d.Code, name = d.Name, rv = Rv(d.RowVersion) }, jsonOpts);
                         <tr>
@@ -131,7 +150,7 @@
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Program</th><th class="px-4 py-3">Dept / Level</th><th class="px-4 py-3 text-right">Semesters</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var p in progs)
+                    @foreach (var p in pagedProgs)
                     {
                         var payload = JsonSerializer.Serialize(new { id = p.ProgramId, dept = p.DepartmentId, code = p.Code, name = p.Name, level = p.Level, sem = p.DurationSemesters, gs = p.GradeSchemeId, rv = Rv(p.RowVersion) }, jsonOpts);
                         <tr>
@@ -171,7 +190,7 @@
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Course</th><th class="px-4 py-3">Program / Sem</th><th class="px-4 py-3 text-right">Credits</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var c in courses)
+                    @foreach (var c in pagedCourses)
                     {
                         var payload = JsonSerializer.Serialize(new { id = c.CourseId, prog = c.ProgramId, sem = c.SemesterNo, code = c.Code, name = c.Name, type = c.CourseType, credits = c.Credits, elec = c.IsElective, rv = Rv(c.RowVersion) }, jsonOpts);
                         <tr>
@@ -205,7 +224,7 @@
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Program</th><th class="px-4 py-3">Academic Year / Sem</th><th class="px-4 py-3">Section</th><th class="px-4 py-3 text-right">Enrolled / Limit</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var s in sections)
+                    @foreach (var s in pagedSections)
                     {
                         var isFull = s.EnrolledStudents >= s.Capacity;
                         var payload = JsonSerializer.Serialize(new { id = s.SectionId, prog = s.ProgramId, ay = s.AcademicYearId, sem = s.SemesterNo, name = s.Name, cap = s.Capacity, rv = Rv(s.RowVersion) }, jsonOpts);
@@ -242,7 +261,7 @@
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Program</th><th class="px-4 py-3">Batch</th><th class="px-4 py-3 text-right">Admission Year</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var b in batches)
+                    @foreach (var b in pagedBatches)
                     {
                         var payload = JsonSerializer.Serialize(new { id = b.BatchId, prog = b.ProgramId, year = b.AdmissionYear, name = b.Name, rv = Rv(b.RowVersion) }, jsonOpts);
                         <tr>
@@ -279,7 +298,7 @@
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Code</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Regulation</th><th class="px-4 py-3 text-right">Pass %</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var g in schemes)
+                    @foreach (var g in pagedSchemes)
                     {
                         var payload = JsonSerializer.Serialize(new { id = g.GradeSchemeId, code = g.Code, name = g.Name, reg = g.Regulation, pass = g.PassMarksPercent, def = g.IsDefault, rv = Rv(g.RowVersion) }, jsonOpts);
                         <tr>
@@ -296,6 +315,7 @@
                 </tbody>
             </table>
         }
+        @await Html.PartialAsync("_Pagination", (curPage, pageSize, tabTotal, Url.Action("Index", new { tab, search = ViewBag.Search as string }) ?? "/Admin/MasterData"))
     </div>
 </div>
 <script>

@@ -26,6 +26,113 @@ SET QUOTED_IDENTIFIER ON;
 GO
 
 /* ============================================================================
+   1. Procedure Name : CMS.usp_FEE_Demand_CreateManual
+      Purpose        : Inserts a single manual/miscellaneous fee demand row for
+                       a specific student + AuditLog entry.
+   2. Parameters     :
+      - @StudentId        | INT                   | INPUT  | Target StudentId
+      - @FeeHeadId        | INT                   | INPUT  | Target FeeHeadId
+      - @AcademicYearId   | INT                   | INPUT  | Target AcademicYearId
+      - @Term             | TINYINT               | INPUT  | Term / Semester number
+      - @Amount           | DECIMAL(12,2)         | INPUT  | Demand amount (> 0)
+      - @DueDate          | DATE                  | INPUT  | Payment due date
+      - @SourceType       | VARCHAR(20)           | INPUT  | Misc / LibraryFine / etc.
+      - @Remarks          | NVARCHAR(500) NULL    | INPUT  | Optional demand note
+      - @RequestingUserId | INT                   | INPUT  | Accountant UserId
+      - @ActingUserName   | NVARCHAR(100)         | INPUT  | Accountant username
+      - @CorrelationId    | UNIQUEIDENTIFIER NULL | INPUT  | API trace correlation ID
+      - @DemandId         | BIGINT OUTPUT         | OUTPUT | Newly created DemandId
+      - @TenantId         | INT NULL              | INPUT  | Owning college TenantId
+   3. Created On     : 2026-12-09 12:55:00 IST
+      Created By     : anb
+      Last Updated   : 2026-12-09 12:55:00 IST
+   4. Related Tables Used :
+      - CMS.Students (Read)
+      - CMS.FeeHeads (Read)
+      - CMS.AcademicYears (Read)
+      - CMS.StudentFeeDemands (Insert)
+      - CMS.AuditLog (Insert)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_FEE_Demand_CreateManual
+    @StudentId        INT,
+    @FeeHeadId        INT,
+    @AcademicYearId   INT,
+    @Term             TINYINT,
+    @Amount           DECIMAL(12,2),
+    @DueDate          DATE,
+    @SourceType       VARCHAR(20) = 'Misc',
+    @Remarks          NVARCHAR(500) = NULL,
+    @RequestingUserId INT,
+    @ActingUserName   NVARCHAR(100) = N'anb',
+    @CorrelationId    UNIQUEIDENTIFIER = NULL,
+    @DemandId         BIGINT OUTPUT,
+    @TenantId         INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
+
+    IF @Amount IS NULL OR @Amount <= 0
+        THROW 50004, 'Fee amount must be greater than zero.', 1;
+    IF @Term < 1 OR @Term > 12
+        THROW 50004, 'Term/Semester must be between 1 and 12.', 1;
+    IF @SourceType NOT IN ('FeeStructure','LibraryFine','HostelMess','Transport','LateFee','Misc')
+        SET @SourceType = 'Misc';
+    IF NOT EXISTS (SELECT 1 FROM CMS.Students WHERE StudentId = @StudentId AND isDeleted = 0)
+        THROW 50001, 'Student not found.', 1;
+    IF NOT EXISTS (SELECT 1 FROM CMS.FeeHeads WHERE FeeHeadId = @FeeHeadId AND isDeleted = 0)
+        THROW 50001, 'Fee head not found.', 1;
+    IF NOT EXISTS (SELECT 1 FROM CMS.AcademicYears WHERE AcademicYearId = @AcademicYearId AND isDeleted = 0)
+        THROW 50001, 'Academic year not found.', 1;
+
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+    SET @DemandId = 0;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        INSERT INTO CMS.StudentFeeDemands (
+            TenantId,
+            StudentId, FeeStructureDetailId, FeeHeadId, AcademicYearId, Term,
+            SourceType, Amount, ConcessionAmount, LateFee, PaidAmount, DueDate, Status,
+            createdBy, createdAt, logs, correlationId
+        )
+        VALUES (
+            @TenantId,
+            @StudentId, NULL, @FeeHeadId, @AcademicYearId, @Term,
+            @SourceType, @Amount, 0.00, 0.00, 0.00, @DueDate, 'Pending',
+            @ActingUserName, @Now, COALESCE(NULLIF(LTRIM(RTRIM(@Remarks)), N''), CONCAT(N'Manual fee demand for Term ', @Term)), @CorrelationId
+        );
+
+        SET @DemandId = SCOPE_IDENTITY();
+
+        INSERT INTO CMS.AuditLog (
+            TenantId,
+            Entity, EntityId, [Action], OldValue, NewValue, UserId,
+            correlationId, [Timestamp], createdBy, createdAt, logs
+        )
+        VALUES (
+            @TenantId,
+            N'StudentFeeDemands', CONVERT(NVARCHAR(50), @DemandId), 'Create', NULL,
+            CONCAT(N'{"studentId":', @StudentId, N',"feeHeadId":', @FeeHeadId, N',"term":', @Term, N',"amount":', @Amount, N'}'),
+            @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now,
+            COALESCE(NULLIF(LTRIM(RTRIM(@Remarks)), N''), N'Manual fee demand created')
+        );
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* ============================================================================
    1. Procedure Name : CMS.usp_FEE_Demand_Generate
       Purpose        : Bulk generates StudentFeeDemands for active students in
                        a Program, AcademicYear, and Term from FeeStructureDetails,

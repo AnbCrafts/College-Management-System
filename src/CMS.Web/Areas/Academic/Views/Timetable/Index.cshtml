@@ -219,7 +219,7 @@
             <table class="w-full text-left border-collapse text-sm">
                 <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Day / Period</th><th class="px-4 py-3">Course</th><th class="px-4 py-3">Faculty</th><th class="px-4 py-3">Section</th><th class="px-4 py-3">Room</th>@if (canEdit) { <th class="px-4 py-3 text-right">Action</th> }</tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var t in Model)
+                    @foreach (var t in Model.Skip((Math.Max(1, int.TryParse(Context.Request.Query["page"], out var tp) ? tp : 1) - 1) * 25).Take(25))
                     {
                         <tr>
                             <td class="px-4 py-3 cms-mono text-xs">@DayName(t.DayOfWeek) · P@(t.PeriodNo) (@t.StartTime.ToString(@"hh\:mm")–@t.EndTime.ToString(@"hh\:mm"))</td>
@@ -238,5 +238,9 @@
                 </tbody>
             </table>
         </div>
+        @{
+            int ttPage = int.TryParse(Context.Request.Query["page"], out var tp2) ? Math.Max(1, tp2) : 1;
+        }
+        @await Html.PartialAsync("_Pagination", (ttPage, 25, Model.Count, Url.Action("Index", new { sectionId = activeSectionId, employeeId = activeEmployeeId }) ?? "/Academic/Timetable"))
     </div>
 </div>

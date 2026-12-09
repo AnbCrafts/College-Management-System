@@ -32,6 +32,15 @@ public sealed class HostelTransportController : CmsApiControllerBase
             return Ok(ApiResponse<object>.Ok(new { hostelId = id }, "Hostel saved.", HttpContext.GetTraceId()));
         });
 
+    [HttpDelete("hostels/{id:int}")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("HST")]
+    public async Task<ActionResult<ApiResponse>> DeleteHostel(int id, CancellationToken ct) => await ExecuteAsync(async () =>
+        {
+            await _svc.DeleteHostelAsync(id, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse.Ok("Hostel deleted.", HttpContext.GetTraceId()));
+        });
+
     [HttpGet("hostels/rooms")]
     [Authorize(Roles = "SA,RG,MG,WRD,ACC")]
     [RequiresModule("HST")]
@@ -44,6 +53,65 @@ public sealed class HostelTransportController : CmsApiControllerBase
         {
             var id = await _svc.UpsertRoomAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
             return Ok(ApiResponse<object>.Ok(new { roomId = id }, "Hostel room saved.", HttpContext.GetTraceId()));
+        });
+
+    [HttpDelete("hostels/rooms/{id:int}")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("HST")]
+    public async Task<ActionResult<ApiResponse>> DeleteRoom(int id, CancellationToken ct) => await ExecuteAsync(async () =>
+        {
+            await _svc.DeleteRoomAsync(id, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse.Ok("Hostel room deleted.", HttpContext.GetTraceId()));
+        });
+
+    [HttpGet("hostels/mess-menus")]
+    [Authorize(Roles = "SA,RG,MG,WRD,ACC,STU,PAR")]
+    [RequiresModule("HST")]
+    public async Task<ActionResult<ApiResponse<List<MessMenuDto>>>> ListMessMenus([FromQuery] int? hostelId, CancellationToken ct) => await ExecuteAsync(async () => Ok(ApiResponse<List<MessMenuDto>>.Ok(await _svc.ListMessMenusAsync(hostelId, ct), "Mess menus loaded.", HttpContext.GetTraceId())));
+
+    [HttpPost("hostels/mess-menus")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("HST")]
+    public async Task<ActionResult<ApiResponse<object>>> UpsertMessMenu([FromBody] MessMenuUpsertRequest request, CancellationToken ct) => await ExecuteAsync(async () =>
+        {
+            var id = await _svc.UpsertMessMenuAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse<object>.Ok(new { messMenuId = id }, "Mess menu saved.", HttpContext.GetTraceId()));
+        });
+
+    [HttpDelete("hostels/mess-menus/{id:int}")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("HST")]
+    public async Task<ActionResult<ApiResponse>> DeleteMessMenu(int id, CancellationToken ct) => await ExecuteAsync(async () =>
+        {
+            await _svc.DeleteMessMenuAsync(id, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse.Ok("Mess menu deleted.", HttpContext.GetTraceId()));
+        });
+
+    [HttpGet("hostels/bulk-template")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("HST")]
+    public IActionResult DownloadHostelBulkTemplate([FromQuery] string entity = "rooms", [FromQuery] string format = "csv")
+    {
+        var (bytes, contentType, fileName) = _svc.BuildBulkTemplate(entity, format);
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(bytes, contentType, fileName);
+    }
+
+    [HttpPost("hostels/bulk-import")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("HST")]
+    [RequestSizeLimit(5_242_880)]
+    public async Task<ActionResult<ApiResponse<EntityBulkImportResult>>> BulkImportHostel(
+        IFormFile file,
+        [FromQuery] string entity = "rooms",
+        CancellationToken ct = default) => await ExecuteAsync(async () =>
+        {
+            if (file is null || file.Length <= 0)
+                throw DomainException.Validation("A non-empty CSV or Excel (.xlsx) file is required.", "FILE_EMPTY");
+
+            await using var stream = file.OpenReadStream();
+            var res = await _svc.BulkImportAsync(entity, file.FileName, stream, User.GetUserId(), User.GetPrimaryRole(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse<EntityBulkImportResult>.Ok(res, $"Hostel/Mess bulk import finished for {res.Entity}: {res.AddedCount} added, {res.SkippedCount} skipped.", HttpContext.GetTraceId()));
         });
 
     [HttpGet("hostels/occupancy")]
@@ -102,6 +170,15 @@ public sealed class HostelTransportController : CmsApiControllerBase
             return Ok(ApiResponse<object>.Ok(new { routeId = id }, "Route saved.", HttpContext.GetTraceId()));
         });
 
+    [HttpDelete("transport/routes/{id:int}")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("TRN")]
+    public async Task<ActionResult<ApiResponse>> DeleteRoute(int id, CancellationToken ct) => await ExecuteAsync(async () =>
+        {
+            await _svc.DeleteRouteAsync(id, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse.Ok("Route deleted.", HttpContext.GetTraceId()));
+        });
+
     [HttpGet("transport/stops")]
     [Authorize(Roles = "SA,RG,MG,WRD,ACC,STU,PAR")]
     [RequiresModule("TRN")]
@@ -116,6 +193,15 @@ public sealed class HostelTransportController : CmsApiControllerBase
             return Ok(ApiResponse<object>.Ok(new { stopId = id }, "Stop saved.", HttpContext.GetTraceId()));
         });
 
+    [HttpDelete("transport/stops/{id:int}")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("TRN")]
+    public async Task<ActionResult<ApiResponse>> DeleteStop(int id, CancellationToken ct) => await ExecuteAsync(async () =>
+        {
+            await _svc.DeleteStopAsync(id, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse.Ok("Stop deleted.", HttpContext.GetTraceId()));
+        });
+
     [HttpGet("transport/vehicles")]
     [Authorize(Roles = "SA,RG,MG,WRD")]
     [RequiresModule("TRN")]
@@ -128,6 +214,42 @@ public sealed class HostelTransportController : CmsApiControllerBase
         {
             var id = await _svc.UpsertVehicleAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
             return Ok(ApiResponse<object>.Ok(new { vehicleId = id }, "Vehicle saved.", HttpContext.GetTraceId()));
+        });
+
+    [HttpDelete("transport/vehicles/{id:int}")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("TRN")]
+    public async Task<ActionResult<ApiResponse>> DeleteVehicle(int id, CancellationToken ct) => await ExecuteAsync(async () =>
+        {
+            await _svc.DeleteVehicleAsync(id, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse.Ok("Vehicle deleted.", HttpContext.GetTraceId()));
+        });
+
+    [HttpGet("transport/bulk-template")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("TRN")]
+    public IActionResult DownloadTransportBulkTemplate([FromQuery] string entity = "routes", [FromQuery] string format = "csv")
+    {
+        var (bytes, contentType, fileName) = _svc.BuildBulkTemplate(entity, format);
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(bytes, contentType, fileName);
+    }
+
+    [HttpPost("transport/bulk-import")]
+    [Authorize(Roles = "SA,WRD")]
+    [RequiresModule("TRN")]
+    [RequestSizeLimit(5_242_880)]
+    public async Task<ActionResult<ApiResponse<EntityBulkImportResult>>> BulkImportTransport(
+        IFormFile file,
+        [FromQuery] string entity = "routes",
+        CancellationToken ct = default) => await ExecuteAsync(async () =>
+        {
+            if (file is null || file.Length <= 0)
+                throw DomainException.Validation("A non-empty CSV or Excel (.xlsx) file is required.", "FILE_EMPTY");
+
+            await using var stream = file.OpenReadStream();
+            var res = await _svc.BulkImportAsync(entity, file.FileName, stream, User.GetUserId(), User.GetPrimaryRole(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse<EntityBulkImportResult>.Ok(res, $"Transport bulk import finished for {res.Entity}: {res.AddedCount} added, {res.SkippedCount} skipped.", HttpContext.GetTraceId()));
         });
 
     [HttpGet("transport/allocations")]

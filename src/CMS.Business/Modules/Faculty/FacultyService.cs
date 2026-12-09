@@ -78,6 +78,7 @@ public sealed class FacultyService : IFacultyService
                 ? TabularSpreadsheetHelper.GenerateTempPassword()
                 : request.TempPassword.Trim();
             TabularSpreadsheetHelper.ValidatePasswordStrength(plainPwd);
+            request.TempPassword = plainPwd;
             pwdHash = _hasher?.HashPassword(plainPwd)
                 ?? throw new InvalidOperationException("IPasswordHasher is not configured.");
         }
@@ -162,7 +163,7 @@ public sealed class FacultyService : IFacultyService
                 ["JoiningDate", "Optional", "YYYY-MM-DD (defaults to today; >= DOB)", DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)],
                 ["ExperienceYears", "Optional", "Decimal >= 0 (defaults to 0)", "6.5"],
                 ["EmployeeType", "Optional", "Teaching or NonTeaching (defaults to Teaching)", "Teaching"],
-                ["PortalRoleCode", "Optional", "FAC or HOD (defaults to FAC)", "FAC"],
+                ["PortalRoleCode", "Optional", "FAC | HOD | LIB | WRD | EXC | ACC | RG | MG (defaults to FAC)", "FAC"],
                 ["PortalUserName", "Optional", "Blank uses EmployeeCode as login username", ""],
                 ["TempPassword", "Optional", ">=8 chars with upper+lower+digit (auto-generated if blank)", "Faculty@123"]
             ];
@@ -289,8 +290,8 @@ public sealed class FacultyService : IFacultyService
                         : throw DomainException.Validation($"EmployeeType '{empTypeRaw}' must be Teaching or NonTeaching.", "INVALID_EMPLOYEE_TYPE");
 
                 var portalRole = string.IsNullOrWhiteSpace(row.Get("PortalRoleCode")) ? "FAC" : row.Get("PortalRoleCode").ToUpperInvariant();
-                if (portalRole is not ("FAC" or "HOD"))
-                    throw DomainException.Validation($"PortalRoleCode '{portalRole}' must be FAC or HOD.", "INVALID_ROLE");
+                if (portalRole is not ("FAC" or "HOD" or "LIB" or "WRD" or "EXC" or "RG" or "ACC" or "MG"))
+                    throw DomainException.Validation($"PortalRoleCode '{portalRole}' must be FAC, HOD, LIB, WRD, EXC, RG, ACC, or MG.", "INVALID_ROLE");
 
                 var genderRaw = row.Get("Gender");
                 var gender = string.IsNullOrWhiteSpace(genderRaw) ? "Other" : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(genderRaw.ToLowerInvariant());
@@ -349,13 +350,14 @@ public sealed class FacultyService : IFacultyService
         var rows = await TabularSpreadsheetHelper.ScanAndParseAsync(
             _scanner, fileName, fileStream, ["EmployeeCode", "CourseCode", "SectionName"], ct);
 
-        var years = (await _mastersRepo!.ListCatalogAsync("AcademicYears", null, new PagedRequest { PageSize = 100 },
-            r => (Id: r.GetInt32("AcademicYearId"), Name: r.GetString("Name"), IsActive: r.GetBoolean("IsActive")), ct)).Items;
-        var courses = (await _mastersRepo.ListCatalogAsync("Courses", null, new PagedRequest { PageSize = 100 },
-            r => (Id: r.GetInt32("CourseId"), ProgId: r.GetInt32("ProgramId"), ProgCode: r.GetString("ProgramCode"), Sem: r.GetByte("SemesterNo"), Code: r.GetString("Code"), Name: r.GetString("Name")), ct)).Items;
-        var sections = (await _mastersRepo.ListCatalogAsync("Sections", null, new PagedRequest { PageSize = 100 },
-            r => (Id: r.GetInt32("SectionId"), ProgId: r.GetInt32("ProgramId"), AyId: r.GetInt32("AcademicYearId"), Sem: r.GetByte("SemesterNo"), Name: r.GetString("Name")), ct)).Items;
-        var emps = (await _repo.ListEmployeesAsync(null, null, new PagedRequest { PageSize = 100 }, userId, roleCode, ct)).Items;
+        var mastersRepo = _mastersRepo ?? throw new InvalidOperationException("MastersRepository is required for allocation bulk import.");
+        var years = await TabularSpreadsheetHelper.LoadAllPagesAsync(p => mastersRepo.ListCatalogAsync("AcademicYears", null, new PagedRequest { Page = p, PageSize = 100 },
+            r => (Id: r.GetInt32("AcademicYearId"), Name: r.GetString("Name"), IsActive: r.GetBoolean("IsActive")), ct), ct: ct);
+        var courses = await TabularSpreadsheetHelper.LoadAllPagesAsync(p => mastersRepo.ListCatalogAsync("Courses", null, new PagedRequest { Page = p, PageSize = 100 },
+            r => (Id: r.GetInt32("CourseId"), ProgId: r.GetInt32("ProgramId"), ProgCode: r.GetString("ProgramCode"), Sem: r.GetByte("SemesterNo"), Code: r.GetString("Code"), Name: r.GetString("Name")), ct), ct: ct);
+        var sections = await TabularSpreadsheetHelper.LoadAllPagesAsync(p => mastersRepo.ListCatalogAsync("Sections", null, new PagedRequest { Page = p, PageSize = 100 },
+            r => (Id: r.GetInt32("SectionId"), ProgId: r.GetInt32("ProgramId"), AyId: r.GetInt32("AcademicYearId"), Sem: r.GetByte("SemesterNo"), Name: r.GetString("Name")), ct), ct: ct);
+        var emps = await TabularSpreadsheetHelper.LoadAllPagesAsync(p => _repo.ListEmployeesAsync(null, null, new PagedRequest { Page = p, PageSize = 100 }, userId, roleCode, ct), ct: ct);
 
         var result = new EntityBulkImportResult { Entity = "allocations", FileName = Path.GetFileName(fileName), TotalRows = rows.Count };
 

@@ -363,6 +363,7 @@ CREATE OR ALTER PROCEDURE CMS.usp_FAC_Employee_Manage
     @PortalRoleCode   VARCHAR(10) = 'FAC',
     @PortalUserName   NVARCHAR(100) = NULL,
     @EmpTempPasswordHash NVARCHAR(255) = NULL,
+    @TempPasswordPlain   NVARCHAR(255) = NULL,
     @RowVer           BINARY(8) = NULL,
     @PageNo           INT = 1,
     @PageSize         INT = 20,
@@ -509,20 +510,20 @@ BEGIN
 
             IF @CreatePortalLogin = 1 AND @EmpTempPasswordHash IS NOT NULL
             BEGIN
-                IF @PortalRoleCode NOT IN ('FAC','HOD') SET @PortalRoleCode = 'FAC';
+                IF @PortalRoleCode NOT IN ('FAC','HOD','LIB','WRD','EXC','RG','ACC','MG') SET @PortalRoleCode = 'FAC';
                 DECLARE @EffectiveEmpUser NVARCHAR(100) = COALESCE(NULLIF(LTRIM(RTRIM(@PortalUserName)), N''), @EmployeeCode);
                 IF EXISTS (SELECT 1 FROM CMS.Users WHERE UserName = @EffectiveEmpUser AND TenantId = @TenantId AND isDeleted = 0)
                     THROW 50002, 'Portal username already exists in this college.', 1;
 
                 INSERT INTO CMS.Users (
-                    TenantId, UserName, Email, PasswordHash, MustChangePassword, IsActive,
+                    TenantId, UserName, Email, PasswordHash, IssuedTempPassword, MustChangePassword, IsActive,
                     LinkedEntityType, LinkedEntityId, createdBy, createdAt, logs, correlationId
                 )
                 VALUES (
                     @TenantId,
                     @EffectiveEmpUser,
                     CASE WHEN EXISTS (SELECT 1 FROM CMS.Users WHERE Email = @Email AND TenantId = @TenantId AND isDeleted = 0) THEN NULL ELSE @Email END,
-                    @EmpTempPasswordHash, 1, 1,
+                    @EmpTempPasswordHash, NULLIF(@TempPasswordPlain, N''), 0, 1,
                     'Employee', @EmployeeId, @ActingUserName, @Now, N'Faculty portal account auto-provisioned', @CorrelationId
                 );
                 DECLARE @NewEmpUserId INT = SCOPE_IDENTITY();

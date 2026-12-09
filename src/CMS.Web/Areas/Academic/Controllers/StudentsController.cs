@@ -40,15 +40,15 @@ public sealed class StudentsController : Controller
             var inst = await _api.GetAsync<InstitutionProfile>("institution-profile", ct);
             ViewBag.CollegeName = inst?.Name ?? (_tenant.CurrentSlug?.ToUpperInvariant() ?? "College");
             ViewBag.CollegeSlug = _tenant.CurrentSlug ?? "";
-            ViewBag.AcademicYears = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=50", ct))?.Items ?? [];
-            ViewBag.Departments = (await _api.GetAsync<PagedResult<DepartmentDto>>("masters/departments?pageSize=50", ct))?.Items ?? [];
-            ViewBag.Programs = (await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Batches = (await _api.GetAsync<PagedResult<BatchDto>>("masters/batches?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=100", ct))?.Items ?? [];
+            ViewBag.AcademicYears = await _api.GetAllPagesAsync<AcademicYearDto>("masters/academic-years", ct: ct);
+            ViewBag.Departments = await _api.GetAllPagesAsync<DepartmentDto>("masters/departments", ct: ct);
+            ViewBag.Programs = await _api.GetAllPagesAsync<ProgramDto>("masters/programs", ct: ct);
+            ViewBag.Courses = await _api.GetAllPagesAsync<CourseDto>("masters/courses", ct: ct);
+            ViewBag.Batches = await _api.GetAllPagesAsync<BatchDto>("masters/batches", ct: ct);
+            ViewBag.Sections = await _api.GetAllPagesAsync<SectionDto>("masters/sections", ct: ct);
             ViewBag.GradeSchemes = await _api.GetAsync<List<GradeSchemes>>("masters/grade-schemes", ct) ?? [];
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             ViewBag.ErrorMsg = ex.Message;
             ViewBag.TraceId = ex.TraceId;
@@ -83,7 +83,7 @@ public sealed class StudentsController : Controller
                 TempData["ToastSuccess"] = $"Student {created.FullName} ({created.EnrolmentNo}) created.";
             }
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             TempData["ToastError"] = ex.Message;
             return RedirectToAction(nameof(Index), new { panel = "add" });
@@ -146,7 +146,7 @@ public sealed class StudentsController : Controller
                 TempData["ToastSuccess"] = $"Bulk import complete: {res.AddedCount} added, {res.SkippedCount} skipped.";
             }
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             TempData["ToastError"] = ex.Message;
             return RedirectToAction(nameof(Index), new { panel = "bulk" });
@@ -184,7 +184,7 @@ public sealed class StudentsController : Controller
         {
             return Json(await create());
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             return StatusCode((int)ex.StatusCode, ex.Message);
         }
@@ -249,7 +249,7 @@ public sealed class StudentsController : Controller
     {
         Student360Dto? dto = null;
         try { dto = await _api.GetAsync<Student360Dto>($"students/{id}", ct); }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View(dto);
     }
 
@@ -263,7 +263,7 @@ public sealed class StudentsController : Controller
             await _api.PatchAsync<object?>($"students/{id}/status", new { status, remarks }, ct);
             TempData["ToastSuccess"] = $"Student status updated to {status}.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Detail), new { id });
     }
 

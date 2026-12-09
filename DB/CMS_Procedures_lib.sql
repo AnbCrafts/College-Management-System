@@ -488,18 +488,37 @@ BEGIN
 
         IF @Action = 'UpsertBook'
         BEGIN
+            SET @Isbn = NULLIF(LTRIM(RTRIM(@Isbn)), N'');
+            SET @Title = NULLIF(LTRIM(RTRIM(@Title)), N'');
+            SET @Author = NULLIF(LTRIM(RTRIM(@Author)), N'');
+            SET @Publisher = NULLIF(LTRIM(RTRIM(@Publisher)), N'');
+            SET @Category = COALESCE(NULLIF(LTRIM(RTRIM(@Category)), N''), N'General');
+            SET @Edition = NULLIF(LTRIM(RTRIM(@Edition)), N'');
+            IF @Title IS NULL OR @Author IS NULL
+                THROW 50004, 'Book Title and Author are required.', 1;
+            IF @Isbn IS NOT NULL AND EXISTS (
+                SELECT 1 FROM CMS.Books WHERE Isbn = @Isbn AND isDeleted = 0 AND (@BookId IS NULL OR BookId <> @BookId)
+            )
+                THROW 50002, 'A book with this ISBN already exists in the catalogue.', 1;
+            IF @Isbn IS NULL AND EXISTS (
+                SELECT 1 FROM CMS.Books
+                WHERE LOWER(Title) = LOWER(@Title) AND LOWER(Author) = LOWER(@Author)
+                  AND isDeleted = 0 AND (@BookId IS NULL OR BookId <> @BookId)
+            )
+                THROW 50002, 'A book with this Title and Author already exists in the catalogue.', 1;
+
             IF @BookId IS NULL
             BEGIN
                 INSERT INTO CMS.Books (TenantId, Isbn, Title, Author, Publisher, Category, Edition, [Type], createdBy, createdAt, logs, correlationId)
                 VALUES (@TenantId,
-            @Isbn, @Title, @Author, @Publisher, @Category, @Edition, @Type, @ActingUserName, @Now, N'Book cataloged', @CorrelationId);
+            @Isbn, @Title, @Author, @Publisher, @Category, @Edition, COALESCE(@Type, 'Book'), @ActingUserName, @Now, N'Book cataloged', @CorrelationId);
                 SET @BookId = SCOPE_IDENTITY();
             END
             ELSE
             BEGIN
                 UPDATE CMS.Books
                 SET Isbn = @Isbn, Title = @Title, Author = @Author, Publisher = @Publisher,
-                    Category = @Category, Edition = @Edition, [Type] = @Type,
+                    Category = @Category, Edition = @Edition, [Type] = COALESCE(@Type, [Type]),
                     updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'Book updated'
                 WHERE BookId = @BookId AND isDeleted = 0;
                 IF @@ROWCOUNT = 0 THROW 50001, 'Book not found.', 1;
@@ -507,16 +526,27 @@ BEGIN
         END
         ELSE IF @Action = 'DeleteBook'
         BEGIN
+            IF EXISTS (SELECT 1 FROM CMS.BookCopies WHERE BookId = @BookId AND Status = 'Issued' AND isDeleted = 0)
+                THROW 50004, 'Cannot delete book while copies are currently issued.', 1;
+
+            UPDATE CMS.BookCopies SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
+            WHERE BookId = @BookId AND isDeleted = 0;
+
             UPDATE CMS.Books SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
             WHERE BookId = @BookId AND isDeleted = 0;
             IF @@ROWCOUNT = 0 THROW 50001, 'Book not found.', 1;
         END
         ELSE IF @Action = 'UpsertCopy'
         BEGIN
+            SET @Barcode = NULLIF(LTRIM(RTRIM(@Barcode)), N'');
+            SET @RackLocation = NULLIF(LTRIM(RTRIM(@RackLocation)), N'');
+            IF @BookId IS NULL OR @Barcode IS NULL OR @RackLocation IS NULL
+                THROW 50004, 'BookId, Barcode, and RackLocation are required.', 1;
+            IF EXISTS (SELECT 1 FROM CMS.BookCopies WHERE Barcode = @Barcode AND isDeleted = 0 AND (@CopyId IS NULL OR CopyId <> @CopyId))
+                THROW 50002, 'Duplicate book copy barcode.', 1;
+
             IF @CopyId IS NULL
             BEGIN
-                IF EXISTS (SELECT 1 FROM CMS.BookCopies WHERE Barcode = @Barcode AND isDeleted = 0)
-                    THROW 50002, 'Duplicate book copy barcode.', 1;
                 INSERT INTO CMS.BookCopies (TenantId, BookId, Barcode, RackLocation, Status, createdBy, createdAt, logs, correlationId)
                 VALUES (@TenantId,
             @BookId, @Barcode, @RackLocation, COALESCE(@CopyStatus, 'Available'), @ActingUserName, @Now, N'Book copy added', @CorrelationId);
@@ -533,6 +563,9 @@ BEGIN
         END
         ELSE IF @Action = 'DeleteCopy'
         BEGIN
+            IF EXISTS (SELECT 1 FROM CMS.BookCopies WHERE CopyId = @CopyId AND Status = 'Issued' AND isDeleted = 0)
+                THROW 50004, 'Cannot delete a copy that is currently issued.', 1;
+
             UPDATE CMS.BookCopies SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
             WHERE CopyId = @CopyId AND isDeleted = 0;
             IF @@ROWCOUNT = 0 THROW 50001, 'BookCopy not found.', 1;

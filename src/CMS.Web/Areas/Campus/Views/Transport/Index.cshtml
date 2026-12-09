@@ -1,84 +1,413 @@
+@using CMS.Models.Core
+@using CMS.Models.HostelTransport
+@using CMS.Models.Students
 @model List<TransportRouteDto>
 @{
-    ViewData["Title"] = "Transport";
+    ViewData["Title"] = "Transport Routes & Fleet";
     ViewData["Breadcrumb"] = "Campus / Transport";
+    var tab = ViewBag.ActiveTab as string ?? "routes";
+    int? selRouteId = ViewBag.SelectedRouteId as int?;
     var routeNames = Model.ToDictionary(r => r.RouteId, r => r.Name);
     var stops = ViewBag.Stops as List<TransportStopDto> ?? [];
     var vehicles = ViewBag.Vehicles as List<TransportVehicleDto> ?? [];
     var allocations = ViewBag.Allocations as List<TransportAllocationDto> ?? [];
-    var students = ViewBag.Students as List<CMS.Models.Students.StudentListItemDto> ?? [];
+    var students = ViewBag.Students as List<StudentListItemDto> ?? [];
+    var bulkToken = ViewBag.TransportBulkToken as string;
+    var bulkResult = ViewBag.TransportBulkResult as EntityBulkImportResult;
+    int curPage = ViewBag.Page is int pg ? pg : 1;
+    int pageSize = ViewBag.PageSize is int ps ? ps : 25;
+    var pagedRoutes = Model.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedStops = stops.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedVehicles = vehicles.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedAllocations = allocations.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+
+    string TabCls(string t) => tab == t
+        ? "px-4 py-2 text-xs font-semibold rounded-lg"
+        : "px-4 py-2 text-xs font-medium rounded-lg text-[var(--cms-text-muted)] hover:text-[var(--cms-text)]";
+    string TabStyle(string t) => tab == t
+        ? "background: var(--cms-primary); color: #fff;"
+        : "background: var(--cms-surface-2);";
 }
+
 <div class="space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold">Transport Routes &amp; Fleet</h1>
-        <form asp-action="SaveRoute" method="post" class="flex flex-wrap gap-2 items-center text-xs">
-            @Html.AntiForgeryToken()
-            <input name="name" placeholder="New Route Name" class="cms-input w-48" required />
-            <input name="fare" type="number" step="0.01" min="0" value="1500" placeholder="Monthly Fare" class="cms-input w-28" required />
-            <button type="submit" class="cms-btn-primary !h-9">+ Add Route</button>
-        </form>
+        <div>
+            <h1 class="text-2xl font-bold">Transport Routes, Stops &amp; Fleet</h1>
+            <p class="text-xs text-[var(--cms-text-muted)]">Configure bus routes, pickup stops, fleet vehicles &amp; drivers, and student transport passes.</p>
+        </div>
     </div>
+
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        @foreach (var r in Model)
-        {
-            <div class="cms-card p-5">
-                <div class="cms-mono text-xs font-semibold text-[var(--cms-primary)]">Route #@r.RouteId · @r.StopCount Stops</div>
-                <div class="font-bold text-lg">@r.Name</div>
-                <div class="text-xs text-[var(--cms-text-muted)] mt-1">Monthly Fare: ₹@r.Fare.ToString("N2") · Riders: @r.ActiveRiders/@r.TotalCapacity</div>
-            </div>
-        }
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div class="cms-card p-4">
+            <div class="uppercase font-semibold text-[var(--cms-text-muted)]">Bus Routes</div>
+            <div class="text-2xl font-bold mt-1 tabular-nums">@Model.Count</div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="uppercase font-semibold text-[var(--cms-text-muted)]">Pickup Stops</div>
+            <div class="text-2xl font-bold mt-1 tabular-nums">@stops.Count</div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="uppercase font-semibold text-[var(--cms-text-muted)]">Fleet Vehicles</div>
+            <div class="text-2xl font-bold mt-1 tabular-nums">@vehicles.Count</div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="uppercase font-semibold text-[var(--cms-text-muted)]">Active Bus Passes</div>
+            <div class="text-2xl font-bold mt-1 tabular-nums">@allocations.Count</div>
+        </div>
     </div>
+
+    <div class="flex flex-wrap gap-2">
+        <a asp-action="Index" asp-route-tab="routes" class="@TabCls("routes")" style="@TabStyle("routes")">Routes (@Model.Count)</a>
+        <a asp-action="Index" asp-route-tab="stops" asp-route-routeId="@selRouteId" class="@TabCls("stops")" style="@TabStyle("stops")">Stops (@stops.Count)</a>
+        <a asp-action="Index" asp-route-tab="vehicles" class="@TabCls("vehicles")" style="@TabStyle("vehicles")">Fleet Vehicles (@vehicles.Count)</a>
+        <a asp-action="Index" asp-route-tab="allocations" class="@TabCls("allocations")" style="@TabStyle("allocations")">Bus Passes (@allocations.Count)</a>
+    </div>
+
+    @* ===================== TAB 1: ROUTES ===================== *@
+    @if (tab == "routes")
+    {
+        <div class="cms-card overflow-hidden">
+            @await Html.PartialAsync("_EntityBulkUploadBar", (
+                "Transport Routes",
+                "routes",
+                "BulkImport",
+                "DownloadBulkTemplate",
+                "DownloadFailedImportCsv",
+                "Name*, Fare*",
+                bulkResult,
+                bulkToken,
+                new Dictionary<string, string> { ["tab"] = "routes" }))
+
+            <form asp-action="SaveRoute" method="post" id="trn-route-form" class="p-4 border-b flex flex-wrap gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="routeId" id="trn-r-id" value="" />
+                <div class="w-full flex items-center justify-between">
+                    <span class="font-semibold" id="trn-r-title">Add / Edit Bus Route</span>
+                    <button type="button" id="trn-r-reset" onclick="cmsResetRouteForm()" class="hidden underline text-[var(--cms-text-muted)]">Cancel Edit</button>
+                </div>
+                <input name="name" id="trn-r-name" placeholder="Route Name *" class="cms-input w-64" required />
+                <input name="fare" id="trn-r-fare" type="number" step="0.01" min="0" value="1500" placeholder="Monthly Fare *" class="cms-input w-36" required />
+                <button type="submit" id="trn-r-submit" class="cms-btn-primary">Save Route</button>
+            </form>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2.5">Route Name</th>
+                            <th class="px-4 py-2.5 text-right">Stops</th>
+                            <th class="px-4 py-2.5 text-right">Riders / Capacity</th>
+                            <th class="px-4 py-2.5 text-right">Monthly Fare</th>
+                            <th class="px-4 py-2.5 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (Model.Count == 0)
+                        {
+                            <tr><td colspan="5" class="px-4 py-5 text-xs text-[var(--cms-text-muted)]">No transport routes configured yet.</td></tr>
+                        }
+                        @foreach (var r in pagedRoutes)
+                        {
+                            <tr>
+                                <td class="px-4 py-2.5 font-semibold">@r.Name</td>
+                                <td class="px-4 py-2.5 text-right text-xs tabular-nums">@r.StopCount</td>
+                                <td class="px-4 py-2.5 text-right text-xs tabular-nums">@r.ActiveRiders / @r.TotalCapacity</td>
+                                <td class="px-4 py-2.5 text-right text-xs tabular-nums">₹@r.Fare.ToString("N2")</td>
+                                <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+                                    <a asp-action="Index" asp-route-tab="stops" asp-route-routeId="@r.RouteId" class="cms-btn-secondary !h-7 !px-2 !text-xs inline-flex items-center">Stops</a>
+                                    <button type="button"
+                                            class="cms-btn-secondary !h-7 !px-2 !text-xs"
+                                            data-id="@r.RouteId"
+                                            data-name="@r.Name"
+                                            data-fare="@r.Fare.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            onclick="cmsEditRoute(this)">Edit</button>
+                                    <form asp-action="DeleteRoute" method="post" class="inline" onsubmit="return confirm('Delete route @r.Name?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@r.RouteId" />
+                                        <button type="submit" class="cms-btn-secondary !h-7 !px-2 !text-xs">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, Model.Count, Url.Action("Index", new { tab = "routes", routeId = selRouteId }) ?? "/Campus/Transport?tab=routes"))
+        </div>
+    }
+
+    @* ===================== TAB 2: STOPS ===================== *@
+    @if (tab == "stops")
+    {
+        <div class="cms-card overflow-hidden">
+            @await Html.PartialAsync("_EntityBulkUploadBar", (
+                "Transport Stops",
+                "stops",
+                "BulkImport",
+                "DownloadBulkTemplate",
+                "DownloadFailedImportCsv",
+                "RouteName*, Name*, Sequence*, Fare*",
+                bulkResult,
+                bulkToken,
+                new Dictionary<string, string> { ["tab"] = "stops" }))
+
+            @if (Model.Any())
+            {
+                <form asp-action="SaveStop" method="post" id="trn-stop-form" class="p-4 border-b grid grid-cols-2 sm:grid-cols-5 gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="stopId" id="trn-s-id" value="" />
+                    <div class="col-span-2 sm:col-span-5 flex items-center justify-between">
+                        <span class="font-semibold" id="trn-s-title">Add / Edit Pickup Stop</span>
+                        <button type="button" id="trn-s-reset" onclick="cmsResetStopForm()" class="hidden underline text-[var(--cms-text-muted)]">Cancel Edit</button>
+                    </div>
+                    <select name="routeId" id="trn-s-route" class="cms-select">@foreach (var r in Model) { <option value="@r.RouteId" selected="@(selRouteId == r.RouteId)">@r.Name</option> }</select>
+                    <input name="name" id="trn-s-name" placeholder="Stop Name *" class="cms-input" required />
+                    <input name="sequence" id="trn-s-seq" type="number" min="1" value="1" placeholder="Seq *" class="cms-input" required />
+                    <input name="fare" id="trn-s-fare" type="number" step="0.01" min="0" value="1500" placeholder="Monthly Fare *" class="cms-input" required />
+                    <button type="submit" id="trn-s-submit" class="cms-btn-primary">Save Stop</button>
+                </form>
+            }
+
+            <div class="px-4 py-2.5 border-b flex flex-wrap justify-between items-center gap-2 text-xs" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                <span class="font-semibold">Route Stops (@stops.Count)</span>
+                <form method="get" class="flex items-center gap-2">
+                    <input type="hidden" name="tab" value="stops" />
+                    <select name="routeId" class="cms-select !h-7 !text-xs">
+                        <option value="">All Routes</option>
+                        @foreach (var r in pagedRoutes) { <option value="@r.RouteId" selected="@(selRouteId == r.RouteId)">@r.Name</option> }
+                    </select>
+                    <button type="submit" class="cms-btn-secondary !h-7 !px-2.5">Filter</button>
+                </form>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2">Route</th>
+                            <th class="px-4 py-2 text-right">Seq</th>
+                            <th class="px-4 py-2">Stop Name</th>
+                            <th class="px-4 py-2 text-right">Stop Fare</th>
+                            <th class="px-4 py-2 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (stops.Count == 0)
+                        {
+                            <tr><td colspan="5" class="px-4 py-5 text-xs text-[var(--cms-text-muted)]">No stops added yet.</td></tr>
+                        }
+                        @foreach (var st in pagedStops)
+                        {
+                            <tr>
+                                <td class="px-4 py-2 text-xs font-medium">@routeNames.GetValueOrDefault(st.RouteId, $"Route #{st.RouteId}")</td>
+                                <td class="px-4 py-2 text-right cms-mono text-xs">#@st.Sequence</td>
+                                <td class="px-4 py-2 font-medium">@st.Name</td>
+                                <td class="px-4 py-2 text-right tabular-nums text-xs">₹@st.Fare.ToString("N2")</td>
+                                <td class="px-4 py-2 text-right space-x-1 whitespace-nowrap">
+                                    <button type="button"
+                                            class="cms-btn-secondary !h-7 !px-2 !text-xs"
+                                            data-id="@st.StopId"
+                                            data-route="@st.RouteId"
+                                            data-name="@st.Name"
+                                            data-seq="@st.Sequence"
+                                            data-fare="@st.Fare.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            onclick="cmsEditStop(this)">Edit</button>
+                                    <form asp-action="DeleteStop" method="post" class="inline" onsubmit="return confirm('Delete stop @st.Name?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@st.StopId" />
+                                        <input type="hidden" name="routeId" value="@selRouteId" />
+                                        <button type="submit" class="cms-btn-secondary !h-7 !px-2 !text-xs">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, stops.Count, Url.Action("Index", new { tab = "stops", routeId = selRouteId }) ?? "/Campus/Transport?tab=stops"))
+        </div>
+    }
+
+    @* ===================== TAB 3: FLEET VEHICLES ===================== *@
+    @if (tab == "vehicles")
+    {
+        <div class="cms-card overflow-hidden">
+            @await Html.PartialAsync("_EntityBulkUploadBar", (
+                "Fleet Vehicles",
+                "vehicles",
+                "BulkImport",
+                "DownloadBulkTemplate",
+                "DownloadFailedImportCsv",
+                "RegNo*, Capacity*, DriverName*, DriverMobile*, RouteName",
+                bulkResult,
+                bulkToken,
+                new Dictionary<string, string> { ["tab"] = "vehicles" }))
+
+            <form asp-action="SaveVehicle" method="post" id="trn-veh-form" class="p-4 border-b grid grid-cols-2 sm:grid-cols-6 gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="vehicleId" id="trn-v-id" value="" />
+                <div class="col-span-2 sm:col-span-6 flex items-center justify-between">
+                    <span class="font-semibold" id="trn-v-title">Add / Edit Fleet Vehicle</span>
+                    <button type="button" id="trn-v-reset" onclick="cmsResetVehicleForm()" class="hidden underline text-[var(--cms-text-muted)]">Cancel Edit</button>
+                </div>
+                <input name="regNo" id="trn-v-reg" placeholder="Reg No (MH-12-AB-1001) *" class="cms-input cms-mono" required />
+                <input name="capacity" id="trn-v-cap" type="number" min="1" max="120" value="40" placeholder="Seats *" class="cms-input" required />
+                <input name="driverName" id="trn-v-driver" placeholder="Driver Name *" class="cms-input" required />
+                <input name="driverMobile" id="trn-v-mobile" placeholder="Driver Mobile *" class="cms-input" required />
+                <select name="routeId" id="trn-v-route" class="cms-select">
+                    <option value="">-- Unassigned Route --</option>
+                    @foreach (var r in Model) { <option value="@r.RouteId">@r.Name</option> }
+                </select>
+                <button type="submit" id="trn-v-submit" class="cms-btn-primary">Save Vehicle</button>
+            </form>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2">Reg No</th>
+                            <th class="px-4 py-2">Assigned Route</th>
+                            <th class="px-4 py-2">Driver &amp; Mobile</th>
+                            <th class="px-4 py-2 text-right">Seats</th>
+                            <th class="px-4 py-2 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (vehicles.Count == 0)
+                        {
+                            <tr><td colspan="5" class="px-4 py-5 text-xs text-[var(--cms-text-muted)]">No fleet vehicles registered yet.</td></tr>
+                        }
+                        @foreach (var v in pagedVehicles)
+                        {
+                            <tr>
+                                <td class="px-4 py-2 cms-mono font-semibold">@v.RegNo</td>
+                                <td class="px-4 py-2 text-xs">@(v.RouteName ?? "Unassigned")</td>
+                                <td class="px-4 py-2 text-xs">@v.DriverName · <span class="cms-mono">@v.DriverMobile</span></td>
+                                <td class="px-4 py-2 text-right tabular-nums text-xs">@v.Capacity</td>
+                                <td class="px-4 py-2 text-right space-x-1 whitespace-nowrap">
+                                    <button type="button"
+                                            class="cms-btn-secondary !h-7 !px-2 !text-xs"
+                                            data-id="@v.VehicleId"
+                                            data-reg="@v.RegNo"
+                                            data-cap="@v.Capacity"
+                                            data-driver="@v.DriverName"
+                                            data-mobile="@v.DriverMobile"
+                                            data-route="@(v.RouteId?.ToString() ?? "")"
+                                            onclick="cmsEditVehicle(this)">Edit</button>
+                                    <form asp-action="DeleteVehicle" method="post" class="inline" onsubmit="return confirm('Delete vehicle @v.RegNo?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@v.VehicleId" />
+                                        <button type="submit" class="cms-btn-secondary !h-7 !px-2 !text-xs">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, vehicles.Count, Url.Action("Index", new { tab = "vehicles", routeId = selRouteId }) ?? "/Campus/Transport?tab=vehicles"))
+        </div>
+    }
+
+    @* ===================== TAB 4: BUS PASS ALLOCATIONS ===================== *@
+    @if (tab == "allocations")
+    {
+        <div class="cms-card p-5 space-y-4 text-xs">
+            <h2 class="text-base font-semibold">Active Transport Passes (@allocations.Count)</h2>
+            @if (students.Any() && Model.Any() && stops.Any())
+            {
+                <form asp-action="Allocate" method="post" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                    @Html.AntiForgeryToken()
+                    <select name="studentId" class="cms-select" required>@foreach (var s in students) { <option value="@s.StudentId">@s.EnrolmentNo — @s.FirstName @s.LastName (@s.ProgramCode)</option> }</select>
+                    <select name="routeId" class="cms-select" required>@foreach (var r in Model) { <option value="@r.RouteId">@r.Name</option> }</select>
+                    <select name="stopId" class="cms-select" required>
+                        @foreach (var st in pagedStops)
+                        {
+                            var rName = routeNames.GetValueOrDefault(st.RouteId, $"Route #{st.RouteId}");
+                            <option value="@st.StopId">@rName — @st.Name (₹@st.Fare.ToString("0"))</option>
+                        }
+                    </select>
+                    <input name="fromDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" required />
+                    <button type="submit" class="cms-btn-primary">Allocate Pass</button>
+                </form>
+            }
+            else
+            {
+                <div class="text-[var(--cms-text-muted)]">Add at least one route, stop, and active student to allocate passes.</div>
+            }
+            @foreach (var a in pagedAllocations)
+            {
+                <div class="flex justify-between items-center py-2 border-b" style="border-color: var(--cms-border);">
+                    <span><strong>@a.StudentName</strong> (@a.EnrolmentNo) · @a.RouteName · @a.StopName · ₹@a.Fare.ToString("N0")/mo</span>
+                    <form asp-action="Vacate" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@a.TransportAllocationId" /><button class="cms-btn-secondary !h-7 !px-2.5">Vacate</button></form>
+                </div>
+            }
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, allocations.Count, Url.Action("Index", new { tab = "allocations", routeId = selRouteId }) ?? "/Campus/Transport?tab=allocations"))
+        </div>
+    }
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
-    <div class="cms-card p-5 space-y-3 text-xs">
-        <h2 class="text-base font-semibold">Stops (@stops.Count) &amp; Fleet (@vehicles.Count)</h2>
-        @if (Model.Any())
-        {
-            <form asp-action="SaveStop" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                @Html.AntiForgeryToken()
-                <select name="routeId" class="cms-select">@foreach (var r in Model) { <option value="@r.RouteId">@r.Name</option> }</select>
-                <input name="name" placeholder="Stop Name" class="cms-input" required />
-                <input name="sequence" type="number" min="1" value="1" class="cms-input" required />
-                <input name="fare" type="number" step="0.01" min="0" value="1500" class="cms-input" required />
-                <button type="submit" class="cms-btn-primary">Add Stop</button>
-            </form>
-        }
-        @foreach (var v in vehicles)
-        {
-            <div class="flex justify-between py-1 border-b" style="border-color: var(--cms-border);"><span>@v.RegNo (@v.DriverName)</span><strong>@v.Capacity seats</strong></div>
-        }
-    </div>
-    <div class="cms-card p-5 space-y-3 text-xs">
-        <h2 class="text-base font-semibold">Active Transport Passes (@allocations.Count)</h2>
-        @if (students.Any() && Model.Any() && stops.Any())
-        {
-            <form asp-action="Allocate" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                @Html.AntiForgeryToken()
-                <select name="studentId" class="cms-select" required>@foreach (var s in students) { <option value="@s.StudentId">@s.EnrolmentNo — @s.FirstName @s.LastName (@s.ProgramCode)</option> }</select>
-                <select name="routeId" class="cms-select" required>@foreach (var r in Model) { <option value="@r.RouteId">@r.Name</option> }</select>
-                <select name="stopId" class="cms-select" required>
-                    @foreach (var st in stops)
-                    {
-                        var rName = routeNames.GetValueOrDefault(st.RouteId, $"Route #{st.RouteId}");
-                        <option value="@st.StopId">@rName — @st.Name (₹@st.Fare.ToString("0"))</option>
-                    }
-                </select>
-                <input type="hidden" name="fromDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                <button type="submit" class="cms-btn-primary">Allocate</button>
-            </form>
-        }
-        else
-        {
-            <div class="text-[var(--cms-text-muted)]">Add at least one route, stop, and active student to allocate passes.</div>
-        }
-        @foreach (var a in allocations)
-        {
-            <div class="flex justify-between items-center py-1 border-b" style="border-color: var(--cms-border);">
-                <span>@a.StudentName (@a.RouteName · @a.StopName)</span>
-                <form asp-action="Vacate" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@a.TransportAllocationId" /><button class="cms-btn-secondary !h-6 !px-2">Vacate</button></form>
-            </div>
-        }
-    </div>
-</div>
+<script>
+    function cmsEditRoute(btn) {
+        document.getElementById('trn-r-id').value = btn.dataset.id || '';
+        document.getElementById('trn-r-name').value = btn.dataset.name || '';
+        document.getElementById('trn-r-fare').value = btn.dataset.fare || '1500';
+        document.getElementById('trn-r-title').textContent = 'Edit Route #' + (btn.dataset.id || '');
+        document.getElementById('trn-r-submit').textContent = 'Update Route';
+        document.getElementById('trn-r-reset').classList.remove('hidden');
+        document.getElementById('trn-route-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function cmsResetRouteForm() {
+        document.getElementById('trn-r-id').value = '';
+        document.getElementById('trn-r-name').value = '';
+        document.getElementById('trn-r-fare').value = '1500';
+        document.getElementById('trn-r-title').textContent = 'Add / Edit Bus Route';
+        document.getElementById('trn-r-submit').textContent = 'Save Route';
+        document.getElementById('trn-r-reset').classList.add('hidden');
+    }
+    function cmsEditStop(btn) {
+        document.getElementById('trn-s-id').value = btn.dataset.id || '';
+        document.getElementById('trn-s-route').value = btn.dataset.route || '';
+        document.getElementById('trn-s-name').value = btn.dataset.name || '';
+        document.getElementById('trn-s-seq').value = btn.dataset.seq || '1';
+        document.getElementById('trn-s-fare').value = btn.dataset.fare || '1500';
+        document.getElementById('trn-s-title').textContent = 'Edit Stop #' + (btn.dataset.id || '');
+        document.getElementById('trn-s-submit').textContent = 'Update Stop';
+        document.getElementById('trn-s-reset').classList.remove('hidden');
+        document.getElementById('trn-stop-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function cmsResetStopForm() {
+        document.getElementById('trn-s-id').value = '';
+        document.getElementById('trn-s-name').value = '';
+        document.getElementById('trn-s-seq').value = '1';
+        document.getElementById('trn-s-fare').value = '1500';
+        document.getElementById('trn-s-title').textContent = 'Add / Edit Pickup Stop';
+        document.getElementById('trn-s-submit').textContent = 'Save Stop';
+        document.getElementById('trn-s-reset').classList.add('hidden');
+    }
+    function cmsEditVehicle(btn) {
+        document.getElementById('trn-v-id').value = btn.dataset.id || '';
+        document.getElementById('trn-v-reg').value = btn.dataset.reg || '';
+        document.getElementById('trn-v-cap').value = btn.dataset.cap || '40';
+        document.getElementById('trn-v-driver').value = btn.dataset.driver || '';
+        document.getElementById('trn-v-mobile').value = btn.dataset.mobile || '';
+        document.getElementById('trn-v-route').value = btn.dataset.route || '';
+        document.getElementById('trn-v-title').textContent = 'Edit Vehicle #' + (btn.dataset.id || '');
+        document.getElementById('trn-v-submit').textContent = 'Update Vehicle';
+        document.getElementById('trn-v-reset').classList.remove('hidden');
+        document.getElementById('trn-veh-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function cmsResetVehicleForm() {
+        document.getElementById('trn-v-id').value = '';
+        document.getElementById('trn-v-reg').value = '';
+        document.getElementById('trn-v-cap').value = '40';
+        document.getElementById('trn-v-driver').value = '';
+        document.getElementById('trn-v-mobile').value = '';
+        document.getElementById('trn-v-route').value = '';
+        document.getElementById('trn-v-title').textContent = 'Add / Edit Fleet Vehicle';
+        document.getElementById('trn-v-submit').textContent = 'Save Vehicle';
+        document.getElementById('trn-v-reset').classList.add('hidden');
+    }
+</script>

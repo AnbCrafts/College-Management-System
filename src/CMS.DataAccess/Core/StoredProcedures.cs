@@ -129,6 +129,7 @@ public static class StoredProcedures
     // Fees & Finance & Idempotency
     public const string FeeStructureManage = "CMS.usp_FEE_Structure_Manage";
     public const string FeeDemandGenerate = "CMS.usp_FEE_Demand_Generate";
+    public const string FeeDemandCreateManual = "CMS.usp_FEE_Demand_CreateManual";
     public const string FeeDemandAndDuesQuery = "CMS.usp_FEE_DemandAndDues_Query";
     public const string FeeConcessionManage = "CMS.usp_FEE_Concession_Manage";
     public const string FeePaymentInsert = "CMS.usp_FEE_Payment_Insert";
@@ -151,6 +152,7 @@ public static class StoredProcedures
     public const string ExmResultPublish = "CMS.usp_EXM_Result_Publish";
     public const string ExmResultGetStudent = "CMS.usp_EXM_Result_GetStudent";
     public const string ExmAnalyticsGet = "CMS.usp_EXM_Analytics_Get";
+    public const string ExmBacklogsManage = "CMS.usp_EXM_Backlogs_Manage";
 
     // Reports & Audit
     public const string RptDashboardAdmin = "CMS.usp_RPT_Dashboard_Admin";

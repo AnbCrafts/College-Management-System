@@ -1,7 +1,11 @@
+@using CMS.Models.Core
 @using CMS.Models.Library
 @{
     ViewData["Title"] = "Library & Circulation";
     ViewData["Breadcrumb"] = "Campus / Library";
+
+    var libBulkToken = ViewBag.LibraryBulkToken as string;
+    var libBulkResult = ViewBag.LibraryBulkResult as EntityBulkImportResult;
 
     var isManager = ViewBag.IsManager as bool? ?? false;
     var canManageFines = ViewBag.CanManageFines as bool? ?? false;
@@ -29,6 +33,12 @@
     var search = ViewBag.Search as string ?? "";
     var category = ViewBag.Category as string ?? "";
     var fineStatus = ViewBag.FineStatus as string ?? "";
+    int curPage = ViewBag.Page is int pg ? pg : 1;
+    int pageSize = ViewBag.PageSize is int ps ? ps : 25;
+    var pagedIssues = issues.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedReservations = reservations.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedFines = fines.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedMembers = members.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
 
     var openIssues = issues.Where(i => i.ReturnDate == null).ToList();
     var overdueCount = openIssues.Count(i => i.DueDate.Date < DateTime.UtcNow.Date);
@@ -190,25 +200,55 @@
 
         @if (isManager)
         {
-            <details class="cms-card p-4">
+            <div class="cms-card overflow-hidden">
+                @await Html.PartialAsync("_EntityBulkUploadBar", (
+                    "Books & Shelf Copies",
+                    "books",
+                    "BulkImport",
+                    "DownloadBulkTemplate",
+                    "DownloadFailedImportCsv",
+                    "Isbn, Title*, Author*, Publisher, Category, Edition, Type, Barcode, RackLocation, CopyStatus",
+                    libBulkResult,
+                    libBulkToken,
+                    (Dictionary<string, string>?)null))
+                <details class="px-4 py-2 text-xs border-t" style="border-color: var(--cms-border);">
+                    <summary class="cursor-pointer font-semibold text-[var(--cms-text-muted)]">Add Multiple Copies to Existing Books (Bulk Upload BookCopies)</summary>
+                    <div class="mt-2">
+                        @await Html.PartialAsync("_EntityBulkUploadBar", (
+                            "Physical Book Copies",
+                            "copies",
+                            "BulkImport",
+                            "DownloadBulkTemplate",
+                            "DownloadFailedImportCsv",
+                            "BookIsbnOrTitle*, Barcode*, RackLocation*, CopyStatus",
+                            libBulkResult,
+                            libBulkToken,
+                            (Dictionary<string, string>?)null))
+                    </div>
+                </details>
+            </div>
+
+            <details id="lib-book-details" class="cms-card p-4">
                 <summary class="cursor-pointer text-sm font-semibold flex items-center justify-between">
-                    <span>+ Add New Book Title to Catalogue</span>
+                    <span id="lib-b-heading">+ Add / Edit Book Title in Catalogue</span>
                     <span class="text-xs text-[var(--cms-text-muted)]">Click to expand</span>
                 </summary>
-                <form asp-action="SaveBook" method="post" class="grid grid-cols-1 md:grid-cols-4 gap-3 mt-4">
+                <form asp-action="SaveBook" method="post" id="lib-book-form" class="grid grid-cols-1 md:grid-cols-4 gap-3 mt-4">
                     @Html.AntiForgeryToken()
-                    <input name="title" class="cms-input md:col-span-2" placeholder="Book Title *" required />
-                    <input name="author" class="cms-input" placeholder="Author *" required />
-                    <input name="isbn" class="cms-input cms-mono" placeholder="ISBN (optional)" />
-                    <input name="publisher" class="cms-input" placeholder="Publisher" />
-                    <input name="category" class="cms-input" value="Computer Science" placeholder="Category *" required />
-                    <input name="edition" class="cms-input" placeholder="Edition (e.g. 5th)" />
-                    <select name="type" class="cms-input">
+                    <input type="hidden" name="bookId" id="lib-b-id" value="" />
+                    <input name="title" id="lib-b-title" class="cms-input md:col-span-2" placeholder="Book Title *" required />
+                    <input name="author" id="lib-b-author" class="cms-input" placeholder="Author *" required />
+                    <input name="isbn" id="lib-b-isbn" class="cms-input cms-mono" placeholder="ISBN (optional)" />
+                    <input name="publisher" id="lib-b-pub" class="cms-input" placeholder="Publisher" />
+                    <input name="category" id="lib-b-cat" class="cms-input" value="Computer Science" placeholder="Category *" required />
+                    <input name="edition" id="lib-b-ed" class="cms-input" placeholder="Edition (e.g. 5th)" />
+                    <select name="type" id="lib-b-type" class="cms-input">
                         <option value="Book">Book</option>
                         <option value="Journal">Journal</option>
                     </select>
-                    <div class="md:col-span-4 flex justify-end">
-                        <button type="submit" class="cms-btn-primary text-xs">Save Book</button>
+                    <div class="md:col-span-4 flex justify-end gap-2">
+                        <button type="button" id="lib-b-reset" onclick="cmsLibResetBook()" class="hidden cms-btn-secondary text-xs">Cancel Edit</button>
+                        <button type="submit" id="lib-b-submit" class="cms-btn-primary text-xs">Save Book</button>
                     </div>
                 </form>
             </details>
@@ -233,18 +273,29 @@
 
                 @if (isManager)
                 {
-                    <form asp-action="SaveCopy" method="post" class="flex flex-wrap items-end gap-3 p-3 rounded-lg" style="background: var(--cms-surface-2);">
+                    <form asp-action="SaveCopy" method="post" id="lib-copy-form" class="flex flex-wrap items-end gap-3 p-3 rounded-lg" style="background: var(--cms-surface-2);">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="bookId" value="@bookDetail.Book.BookId" />
+                        <input type="hidden" name="copyId" id="lib-c-id" value="" />
+                        <input type="hidden" name="rowVersionBase64" id="lib-c-rv" value="" />
                         <div>
                             <label class="block text-[11px] font-semibold mb-1">Barcode *</label>
-                            <input name="barcode" class="cms-input cms-mono text-xs" placeholder="e.g. LIB-101" required />
+                            <input name="barcode" id="lib-c-barcode" class="cms-input cms-mono text-xs" placeholder="e.g. LIB-101" required />
                         </div>
                         <div>
                             <label class="block text-[11px] font-semibold mb-1">Rack Location *</label>
-                            <input name="rackLocation" class="cms-input text-xs" placeholder="e.g. RACK-A2" required />
+                            <input name="rackLocation" id="lib-c-rack" class="cms-input text-xs" placeholder="e.g. RACK-A2" required />
                         </div>
-                        <button type="submit" class="cms-btn-primary text-xs">+ Add Physical Copy</button>
+                        <div>
+                            <label class="block text-[11px] font-semibold mb-1">Status</label>
+                            <select name="copyStatus" id="lib-c-status" class="cms-select text-xs">
+                                <option value="Available">Available</option>
+                                <option value="Damaged">Damaged</option>
+                                <option value="Lost">Lost</option>
+                            </select>
+                        </div>
+                        <button type="submit" id="lib-c-submit" class="cms-btn-primary text-xs">+ Add Physical Copy</button>
+                        <button type="button" id="lib-c-reset" onclick="cmsLibResetCopy()" class="hidden cms-btn-secondary text-xs">Cancel</button>
                     </form>
                 }
 
@@ -286,6 +337,15 @@
                                             }
                                             @if (c.Status != "Issued")
                                             {
+                                                var cRv = c.RowVersion is not null ? Convert.ToBase64String(c.RowVersion) : "";
+                                                <button type="button"
+                                                        class="text-xs text-[var(--cms-primary)] hover:underline"
+                                                        data-id="@c.CopyId"
+                                                        data-barcode="@c.Barcode"
+                                                        data-rack="@c.RackLocation"
+                                                        data-status="@c.Status"
+                                                        data-rv="@cRv"
+                                                        onclick="cmsLibEditCopy(this)">Edit</button>
                                                 <form asp-action="DeleteCopy" method="post" class="inline" onsubmit="return confirm('Delete copy @c.Barcode?');">
                                                     @Html.AntiForgeryToken()
                                                     <input type="hidden" name="copyId" value="@c.CopyId" />
@@ -364,6 +424,17 @@
                                     }
                                     @if (isManager)
                                     {
+                                        <button type="button"
+                                                class="cms-btn-secondary text-[11px] py-1 px-2.5"
+                                                data-id="@b.BookId"
+                                                data-title="@b.Title"
+                                                data-author="@b.Author"
+                                                data-isbn="@(b.Isbn ?? "")"
+                                                data-pub="@(b.Publisher ?? "")"
+                                                data-cat="@b.Category"
+                                                data-ed="@(b.Edition ?? "")"
+                                                data-type="@b.Type"
+                                                onclick="cmsLibEditBook(this)">Edit</button>
                                         <form asp-action="DeleteBook" method="post" class="inline" onsubmit="return confirm('Delete @b.Title from catalogue?');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="bookId" value="@b.BookId" />
@@ -376,6 +447,7 @@
                     </tbody>
                 </table>
             </div>
+            @await Html.PartialAsync("_Pagination", (books.Page, books.PageSize, books.TotalCount, Url.Action("Index", new { tab = "opac", search, category, availableOnly, selectedBookId }) ?? "/Campus/Library?tab=opac"))
         </div>
     }
 
@@ -411,7 +483,7 @@
                         <label class="block text-xs font-semibold mb-1">Library Member (Student / Faculty) *</label>
                         <select name="memberId" class="cms-input text-xs" required>
                             <option value="">— Select Member —</option>
-                            @foreach (var m in members)
+                            @foreach (var m in pagedMembers)
                             {
                                 var selected = issueMemberId.HasValue && issueMemberId.Value == m.MemberId;
                                 <option value="@m.MemberId" selected="@selected">
@@ -453,7 +525,7 @@
                         {
                             <tr><td colspan="6" class="px-4 py-8 text-center text-xs text-[var(--cms-text-muted)]">No book borrowings recorded.</td></tr>
                         }
-                        @foreach (var iss in issues)
+                        @foreach (var iss in pagedIssues)
                         {
                             var isOpen = iss.ReturnDate == null;
                             var overdueDays = isOpen ? Math.Max(0, (DateTime.UtcNow.Date - iss.DueDate.Date).Days) : 0;
@@ -532,6 +604,7 @@
                     </tbody>
                 </table>
             </div>
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, issues.Count, Url.Action("Index", new { tab = "issues" }) ?? "/Campus/Library?tab=issues"))
         </div>
     }
 
@@ -561,7 +634,7 @@
                         {
                             <tr><td colspan="7" class="px-4 py-8 text-center text-xs text-[var(--cms-text-muted)]">No book reservations found.</td></tr>
                         }
-                        @foreach (var r in reservations)
+                        @foreach (var r in pagedReservations)
                         {
                             var matchCopy = availableCopies.FirstOrDefault(c => c.BookId == r.BookId);
                             <tr>
@@ -608,6 +681,7 @@
                     </tbody>
                 </table>
             </div>
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, reservations.Count, Url.Action("Index", new { tab = "reservations" }) ?? "/Campus/Library?tab=reservations"))
         </div>
     }
 
@@ -656,7 +730,7 @@
                         {
                             <tr><td colspan="8" class="px-4 py-8 text-center text-xs text-[var(--cms-text-muted)]">No library fines or dues found.</td></tr>
                         }
-                        @foreach (var f in fines)
+                        @foreach (var f in pagedFines)
                         {
                             var isUnpaid = f.Status == "Pending" || f.Status == "Billed";
                             <tr>
@@ -697,6 +771,7 @@
                     </tbody>
                 </table>
             </div>
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, fines.Count, Url.Action("Index", new { tab = "fines", fineStatus }) ?? "/Campus/Library?tab=fines"))
         </div>
     }
 
@@ -705,6 +780,17 @@
     {
         @if (isManager)
         {
+            @await Html.PartialAsync("_EntityBulkUploadBar", (
+                "Library Members",
+                "members",
+                "BulkImport",
+                "DownloadBulkTemplate",
+                "DownloadFailedImportCsv",
+                "MemberType, CodeOrEmail, BorrowLimit",
+                libBulkResult,
+                libBulkToken,
+                (Dictionary<string, string>?)null))
+
             <div class="cms-card p-5 space-y-3">
                 <h2 class="text-base font-bold">Enroll Student or Faculty as Library Member</h2>
                 <form asp-action="EnrollMember" method="post" class="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
@@ -751,7 +837,7 @@
                         {
                             <tr><td colspan="5" class="px-4 py-8 text-center text-xs text-[var(--cms-text-muted)]">No enrolled library members found.</td></tr>
                         }
-                        @foreach (var m in members)
+                        @foreach (var m in pagedMembers)
                         {
                             <tr>
                                 <td class="px-4 py-2.5 cms-mono text-xs">#@m.MemberId</td>
@@ -769,6 +855,7 @@
                     </tbody>
                 </table>
             </div>
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, members.Count, Url.Action("Index", new { tab = "members" }) ?? "/Campus/Library?tab=members"))
         </div>
     }
 </div>
@@ -840,6 +927,54 @@
         }
         function closeReturnModal() {
             document.getElementById('return-modal').classList.add('hidden');
+        }
+        function cmsLibEditBook(btn) {
+            var d = document.getElementById('lib-book-details');
+            if (d) d.open = true;
+            document.getElementById('lib-b-id').value = btn.dataset.id || '';
+            document.getElementById('lib-b-title').value = btn.dataset.title || '';
+            document.getElementById('lib-b-author').value = btn.dataset.author || '';
+            document.getElementById('lib-b-isbn').value = btn.dataset.isbn || '';
+            document.getElementById('lib-b-pub').value = btn.dataset.pub || '';
+            document.getElementById('lib-b-cat').value = btn.dataset.cat || 'Computer Science';
+            document.getElementById('lib-b-ed').value = btn.dataset.ed || '';
+            document.getElementById('lib-b-type').value = btn.dataset.type || 'Book';
+            document.getElementById('lib-b-heading').textContent = 'Edit Book #' + (btn.dataset.id || '');
+            document.getElementById('lib-b-submit').textContent = 'Update Book';
+            document.getElementById('lib-b-reset').classList.remove('hidden');
+            document.getElementById('lib-book-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        function cmsLibResetBook() {
+            document.getElementById('lib-b-id').value = '';
+            document.getElementById('lib-b-title').value = '';
+            document.getElementById('lib-b-author').value = '';
+            document.getElementById('lib-b-isbn').value = '';
+            document.getElementById('lib-b-pub').value = '';
+            document.getElementById('lib-b-cat').value = 'Computer Science';
+            document.getElementById('lib-b-ed').value = '';
+            document.getElementById('lib-b-type').value = 'Book';
+            document.getElementById('lib-b-heading').textContent = '+ Add / Edit Book Title in Catalogue';
+            document.getElementById('lib-b-submit').textContent = 'Save Book';
+            document.getElementById('lib-b-reset').classList.add('hidden');
+        }
+        function cmsLibEditCopy(btn) {
+            document.getElementById('lib-c-id').value = btn.dataset.id || '';
+            document.getElementById('lib-c-barcode').value = btn.dataset.barcode || '';
+            document.getElementById('lib-c-rack').value = btn.dataset.rack || '';
+            document.getElementById('lib-c-status').value = btn.dataset.status || 'Available';
+            document.getElementById('lib-c-rv').value = btn.dataset.rv || '';
+            document.getElementById('lib-c-submit').textContent = 'Update Copy';
+            document.getElementById('lib-c-reset').classList.remove('hidden');
+            document.getElementById('lib-copy-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        function cmsLibResetCopy() {
+            document.getElementById('lib-c-id').value = '';
+            document.getElementById('lib-c-barcode').value = '';
+            document.getElementById('lib-c-rack').value = '';
+            document.getElementById('lib-c-status').value = 'Available';
+            document.getElementById('lib-c-rv').value = '';
+            document.getElementById('lib-c-submit').textContent = '+ Add Physical Copy';
+            document.getElementById('lib-c-reset').classList.add('hidden');
         }
     </script>
 }

@@ -478,4 +478,24 @@ public static class TabularSpreadsheetHelper
         }
         return name;
     }
+
+    /// <summary>
+    /// Collects all items from a paginated lookup endpoint/repository (bounded to 25 pages of 100 rows = 2,500 items).
+    /// </summary>
+    public static async Task<List<T>> LoadAllPagesAsync<T>(
+        Func<int, Task<PagedResult<T>>> fetchPage,
+        int maxPages = 25,
+        CancellationToken ct = default)
+    {
+        var all = new List<T>();
+        for (var p = 1; p <= maxPages; p++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var page = await fetchPage(p);
+            all.AddRange(page.Items);
+            if (page.Items.Count < 100)
+                break;
+        }
+        return all;
+    }
 }

@@ -66,7 +66,7 @@ public sealed class StudentPortalController : Controller
             if (User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG"))
                 ViewBag.ProfileQueue = (await _api.GetAsync<CMS.Models.Core.PagedResult<ProfileUpdateRequestDto>>("portal/profile-updates/queue?status=Pending&pageSize=20", ct))?.Items ?? [];
         }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         ViewBag.SelectedWardId = wardId;
         return View(dto);
     }
@@ -103,7 +103,7 @@ public sealed class StudentPortalController : Controller
                 $"exams/{examId}/hall-tickets/student" + (wardId.HasValue ? $"?studentId={wardId.Value}" : ""), ct);
             return View(ticket);
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             TempData["ToastError"] = ex.Message;
             return RedirectToAction(nameof(Index));
@@ -119,7 +119,7 @@ public sealed class StudentPortalController : Controller
         {
             slots = await _api.GetAsync<List<TimetableSlotDto>>("timetable", ct) ?? [];
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             ViewBag.ErrorMsg = ex.Message;
             ViewBag.TraceId = ex.TraceId;
@@ -137,7 +137,7 @@ public sealed class StudentPortalController : Controller
             await _api.PostAsync<object?>("portal/profile-updates", new { studentId = studentId ?? _session.GetSelectedWardId(), fieldName, newValue, reason }, ct);
             TempData["ToastSuccess"] = "Profile update request submitted.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
             return Redirect(returnUrl);
         return RedirectToAction(nameof(Index));
@@ -158,7 +158,7 @@ public sealed class StudentPortalController : Controller
             await _api.PatchAsync<object?>($"portal/profile-updates/{id}/decision", new { decision, reviewRemarks, rowVersion = rv }, ct);
             TempData["ToastSuccess"] = $"Profile update #{id} {decision}.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 
@@ -172,7 +172,7 @@ public sealed class StudentPortalController : Controller
             await _api.DeleteAsync<object?>($"portal/profile-updates/{id}", ct);
             TempData["ToastSuccess"] = "Request deleted and removed from admin queue.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
             return Redirect(returnUrl);
         return RedirectToAction(nameof(Index));

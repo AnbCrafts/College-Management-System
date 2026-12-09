@@ -390,6 +390,7 @@ public sealed class PlatformService : IPlatformService
                 adminUserName,
                 req.OfficialEmail,
                 passwordHash,
+                generatedPassword,
                 correlationId,
                 ct);
 

@@ -34,7 +34,7 @@ public sealed class LeavesController : Controller
             ViewBag.Employees = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=100", ct))?.Items ?? [];
             res = new PagedResult<LeaveApplicationViewDto> { Items = list, Page = 1, PageSize = Math.Max(1, list.Count), TotalCount = list.Count };
         }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         ViewBag.Search = search ?? "";
         ViewBag.Status = status ?? "";
         return View(res ?? new PagedResult<LeaveApplicationViewDto>());
@@ -50,7 +50,7 @@ public sealed class LeavesController : Controller
             await _api.PostAsync<object?>("faculty/leaves", new { employeeId, leaveTypeId, fromDate, toDate, days, reason }, ct);
             TempData["ToastSuccess"] = "Leave application submitted.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 
@@ -63,7 +63,7 @@ public sealed class LeavesController : Controller
             await _api.PatchAsync<object?>($"faculty/leaves/{id}/decision", new { decision = status }, ct);
             TempData["ToastSuccess"] = $"Leave #{id} marked {status}.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 }

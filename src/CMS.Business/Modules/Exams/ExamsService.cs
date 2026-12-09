@@ -37,6 +37,11 @@ public interface IExamsService
     Task<List<RevaluationDto>> ListRevaluationsAsync(int? examId, string? statusFilter, int userId, string roleCode, CancellationToken ct = default);
     Task<int> SubmitRevaluationAsync(RevaluationSubmitRequest request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task DecideRevaluationAsync(int revaluationId, RevaluationDecideRequest request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+
+    Task<List<StudentBacklogDto>> ListBacklogsAsync(int? programId, int? studentId, string? status, int? targetExamId, bool allowOneTimeClearance, int userId, CancellationToken ct = default);
+    Task<int> SeedBacklogsAsync(int? programId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<int> RegisterBacklogsAsync(BacklogRegisterRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<int> DropBacklogRegistrationAsync(List<long> backlogIds, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
 }
 
 public sealed class ExamsService : IExamsService
@@ -182,4 +187,25 @@ public sealed class ExamsService : IExamsService
 
     public Task DecideRevaluationAsync(int revaluationId, RevaluationDecideRequest request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
         _repo.DecideRevaluationAsync(revaluationId, request, userId, roleCode, actingUserName, correlationId, ct);
+
+    public Task<List<StudentBacklogDto>> ListBacklogsAsync(
+        int? programId, int? studentId, string? status, int? targetExamId, bool allowOneTimeClearance, int userId, CancellationToken ct = default) =>
+        _repo.ListBacklogsAsync(programId, studentId, status, targetExamId, allowOneTimeClearance, userId, ct);
+
+    public Task<int> SeedBacklogsAsync(int? programId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _repo.SeedBacklogsAsync(programId, userId, actingUserName, correlationId, ct);
+
+    public Task<int> RegisterBacklogsAsync(BacklogRegisterRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        if (request.TargetExamId <= 0 || request.BacklogIds.Count == 0)
+            throw DomainException.Validation("Target exam and at least one backlog subject must be selected.", "BACKLOG_SELECTION_REQUIRED");
+        return _repo.RegisterBacklogsAsync(request, userId, actingUserName, correlationId, ct);
+    }
+
+    public Task<int> DropBacklogRegistrationAsync(List<long> backlogIds, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        if (backlogIds.Count == 0)
+            throw DomainException.Validation("Select at least one registered backlog to drop.", "BACKLOG_IDS_REQUIRED");
+        return _repo.DropBacklogRegistrationAsync(backlogIds, userId, actingUserName, correlationId, ct);
+    }
 }

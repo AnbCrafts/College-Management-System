@@ -22,7 +22,8 @@
     int? selCourseId = ViewBag.SelectedCourseId as int?;
     int? selTypeId = ViewBag.SelectedExamTypeId as int?;
     int? selSectionId = ViewBag.SelectedSectionId as int?;
-    var selExam = selExamId.HasValue ? Model.Items.FirstOrDefault(x => x.ExamId == selExamId.Value) : Model.Items.FirstOrDefault();
+    var allExams = (List<ExamDto>)(ViewBag.AllExams ?? Model.Items);
+    var selExam = selExamId.HasValue ? allExams.FirstOrDefault(x => x.ExamId == selExamId.Value) : allExams.FirstOrDefault();
     var examCourses = selExam is not null
         ? courses.Where(c => c.ProgramId == selExam.ProgramId && c.SemesterNo == selExam.SemesterNo).ToList()
         : courses;
@@ -175,7 +176,7 @@
     <!-- Exam Cycles -->
     <div class="cms-card overflow-hidden">
         <div class="px-5 py-3 border-b font-semibold text-sm flex justify-between items-center" style="border-color: var(--cms-border);">
-            <span>Exam Cycles (@Model.Items.Count)</span>
+            <span>Exam Cycles (@Model.TotalCount)</span>
             <span class="text-xs text-[var(--cms-text-muted)]">Select an exam to manage its date sheet, marks, results &amp; analytics.</span>
         </div>
         <div class="overflow-x-auto">
@@ -225,6 +226,7 @@
                 </tbody>
             </table>
         </div>
+        @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, Url.Action("Index", new { examId = selExamId, courseId = selCourseId, examTypeId = selTypeId, sectionId = selSectionId }) ?? "/Academic/Exams"))
     </div>
 
     <!-- Exam Date Sheet & Schedules -->
@@ -382,7 +384,7 @@
             <div>
                 <label class="block text-xs font-semibold mb-1">Exam</label>
                 <select name="examId" class="cms-select">
-                    @foreach (var x in Model.Items) { <option value="@x.ExamId" selected="@(selExamId == x.ExamId)">@x.Name</option> }
+                    @foreach (var x in allExams) { <option value="@x.ExamId" selected="@(selExamId == x.ExamId)">@x.Name</option> }
                 </select>
             </div>
             <div>
@@ -591,6 +593,154 @@
         </div>
     }
 
+    @{
+        var backlogs = ViewBag.Backlogs as List<StudentBacklogDto> ?? [];
+        int? blProgId = ViewBag.BacklogProgramId as int?;
+        string blStatus = ViewBag.BacklogStatus as string ?? "";
+        bool allowOneTime = ViewBag.AllowOneTimeClearance is bool bot && bot;
+        int blPage = ViewBag.BacklogPage is int bp ? bp : 1;
+        const int blSize = 20;
+        var blSlice = backlogs.Skip((blPage - 1) * blSize).Take(blSize).ToList();
+        var blTotalPages = Math.Max(1, (int)Math.Ceiling((double)backlogs.Count / blSize));
+    }
+    <!-- Backlog Tracker & Odd/Even Next-to-Next Semester Re-Exam Registration -->
+    @if (User.IsInRole("SA") || User.IsInRole("EXC") || User.IsInRole("HOD") || User.IsInRole("MG") || User.IsInRole("RG"))
+    {
+        <div class="cms-card p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-semibold">Backlog Tracker &amp; Re-Exam Registration (@backlogs.Count)</h2>
+                    <p class="text-xs text-[var(--cms-text-muted)]">
+                        Standard rule: Odd/Even parity next-to-next semester (fail Sem 1 → eligible Sem 3, 5, 7; fail Sem 2 → eligible Sem 4, 6, 8). Final-year / One-Time Clearance bypasses parity when enabled. Passing marks auto-clear open backlogs.
+                    </p>
+                </div>
+                @if (canExc)
+                {
+                    <form asp-action="SeedBacklogs" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="examId" value="@selExamId" />
+                        <input type="hidden" name="programId" value="@blProgId" />
+                        <button type="submit" class="cms-btn-secondary !h-8 !px-3 !text-xs">Sync Failed Results to Backlogs</button>
+                    </form>
+                }
+            </div>
+
+            <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 items-end text-xs">
+                <input type="hidden" name="examId" value="@selExamId" />
+                <div>
+                    <label class="block font-semibold mb-1">Program Filter</label>
+                    <select name="backlogProgramId" class="cms-select">
+                        <option value="">All Programs</option>
+                        @foreach (var p in programs) { <option value="@p.ProgramId" selected="@(blProgId == p.ProgramId)">@p.Code — @p.Name</option> }
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Backlog Status</label>
+                    <select name="backlogStatus" class="cms-select">
+                        <option value="" selected="@(blStatus == "")">All Statuses</option>
+                        <option value="Open" selected="@(blStatus == "Open")">Open (Pending)</option>
+                        <option value="Registered" selected="@(blStatus == "Registered")">Registered for Re-Exam</option>
+                        <option value="Cleared" selected="@(blStatus == "Cleared")">Cleared</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Target Exam Cycle (for Eligibility Check)</label>
+                    <select name="examId" class="cms-select">
+                        @foreach (var x in allExams) { <option value="@x.ExamId" selected="@(selExamId == x.ExamId)">@x.Name (Sem @x.SemesterNo)</option> }
+                    </select>
+                </div>
+                <div class="flex items-center gap-2 pb-2">
+                    <input id="bl-onetime" name="allowOneTimeClearance" type="checkbox" value="true" checked="@allowOneTime" class="w-4 h-4" />
+                    <label for="bl-onetime" class="font-semibold">One-Time Clearance Mode</label>
+                </div>
+                <button type="submit" class="cms-btn-secondary">Filter Backlogs</button>
+            </form>
+
+            @if (backlogs.Any())
+            {
+                <form asp-action="RegisterBacklogs" method="post" class="space-y-3">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="backlogProgramId" value="@blProgId" />
+                    <input type="hidden" name="backlogStatus" value="@blStatus" />
+                    @if (selExamId.HasValue && backlogs.Any(b => b.Status != "Cleared"))
+                    {
+                        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded border text-xs" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <span class="font-semibold">Register Selected for:</span>
+                                <select name="targetExamId" class="cms-select w-64" required>
+                                    @foreach (var x in allExams) { <option value="@x.ExamId" selected="@(selExamId == x.ExamId)">@x.Name (@x.ProgramCode Sem @x.SemesterNo)</option> }
+                                </select>
+                                <label class="inline-flex items-center gap-1.5 font-semibold">
+                                    <input type="checkbox" name="allowOneTimeClearance" value="true" checked="@allowOneTime" class="w-4 h-4" />
+                                    One-Time Clearance (All Backlogs)
+                                </label>
+                            </div>
+                            <button type="submit" class="cms-btn-primary !h-8 !px-3">Register Selected for Re-Exam</button>
+                        </div>
+                    }
+                    <div class="overflow-x-auto border rounded" style="border-color: var(--cms-border);">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="border-b uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                                    <th class="px-3 py-2 w-8"><input type="checkbox" onclick="cmsToggleBacklogs(this.checked)" /></th>
+                                    <th class="px-3 py-2">Student</th>
+                                    <th class="px-3 py-2">Course</th>
+                                    <th class="px-3 py-2">Failed Sem → Eligible From</th>
+                                    <th class="px-3 py-2">Target Eligibility</th>
+                                    <th class="px-3 py-2">Status / Exam</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                                @foreach (var b in blSlice)
+                                {
+                                    <tr>
+                                        <td class="px-3 py-2">
+                                            @if (b.Status != "Cleared")
+                                            {
+                                                <input type="checkbox" name="backlogIds" value="@b.BacklogId" class="cms-bl-chk" @(b.IsEligibleForTarget ? null : null) />
+                                            }
+                                        </td>
+                                        <td class="px-3 py-2">
+                                            <span class="cms-mono font-semibold">@b.EnrolmentNo</span> · @b.StudentName
+                                            <div class="text-[var(--cms-text-muted)]">@b.ProgramCode · Currently Sem @b.CurrentSemesterNo</div>
+                                        </td>
+                                        <td class="px-3 py-2"><strong>@b.CourseCode</strong> — @b.CourseName</td>
+                                        <td class="px-3 py-2 tabular-nums">Sem @b.FailedSemesterNo → <strong>Sem @b.EligibleFromSemesterNo+</strong> (Attempt #@b.AttemptCount)</td>
+                                        <td class="px-3 py-2">
+                                            <span class="px-2 py-0.5 rounded font-semibold" style="background: @(b.IsEligibleForTarget ? "var(--cms-success-soft)" : "var(--cms-warning-soft)"); color: @(b.IsEligibleForTarget ? "var(--cms-success)" : "var(--cms-warning)");">
+                                                @b.EligibilityNote
+                                            </span>
+                                        </td>
+                                        <td class="px-3 py-2 font-semibold">
+                                            @b.Status
+                                            @if (!string.IsNullOrWhiteSpace(b.RegisteredExamName) && b.Status == "Registered") { <div class="text-[11px] font-normal text-[var(--cms-text-muted)]">@b.RegisteredExamName</div> }
+                                            @if (!string.IsNullOrWhiteSpace(b.ClearedExamName) && b.Status == "Cleared") { <div class="text-[11px] font-normal text-[var(--cms-success)]">Cleared in @b.ClearedExamName</div> }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </form>
+            }
+            else if (!backlogs.Any())
+            {
+                <div class="text-xs text-[var(--cms-text-muted)]">No student backlogs recorded yet. Click "Sync Failed Results to Backlogs" or process an exam result containing failed courses.</div>
+            }
+
+            @if (backlogs.Count > blSize)
+            {
+                <div class="flex justify-between items-center pt-2 border-t text-xs" style="border-color: var(--cms-border);">
+                    <span>Page @blPage / @blTotalPages (@backlogs.Count backlogs)</span>
+                    <div class="flex gap-1.5">
+                        @if (blPage > 1) { <a href="@Url.Action("Index", new { examId = selExamId, backlogProgramId = blProgId, backlogStatus = blStatus, allowOneTimeClearance = allowOneTime, backlogPage = blPage - 1 })" class="cms-btn-secondary !h-7 !px-2.5">Previous</a> }
+                        @if (blPage < blTotalPages) { <a href="@Url.Action("Index", new { examId = selExamId, backlogProgramId = blProgId, backlogStatus = blStatus, allowOneTimeClearance = allowOneTime, backlogPage = blPage + 1 })" class="cms-btn-secondary !h-7 !px-2.5">Next</a> }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
     @if (analytics is not null)
     {
         <div class="cms-card p-5 space-y-4">
@@ -750,5 +900,12 @@
         document.getElementById('exm-s-title').textContent = 'Add Date Sheet Slot';
         document.getElementById('exm-s-submit').textContent = 'Add Schedule';
         document.getElementById('exm-s-reset').classList.add('hidden');
+    }
+
+    function cmsToggleBacklogs(checked) {
+        var boxes = document.querySelectorAll('.cms-bl-chk');
+        for (var i = 0; i < boxes.length; i++) {
+            boxes[i].checked = checked;
+        }
     }
 </script>

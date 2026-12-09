@@ -194,6 +194,7 @@ CREATE OR ALTER PROCEDURE CMS.usp_HST_HostelAndRoom_Manage
     @Action           VARCHAR(20),
     @HostelId         INT = NULL OUTPUT,
     @RoomId           INT = NULL OUTPUT,
+    @MessMenuId       INT = NULL OUTPUT,
     @Name             NVARCHAR(100) = NULL,
     @Gender           VARCHAR(10) = NULL,
     @WardenEmployeeId INT = NULL,
@@ -201,6 +202,10 @@ CREATE OR ALTER PROCEDURE CMS.usp_HST_HostelAndRoom_Manage
     @RoomNo           NVARCHAR(20) = NULL,
     @BedCapacity      TINYINT = NULL,
     @MonthlyFee       DECIMAL(10,2) = 0,
+    @MealPlanName     NVARCHAR(60) = NULL,
+    @DayOfWeek        VARCHAR(15) = NULL,
+    @MealType         VARCHAR(20) = NULL,
+    @MenuItems        NVARCHAR(500) = NULL,
     @RowVer           BINARY(8) = NULL,
     @RequestingUserId INT = 1,
     @ActingUserName   NVARCHAR(100) = N'anb',
@@ -261,6 +266,22 @@ BEGIN
         RETURN;
     END;
 
+    IF @Action = 'ListMessMenus'
+    BEGIN
+        SELECT
+            m.MessMenuId, m.HostelId, COALESCE(h.Name, N'All Hostels / Common Mess') AS HostelName,
+            m.MealPlanName, m.[DayOfWeek], m.MealType, m.MenuItems, m.MonthlyFee, m.active, m.rowVersion
+        FROM CMS.MessMenus m
+        LEFT JOIN CMS.Hostels h ON h.HostelId = m.HostelId AND h.isDeleted = 0
+        WHERE m.isDeleted = 0 AND (@HostelId IS NULL OR m.HostelId = @HostelId OR m.HostelId IS NULL)
+        ORDER BY m.MealPlanName,
+            CASE m.[DayOfWeek]
+                WHEN 'Daily' THEN 0 WHEN 'Monday' THEN 1 WHEN 'Tuesday' THEN 2 WHEN 'Wednesday' THEN 3
+                WHEN 'Thursday' THEN 4 WHEN 'Friday' THEN 5 WHEN 'Saturday' THEN 6 ELSE 7 END,
+            CASE m.MealType WHEN 'Breakfast' THEN 1 WHEN 'Lunch' THEN 2 WHEN 'Snacks' THEN 3 ELSE 4 END;
+        RETURN;
+    END;
+
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
 
     BEGIN TRY
@@ -268,19 +289,22 @@ BEGIN
 
         IF @Action = 'UpsertHostel'
         BEGIN
+            SET @Name = NULLIF(LTRIM(RTRIM(@Name)), N'');
+            IF @Name IS NULL THROW 50004, 'Hostel name is required.', 1;
+            IF EXISTS (SELECT 1 FROM CMS.Hostels WHERE Name = @Name AND isDeleted = 0 AND (@HostelId IS NULL OR HostelId <> @HostelId))
+                THROW 50002, 'Duplicate Hostel Name.', 1;
+
             IF @HostelId IS NULL
             BEGIN
-                IF EXISTS (SELECT 1 FROM CMS.Hostels WHERE Name = @Name AND isDeleted = 0)
-                    THROW 50002, 'Duplicate Hostel Name.', 1;
                 INSERT INTO CMS.Hostels (TenantId, Name, Gender, WardenEmployeeId, createdBy, createdAt, logs, correlationId)
                 VALUES (@TenantId,
-            @Name, @Gender, @WardenEmployeeId, @ActingUserName, @Now, N'Hostel created', @CorrelationId);
+            @Name, COALESCE(@Gender, 'Male'), @WardenEmployeeId, @ActingUserName, @Now, N'Hostel created', @CorrelationId);
                 SET @HostelId = SCOPE_IDENTITY();
             END
             ELSE
             BEGIN
                 UPDATE CMS.Hostels
-                SET Name = @Name, Gender = @Gender, WardenEmployeeId = @WardenEmployeeId,
+                SET Name = @Name, Gender = COALESCE(@Gender, Gender), WardenEmployeeId = @WardenEmployeeId,
                     updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'Hostel updated'
                 WHERE HostelId = @HostelId AND isDeleted = 0 AND (@RowVer IS NULL OR rowVersion = @RowVer);
                 IF @@ROWCOUNT = 0 THROW 50009, 'Concurrency conflict or Hostel not found.', 1;
@@ -288,16 +312,34 @@ BEGIN
         END
         ELSE IF @Action = 'DeleteHostel'
         BEGIN
+            IF EXISTS (
+                SELECT 1 FROM CMS.HostelAllocations ha
+                JOIN CMS.HostelRooms hr ON hr.RoomId = ha.RoomId
+                WHERE hr.HostelId = @HostelId AND ha.ToDate IS NULL AND ha.isDeleted = 0
+            )
+                THROW 50004, 'Cannot delete hostel with active student bed allocations.', 1;
+
+            UPDATE CMS.HostelRooms SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
+            WHERE HostelId = @HostelId AND isDeleted = 0;
+
+            UPDATE CMS.MessMenus SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
+            WHERE HostelId = @HostelId AND isDeleted = 0;
+
             UPDATE CMS.Hostels SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
             WHERE HostelId = @HostelId AND isDeleted = 0;
             IF @@ROWCOUNT = 0 THROW 50001, 'Hostel not found.', 1;
         END
         ELSE IF @Action = 'UpsertRoom'
         BEGIN
+            SET @Block = COALESCE(NULLIF(LTRIM(RTRIM(@Block)), N''), N'A');
+            SET @RoomNo = NULLIF(LTRIM(RTRIM(@RoomNo)), N'');
+            IF @HostelId IS NULL OR @RoomNo IS NULL OR @BedCapacity IS NULL OR @BedCapacity = 0
+                THROW 50004, 'HostelId, RoomNo, and positive BedCapacity are required.', 1;
+            IF EXISTS (SELECT 1 FROM CMS.HostelRooms WHERE HostelId = @HostelId AND Block = @Block AND RoomNo = @RoomNo AND isDeleted = 0 AND (@RoomId IS NULL OR RoomId <> @RoomId))
+                THROW 50002, 'Duplicate HostelRoom.', 1;
+
             IF @RoomId IS NULL
             BEGIN
-                IF EXISTS (SELECT 1 FROM CMS.HostelRooms WHERE HostelId = @HostelId AND Block = @Block AND RoomNo = @RoomNo AND isDeleted = 0)
-                    THROW 50002, 'Duplicate HostelRoom.', 1;
                 INSERT INTO CMS.HostelRooms (TenantId, HostelId, Block, RoomNo, BedCapacity, MonthlyFee, createdBy, createdAt, logs, correlationId)
                 VALUES (@TenantId,
             @HostelId, @Block, @RoomNo, @BedCapacity, COALESCE(@MonthlyFee, 0), @ActingUserName, @Now, N'HostelRoom created', @CorrelationId);
@@ -306,7 +348,7 @@ BEGIN
             ELSE
             BEGIN
                 UPDATE CMS.HostelRooms
-                SET Block = @Block, RoomNo = @RoomNo, BedCapacity = @BedCapacity, MonthlyFee = COALESCE(@MonthlyFee, 0),
+                SET HostelId = @HostelId, Block = @Block, RoomNo = @RoomNo, BedCapacity = @BedCapacity, MonthlyFee = COALESCE(@MonthlyFee, 0),
                     updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'HostelRoom updated'
                 WHERE RoomId = @RoomId AND isDeleted = 0 AND (@RowVer IS NULL OR rowVersion = @RowVer);
                 IF @@ROWCOUNT = 0 THROW 50009, 'Concurrency conflict or HostelRoom not found.', 1;
@@ -314,16 +356,57 @@ BEGIN
         END
         ELSE IF @Action = 'DeleteRoom'
         BEGIN
+            IF EXISTS (SELECT 1 FROM CMS.HostelAllocations WHERE RoomId = @RoomId AND ToDate IS NULL AND isDeleted = 0)
+                THROW 50004, 'Cannot delete room with active student bed allocations.', 1;
+
             UPDATE CMS.HostelRooms SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
             WHERE RoomId = @RoomId AND isDeleted = 0;
             IF @@ROWCOUNT = 0 THROW 50001, 'HostelRoom not found.', 1;
+        END
+        ELSE IF @Action = 'UpsertMessMenu'
+        BEGIN
+            SET @MealPlanName = NULLIF(LTRIM(RTRIM(@MealPlanName)), N'');
+            SET @DayOfWeek = COALESCE(NULLIF(LTRIM(RTRIM(@DayOfWeek)), ''), 'Daily');
+            SET @MealType = NULLIF(LTRIM(RTRIM(@MealType)), '');
+            SET @MenuItems = NULLIF(LTRIM(RTRIM(@MenuItems)), N'');
+            IF @MealPlanName IS NULL OR @MealType IS NULL OR @MenuItems IS NULL
+                THROW 50004, 'MealPlanName, MealType, and MenuItems are required.', 1;
+            IF EXISTS (
+                SELECT 1 FROM CMS.MessMenus
+                WHERE COALESCE(HostelId, 0) = COALESCE(@HostelId, 0)
+                  AND MealPlanName = @MealPlanName AND [DayOfWeek] = @DayOfWeek AND MealType = @MealType
+                  AND isDeleted = 0 AND (@MessMenuId IS NULL OR MessMenuId <> @MessMenuId)
+            )
+                THROW 50002, 'Duplicate Mess menu entry for this hostel, plan, day, and meal type.', 1;
+
+            IF @MessMenuId IS NULL
+            BEGIN
+                INSERT INTO CMS.MessMenus (TenantId, HostelId, MealPlanName, [DayOfWeek], MealType, MenuItems, MonthlyFee, createdBy, createdAt, logs, correlationId)
+                VALUES (@TenantId, @HostelId, @MealPlanName, @DayOfWeek, @MealType, @MenuItems, COALESCE(@MonthlyFee, 2500), @ActingUserName, @Now, N'Mess menu created', @CorrelationId);
+                SET @MessMenuId = SCOPE_IDENTITY();
+            END
+            ELSE
+            BEGIN
+                UPDATE CMS.MessMenus
+                SET HostelId = @HostelId, MealPlanName = @MealPlanName, [DayOfWeek] = @DayOfWeek, MealType = @MealType,
+                    MenuItems = @MenuItems, MonthlyFee = COALESCE(@MonthlyFee, 2500),
+                    updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId, logs = N'Mess menu updated'
+                WHERE MessMenuId = @MessMenuId AND isDeleted = 0 AND (@RowVer IS NULL OR rowVersion = @RowVer);
+                IF @@ROWCOUNT = 0 THROW 50009, 'Concurrency conflict or MessMenu not found.', 1;
+            END
+        END
+        ELSE IF @Action = 'DeleteMessMenu'
+        BEGIN
+            UPDATE CMS.MessMenus SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
+            WHERE MessMenuId = @MessMenuId AND isDeleted = 0;
+            IF @@ROWCOUNT = 0 THROW 50001, 'MessMenu not found.', 1;
         END
         ELSE
             THROW 50004, 'Unsupported HostelAndRoom action.', 1;
 
         INSERT INTO CMS.AuditLog (TenantId, Entity, EntityId, [Action], OldValue, NewValue, UserId, correlationId, [Timestamp], createdBy, createdAt, logs)
         VALUES (@TenantId,
-            N'Hostels', CONVERT(NVARCHAR(50), COALESCE(@HostelId, @RoomId)), CASE WHEN @Action LIKE 'Delete%' THEN 'Delete' ELSE 'Update' END,
+            N'Hostels', CONVERT(NVARCHAR(50), COALESCE(@HostelId, @RoomId, @MessMenuId)), CASE WHEN @Action LIKE 'Delete%' THEN 'Delete' ELSE 'Update' END,
                 NULL, NULL, @RequestingUserId, @CorrelationId, @Now, @ActingUserName, @Now, CONCAT(N'Hostel ', @Action));
 
         COMMIT TRANSACTION;
@@ -737,10 +820,13 @@ BEGIN
 
         IF @Action = 'UpsertRoute'
         BEGIN
+            SET @Name = NULLIF(LTRIM(RTRIM(@Name)), N'');
+            IF @Name IS NULL THROW 50004, 'Route Name is required.', 1;
+            IF EXISTS (SELECT 1 FROM CMS.Routes WHERE Name = @Name AND isDeleted = 0 AND (@RouteId IS NULL OR RouteId <> @RouteId))
+                THROW 50002, 'Duplicate Route Name.', 1;
+
             IF @RouteId IS NULL
             BEGIN
-                IF EXISTS (SELECT 1 FROM CMS.Routes WHERE Name = @Name AND isDeleted = 0)
-                    THROW 50002, 'Duplicate Route Name.', 1;
                 INSERT INTO CMS.Routes (TenantId, Name, Fare, createdBy, createdAt, logs, correlationId)
                 VALUES (@TenantId,
             @Name, COALESCE(@Fare, 0), @ActingUserName, @Now, N'Route created', @CorrelationId);
@@ -755,12 +841,26 @@ BEGIN
         END
         ELSE IF @Action = 'DeleteRoute'
         BEGIN
+            IF EXISTS (SELECT 1 FROM CMS.TransportAllocations WHERE RouteId = @RouteId AND ToDate IS NULL AND isDeleted = 0)
+                THROW 50004, 'Cannot delete route with active student transport passes.', 1;
+
+            UPDATE CMS.Stops SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
+            WHERE RouteId = @RouteId AND isDeleted = 0;
+
+            UPDATE CMS.Vehicles SET RouteId = NULL, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
+            WHERE RouteId = @RouteId AND isDeleted = 0;
+
             UPDATE CMS.Routes SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
             WHERE RouteId = @RouteId AND isDeleted = 0;
             IF @@ROWCOUNT = 0 THROW 50001, 'Route not found.', 1;
         END
         ELSE IF @Action = 'UpsertStop'
         BEGIN
+            SET @Name = NULLIF(LTRIM(RTRIM(@Name)), N'');
+            IF @RouteId IS NULL OR @Name IS NULL THROW 50004, 'RouteId and Stop Name are required.', 1;
+            IF EXISTS (SELECT 1 FROM CMS.Stops WHERE RouteId = @RouteId AND Name = @Name AND isDeleted = 0 AND (@StopId IS NULL OR StopId <> @StopId))
+                THROW 50002, 'Duplicate Stop Name on this Route.', 1;
+
             IF @StopId IS NULL
             BEGIN
                 INSERT INTO CMS.Stops (TenantId, RouteId, Name, [Sequence], Fare, createdBy, createdAt, logs, correlationId)
@@ -770,23 +870,30 @@ BEGIN
             END
             ELSE
             BEGIN
-                UPDATE CMS.Stops SET Name = @Name, [Sequence] = @Sequence, Fare = @Fare, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
+                UPDATE CMS.Stops SET RouteId = @RouteId, Name = @Name, [Sequence] = @Sequence, Fare = @Fare, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
                 WHERE StopId = @StopId AND isDeleted = 0;
                 IF @@ROWCOUNT = 0 THROW 50001, 'Stop not found.', 1;
             END
         END
         ELSE IF @Action = 'DeleteStop'
         BEGIN
+            IF EXISTS (SELECT 1 FROM CMS.TransportAllocations WHERE StopId = @StopId AND ToDate IS NULL AND isDeleted = 0)
+                THROW 50004, 'Cannot delete stop with active student transport passes.', 1;
+
             UPDATE CMS.Stops SET isDeleted = 1, active = 0, updatedBy = @ActingUserName, updatedAt = @Now, correlationId = @CorrelationId
             WHERE StopId = @StopId AND isDeleted = 0;
             IF @@ROWCOUNT = 0 THROW 50001, 'Stop not found.', 1;
         END
         ELSE IF @Action = 'UpsertVehicle'
         BEGIN
+            SET @RegNo = UPPER(NULLIF(LTRIM(RTRIM(@RegNo)), N''));
+            IF @RegNo IS NULL OR @Capacity IS NULL OR @Capacity <= 0
+                THROW 50004, 'Vehicle RegNo and positive Capacity are required.', 1;
+            IF EXISTS (SELECT 1 FROM CMS.Vehicles WHERE RegNo = @RegNo AND isDeleted = 0 AND (@VehicleId IS NULL OR VehicleId <> @VehicleId))
+                THROW 50002, 'Duplicate Vehicle RegNo.', 1;
+
             IF @VehicleId IS NULL
             BEGIN
-                IF EXISTS (SELECT 1 FROM CMS.Vehicles WHERE RegNo = @RegNo AND isDeleted = 0)
-                    THROW 50002, 'Duplicate Vehicle RegNo.', 1;
                 INSERT INTO CMS.Vehicles (TenantId, RegNo, Capacity, DriverName, DriverMobile, RouteId, createdBy, createdAt, logs, correlationId)
                 VALUES (@TenantId,
             @RegNo, @Capacity, @DriverName, @DriverMobile, @RouteId, @ActingUserName, @Now, N'Vehicle added', @CorrelationId);

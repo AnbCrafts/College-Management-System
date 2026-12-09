@@ -1,40 +1,101 @@
 @model PagedResult<UserListItemDto>
 @{
-    ViewData["Title"] = "Users & RBAC";
-    ViewData["Breadcrumb"] = "Admin / Users & RBAC";
-    var baseUrl = Url.Action("Index", new { search = ViewBag.Search }) ?? "/Admin/Users";
+    ViewData["Title"] = "Users & Credentials";
+    ViewData["Breadcrumb"] = "Admin / Users & Credentials";
+    var activeRole = (ViewBag.RoleCode as string ?? "ALL").ToUpperInvariant();
+    var baseUrl = Url.Action("Index", new { roleCode = activeRole == "ALL" ? null : activeRole, search = ViewBag.Search }) ?? "/Admin/Users";
     var roles = ViewBag.Roles as List<Roles> ?? [];
+    var knownTabs = new (string Code, string Label)[]
+    {
+        ("ALL", "All Roles"),
+        ("SA", "College Admin (SA)"),
+        ("RG", "Registrar (RG)"),
+        ("HOD", "HOD"),
+        ("FAC", "Faculty (FAC)"),
+        ("LIB", "Librarian (LIB)"),
+        ("WRD", "Warden (WRD)"),
+        ("EXC", "Exam Cell (EXC)"),
+        ("ACC", "Accounts (ACC)"),
+        ("MG", "Management (MG)"),
+        ("STU", "Students (STU)"),
+        ("PAR", "Parents (PAR)")
+    };
 }
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold">Users &amp; Access Control</h1>
+        <div>
+            <h1 class="text-2xl font-bold">Users, Roles &amp; Temp Passwords</h1>
+            <p class="text-xs text-[var(--cms-text-muted)] mt-0.5">Filter by role to view or regenerate initial temporary passwords issued to staff, faculty, librarians, wardens, and students.</p>
+        </div>
         <a asp-action="Roles" class="cms-btn-secondary text-sm">Role Permissions Matrix</a>
     </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
+    <div class="cms-card p-2 flex flex-wrap gap-1.5" role="tablist" aria-label="Filter users by role">
+        @foreach (var tab in knownTabs)
+        {
+            var isAct = activeRole == tab.Code;
+            var tabUrl = Url.Action("Index", new { roleCode = tab.Code == "ALL" ? null : tab.Code, search = ViewBag.Search });
+            <a href="@tabUrl"
+               class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors"
+               style="background: @(isAct ? "var(--cms-primary)" : "var(--cms-surface-2)"); color: @(isAct ? "#ffffff" : "var(--cms-text)");">
+                @tab.Label
+            </a>
+        }
+        @foreach (var r in roles.Where(x => !knownTabs.Any(k => string.Equals(k.Code, x.RoleCode, StringComparison.OrdinalIgnoreCase))))
+        {
+            var isAct = activeRole == r.RoleCode.ToUpperInvariant();
+            var tabUrl = Url.Action("Index", new { roleCode = r.RoleCode, search = ViewBag.Search });
+            <a href="@tabUrl"
+               class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors"
+               style="background: @(isAct ? "var(--cms-primary)" : "var(--cms-surface-2)"); color: @(isAct ? "#ffffff" : "var(--cms-text)");">
+                @r.RoleName (@r.RoleCode)
+            </a>
+        }
+    </div>
+
     <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end">
+        @if (activeRole != "ALL")
+        {
+            <input type="hidden" name="roleCode" value="@activeRole" />
+        }
         <div class="flex-1 min-w-[220px]">
             <label class="block text-xs font-semibold mb-1">Search Users</label>
             <input name="search" value="@ViewBag.Search" class="cms-input" placeholder="Search by username or email..." />
         </div>
         <button type="submit" class="cms-btn-secondary">Search</button>
-        @if (!string.IsNullOrWhiteSpace(ViewBag.Search as string))
+        @if (!string.IsNullOrWhiteSpace(ViewBag.Search as string) || activeRole != "ALL")
         {
-            <a asp-action="Index" class="cms-btn-secondary">Clear</a>
+            <a asp-action="Index" class="cms-btn-secondary">Clear Filters</a>
         }
     </form>
 
     <form asp-action="Create" method="post" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
         @Html.AntiForgeryToken()
+        <input type="hidden" name="roleCode" value="@(activeRole == "ALL" ? "" : activeRole)" />
+        <input type="hidden" name="search" value="@ViewBag.Search" />
         <div><label class="block text-xs font-semibold mb-1">Username *</label><input name="userName" class="cms-input" required /></div>
         <div><label class="block text-xs font-semibold mb-1">Email *</label><input name="email" type="email" class="cms-input" required /></div>
-        <div><label class="block text-xs font-semibold mb-1">Temp Password *</label><input name="password" type="password" class="cms-input" required /></div>
+        <div>
+            <div class="flex items-center justify-between mb-1">
+                <label class="text-xs font-semibold">Temp Password *</label>
+                <button type="button" onclick="fillRandomCreatePwd()" class="text-[11px] font-semibold underline" style="color: var(--cms-primary);">Generate</button>
+            </div>
+            <input id="create-temp-pwd" name="password" type="text" class="cms-input cms-mono" required />
+        </div>
         <div>
             <label class="block text-xs font-semibold mb-1">Role *</label>
             <select name="roleId" class="cms-select" required>
                 @foreach (var r in roles)
                 {
-                    <option value="@r.RoleId">@r.RoleCode — @r.RoleName</option>
+                    if (string.Equals(r.RoleCode, activeRole, StringComparison.OrdinalIgnoreCase))
+                    {
+                        <option value="@r.RoleId" selected>@r.RoleCode — @r.RoleName</option>
+                    }
+                    else
+                    {
+                        <option value="@r.RoleId">@r.RoleCode — @r.RoleName</option>
+                    }
                 }
             </select>
         </div>
@@ -46,8 +107,9 @@
             <table class="w-full text-left border-collapse text-sm">
                 <thead>
                     <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);">
-                        <th class="px-4 py-3">User</th>
+                        <th class="px-4 py-3">User / Name</th>
                         <th class="px-4 py-3">Roles</th>
+                        <th class="px-4 py-3">Issued Temp Password</th>
                         <th class="px-4 py-3">Status</th>
                         <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
@@ -57,8 +119,26 @@
                     {
                         var rv = u.RowVersion != null ? Convert.ToBase64String(u.RowVersion) : "";
                         var roleTags = (u.RolesSummary ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                        var isSelf = string.Equals(u.UserName, User.Identity?.Name, StringComparison.OrdinalIgnoreCase);
+                        var nameJs = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.UserName);
+                        var emailJs = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.Email ?? "");
+                        var rolesJs = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.RolesSummary ?? "");
+                        var pwdJs = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.IssuedTempPassword ?? "");
                         <tr>
-                            <td class="px-4 py-3 font-medium">@u.UserName <div class="text-xs text-[var(--cms-text-muted)]">@u.Email</div></td>
+                            <td class="px-4 py-3">
+                                @if (!string.IsNullOrWhiteSpace(u.FullName))
+                                {
+                                    <div class="font-semibold">@u.FullName</div>
+                                }
+                                <div class="font-medium cms-mono text-xs @(string.IsNullOrWhiteSpace(u.FullName) ? "text-sm font-semibold" : "")">
+                                    @u.UserName
+                                    @if (isSelf)
+                                    {
+                                        <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background: var(--cms-primary-soft); color: var(--cms-primary);">You</span>
+                                    }
+                                </div>
+                                <div class="text-xs text-[var(--cms-text-muted)]">@u.Email</div>
+                            </td>
                             <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-1">
                                     @if (roleTags.Length == 0)
@@ -74,26 +154,86 @@
                                     }
                                 </div>
                             </td>
+                            <td class="px-4 py-3 text-xs">
+                                @if (!string.IsNullOrWhiteSpace(u.IssuedTempPassword))
+                                {
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <code id="tp-@u.UserId" data-masked="1" data-plain="@u.IssuedTempPassword" class="cms-mono px-2 py-0.5 rounded font-semibold" style="background: var(--cms-surface-2);">••••••••</code>
+                                        <button type="button" onclick="toggleTempPwd(@u.UserId, this)" class="cms-btn-secondary !h-6 !px-2 !text-[11px]">Show</button>
+                                        <button type="button" onclick="copyTempPwd(this, '@Html.Raw(pwdJs)')" class="cms-btn-secondary !h-6 !px-2 !text-[11px]">Copy</button>
+                                    </div>
+                                    <div class="text-[11px] text-[var(--cms-text-muted)] mt-1">
+                                        @(u.MustChangePassword ? "Must change on 1st login" : "Optional password change")
+                                    </div>
+                                }
+                                else if (u.MustChangePassword)
+                                {
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-semibold" style="background: rgba(245,158,11,0.16); color: #f59e0b;">Reset required</span>
+                                }
+                                else
+                                {
+                                    <span class="text-[var(--cms-text-muted)]">Custom password set</span>
+                                }
+                            </td>
                             <td class="px-4 py-3">
                                 <span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: @(u.IsActive ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(u.IsActive ? "var(--cms-success)" : "var(--cms-error)");">
                                     @(u.IsActive ? "Active" : "Inactive")
                                 </span>
+                                @if (u.LockoutUntil.HasValue && u.LockoutUntil.Value > DateTime.UtcNow)
+                                {
+                                    <div class="mt-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background: rgba(239,68,68,0.16); color: var(--cms-error);">Locked</span></div>
+                                }
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                                @if (!isSelf)
+                                {
+                                    <button type="button" onclick="openResetTempPwd(@u.UserId, '@Html.Raw(nameJs)', '@rv')" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">New Temp Pass</button>
+                                }
                                 <button type="button"
-                                        onclick="openEditUser(@u.UserId, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.UserName))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.Email ?? ""))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(u.RolesSummary ?? ""))', @(u.TwoFactorEnabled ? "true" : "false"), '@rv')"
+                                        onclick="openEditUser(@u.UserId, '@Html.Raw(nameJs)', '@Html.Raw(emailJs)', '@Html.Raw(rolesJs)', @(u.TwoFactorEnabled ? "true" : "false"), '@rv')"
                                         class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Edit</button>
-                                <button type="button" onclick="loadUserSecurity(@u.UserId, '@u.UserName')" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Sessions / Logins</button>
-                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="Unlock" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Unlock</button></form>
-                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="ForceReset" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Force Reset</button></form>
-                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="@(u.IsActive ? "Deactivate" : "Activate")" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">@(u.IsActive ? "Deactivate" : "Activate")</button></form>
+                                <button type="button" onclick="loadUserSecurity(@u.UserId, '@Html.Raw(nameJs)')" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Sessions</button>
+                                <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="Unlock" /><input type="hidden" name="roleCode" value="@(activeRole == "ALL" ? "" : activeRole)" /><input type="hidden" name="search" value="@ViewBag.Search" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Unlock</button></form>
+                                @if (!isSelf)
+                                {
+                                    <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="ForceReset" /><input type="hidden" name="roleCode" value="@(activeRole == "ALL" ? "" : activeRole)" /><input type="hidden" name="search" value="@ViewBag.Search" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Force Reset</button></form>
+                                    <form asp-action="Action" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@u.UserId" /><input type="hidden" name="op" value="@(u.IsActive ? "Deactivate" : "Activate")" /><input type="hidden" name="roleCode" value="@(activeRole == "ALL" ? "" : activeRole)" /><input type="hidden" name="search" value="@ViewBag.Search" /><button class="cms-btn-secondary !h-8 !px-2.5 !text-xs">@(u.IsActive ? "Deactivate" : "Activate")</button></form>
+                                }
                             </td>
+                        </tr>
+                    }
+                    @if (Model.Items.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="5" class="px-4 py-8 text-center text-xs text-[var(--cms-text-muted)]">No users found for this role filter.</td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
         @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, baseUrl))
+    </div>
+
+    <div id="user-reset-panel" class="hidden cms-card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+            <h2 id="user-reset-title" class="font-semibold text-sm">Issue New Temporary Password</h2>
+            <button type="button" onclick="document.getElementById('user-reset-panel').classList.add('hidden')" class="text-xs text-[var(--cms-text-muted)]">Close &times;</button>
+        </div>
+        <form asp-action="ResetTempPassword" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="reset-userId" name="id" />
+            <input type="hidden" id="reset-rv" name="rowVersionBase64" />
+            <input type="hidden" name="roleCode" value="@(activeRole == "ALL" ? "" : activeRole)" />
+            <input type="hidden" name="search" value="@ViewBag.Search" />
+            <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold mb-1">Temporary Password (leave blank to auto-generate strong password)</label>
+                <input id="reset-temp-pwd" name="newTemporaryPassword" type="text" class="cms-input cms-mono" placeholder="Auto-generated if empty..." />
+            </div>
+            <div>
+                <button type="submit" class="cms-btn-primary w-full">Save &amp; Reveal Temp Password</button>
+            </div>
+            <div class="text-xs text-[var(--cms-text-muted)]">User can log in immediately with this password and keep it or change it optionally.</div>
+        </form>
     </div>
 
     <div id="user-edit-panel" class="hidden cms-card p-5 space-y-3">
@@ -105,6 +245,8 @@
             @Html.AntiForgeryToken()
             <input type="hidden" id="edit-userId" name="userId" />
             <input type="hidden" id="edit-rv" name="rowVersionBase64" />
+            <input type="hidden" name="roleCode" value="@(activeRole == "ALL" ? "" : activeRole)" />
+            <input type="hidden" name="search" value="@ViewBag.Search" />
             <div><label class="block text-xs font-semibold mb-1">Username *</label><input id="edit-userName" name="userName" class="cms-input" required /></div>
             <div><label class="block text-xs font-semibold mb-1">Email</label><input id="edit-email" name="email" type="email" class="cms-input" /></div>
             <div>
@@ -136,39 +278,77 @@
 </div>
 @section Scripts {
 <script>
+function fillRandomCreatePwd() {
+  var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  var out = 'Cms@@';
+  for (var i = 0; i < 6; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+  document.getElementById('create-temp-pwd').value = out + '9!';
+}
+function toggleTempPwd(id, btn) {
+  var el = document.getElementById('tp-' + id);
+  if (!el) return;
+  if (el.getAttribute('data-masked') === '1') {
+    el.textContent = el.getAttribute('data-plain') || '';
+    el.setAttribute('data-masked', '0');
+    btn.textContent = 'Hide';
+  } else {
+    el.textContent = '••••••••';
+    el.setAttribute('data-masked', '1');
+    btn.textContent = 'Show';
+  }
+}
+function copyTempPwd(btn, pwd) {
+  if (!navigator.clipboard) return;
+  navigator.clipboard.writeText(pwd || '').then(function () {
+    var orig = btn.textContent;
+    btn.textContent = 'Copied';
+    setTimeout(function () { btn.textContent = orig; }, 1200);
+  });
+}
+function openResetTempPwd(id, name, rv) {
+  var p = document.getElementById('user-reset-panel');
+  p.classList.remove('hidden');
+  document.getElementById('user-reset-title').textContent = 'Issue New Temporary Password — ' + name;
+  document.getElementById('reset-userId').value = id;
+  document.getElementById('reset-rv').value = rv || '';
+  document.getElementById('reset-temp-pwd').value = '';
+  p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
 function openEditUser(id, name, email, rolesSummary, twoFa, rv) {
   document.getElementById('user-edit-panel').classList.remove('hidden');
-  document.getElementById('user-edit-title').textContent = `Edit User — ${name}`;
+  document.getElementById('user-edit-title').textContent = 'Edit User — ' + name;
   document.getElementById('edit-userId').value = id;
   document.getElementById('edit-userName').value = name;
   document.getElementById('edit-email').value = email;
   document.getElementById('edit-2fa').checked = !!twoFa;
   document.getElementById('edit-rv').value = rv || '';
-  const active = new Set((rolesSummary || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean));
-  document.querySelectorAll('.edit-role-cb').forEach(cb => {
+  var active = new Set((rolesSummary || '').split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean));
+  document.querySelectorAll('.edit-role-cb').forEach(function (cb) {
     cb.checked = active.has((cb.dataset.roleCode || '').toUpperCase());
   });
 }
 async function loadUserSecurity(id, name) {
-  const panel = document.getElementById('user-sec-panel');
-  const title = document.getElementById('user-sec-title');
-  const body = document.getElementById('user-sec-body');
+  var panel = document.getElementById('user-sec-panel');
+  var title = document.getElementById('user-sec-title');
+  var body = document.getElementById('user-sec-body');
   panel.classList.remove('hidden');
-  title.textContent = `Sessions & Login History — ${name}`;
+  title.textContent = 'Sessions & Login History — ' + name;
   body.innerHTML = '<div class="text-[var(--cms-text-muted)]">Loading...</div>';
-  const [sessions, history] = await Promise.all([
-    fetch(`/Admin/Users/SessionsJson?id=${id}`).then(r => r.json()),
-    fetch(`/Admin/Users/LoginHistoryJson?id=${id}`).then(r => r.json())
+  var res = await Promise.all([
+    fetch('/Admin/Users/SessionsJson?id=' + id).then(function (r) { return r.json(); }),
+    fetch('/Admin/Users/LoginHistoryJson?id=' + id).then(function (r) { return r.json(); })
   ]);
-  body.innerHTML = `
-    <div>
-      <div class="font-semibold mb-1">Active Sessions (${sessions.length})</div>
-      ${sessions.slice(0,5).map(s => `<div class="py-1 border-b border-[var(--cms-border)]">${s.createdByIp || 'local'} · Expires ${new Date(s.expiresOn).toLocaleDateString()}</div>`).join('') || '<div class="text-[var(--cms-text-muted)]">None</div>'}
-    </div>
-    <div>
-      <div class="font-semibold mb-1">Recent Login Attempts (${history.length})</div>
-      ${history.slice(0,5).map(h => `<div class="py-1 border-b border-[var(--cms-border)]">${h.success ? '✓' : '✗'} ${h.userNameTried} (${h.failureReason || 'OK'})</div>`).join('') || '<div class="text-[var(--cms-text-muted)]">None</div>'}
-    </div>`;
+  var sessions = res[0];
+  var history = res[1];
+  body.innerHTML =
+    '<div>' +
+      '<div class="font-semibold mb-1">Active Sessions (' + sessions.length + ')</div>' +
+      (sessions.slice(0, 5).map(function (s) { return '<div class="py-1 border-b border-[var(--cms-border)]">' + (s.createdByIp || 'local') + ' · Expires ' + new Date(s.expiresOn).toLocaleDateString() + '</div>'; }).join('') || '<div class="text-[var(--cms-text-muted)]">None</div>') +
+    '</div>' +
+    '<div>' +
+      '<div class="font-semibold mb-1">Recent Login Attempts (' + history.length + ')</div>' +
+      (history.slice(0, 5).map(function (h) { return '<div class="py-1 border-b border-[var(--cms-border)]">' + (h.success ? '✓' : '✗') + ' ' + h.userNameTried + ' (' + (h.failureReason || 'OK') + ')</div>'; }).join('') || '<div class="text-[var(--cms-text-muted)]">None</div>') +
+    '</div>';
 }
 </script>
 }

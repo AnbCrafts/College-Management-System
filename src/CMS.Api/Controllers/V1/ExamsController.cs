@@ -195,4 +195,41 @@ public sealed class ExamsController : CmsApiControllerBase
             await _exams.DecideRevaluationAsync(id, request, User.GetUserId(), User.GetPrimaryRole(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
             return Ok(ApiResponse.Ok($"Revaluation {request.Decision}.", HttpContext.GetTraceId()));
         });
+
+    [HttpGet("backlogs")]
+    [Authorize(Roles = "SA,EXC,HOD,MG,RG,FAC")]
+    public async Task<ActionResult<ApiResponse<List<StudentBacklogDto>>>> ListBacklogs(
+        [FromQuery] int? programId,
+        [FromQuery] int? studentId,
+        [FromQuery] string? status,
+        [FromQuery] int? targetExamId,
+        [FromQuery] bool allowOneTimeClearance = false,
+        CancellationToken ct = default) => await ExecuteAsync(async () => Ok(ApiResponse<List<StudentBacklogDto>>.Ok(
+            await _exams.ListBacklogsAsync(programId, studentId, status, targetExamId, allowOneTimeClearance, User.GetUserId(), ct),
+            "Student backlogs loaded.",
+            HttpContext.GetTraceId())));
+
+    [HttpPost("backlogs/seed")]
+    [Authorize(Roles = "SA,EXC")]
+    public async Task<ActionResult<ApiResponse<BacklogActionResult>>> SeedBacklogs([FromQuery] int? programId, CancellationToken ct = default) => await ExecuteAsync(async () =>
+        {
+            var cnt = await _exams.SeedBacklogsAsync(programId, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse<BacklogActionResult>.Ok(new BacklogActionResult { AffectedCount = cnt }, $"Synced {cnt} backlog record(s) from historical results.", HttpContext.GetTraceId()));
+        });
+
+    [HttpPost("backlogs/register")]
+    [Authorize(Roles = "SA,EXC,RG")]
+    public async Task<ActionResult<ApiResponse<BacklogActionResult>>> RegisterBacklogs([FromBody] BacklogRegisterRequest request, CancellationToken ct = default) => await ExecuteAsync(async () =>
+        {
+            var cnt = await _exams.RegisterBacklogsAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse<BacklogActionResult>.Ok(new BacklogActionResult { AffectedCount = cnt }, $"Registered {cnt} backlog paper(s) for examination.", HttpContext.GetTraceId()));
+        });
+
+    [HttpPost("backlogs/drop")]
+    [Authorize(Roles = "SA,EXC,RG")]
+    public async Task<ActionResult<ApiResponse<BacklogActionResult>>> DropBacklogs([FromBody] List<long> backlogIds, CancellationToken ct = default) => await ExecuteAsync(async () =>
+        {
+            var cnt = await _exams.DropBacklogRegistrationAsync(backlogIds, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse<BacklogActionResult>.Ok(new BacklogActionResult { AffectedCount = cnt }, $"Dropped {cnt} backlog registration(s).", HttpContext.GetTraceId()));
+        });
 }

@@ -11,7 +11,11 @@ public interface IHostelTransportRepository
     Task DeleteHostelAsync(int hostelId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<HostelRoomDto>> ListRoomsAsync(int? hostelId, CancellationToken ct = default);
     Task<int> UpsertRoomAsync(HostelRoomUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task DeleteRoomAsync(int roomId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<HostelOccupancySummaryDto>> GetOccupancySummaryAsync(int? hostelId, CancellationToken ct = default);
+    Task<List<MessMenuDto>> ListMessMenusAsync(int? hostelId, CancellationToken ct = default);
+    Task<int> UpsertMessMenuAsync(MessMenuUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task DeleteMessMenuAsync(int messMenuId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<int> AllocateHostelRoomAsync(HostelAllocateRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<HostelAllocationDto>> ListHostelAllocationsAsync(int? studentId, int? hostelId, bool activeOnly, int userId, string roleCode, CancellationToken ct = default);
     Task VacateHostelAsync(int allocationId, DateTime? vacateDate, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
@@ -19,10 +23,13 @@ public interface IHostelTransportRepository
 
     Task<List<TransportRouteDto>> ListRoutesAsync(CancellationToken ct = default);
     Task<int> UpsertRouteAsync(TransportRouteUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task DeleteRouteAsync(int routeId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<TransportStopDto>> ListStopsAsync(int? routeId, CancellationToken ct = default);
     Task<int> UpsertStopAsync(TransportStopUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task DeleteStopAsync(int stopId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<TransportVehicleDto>> ListVehiclesAsync(CancellationToken ct = default);
     Task<int> UpsertVehicleAsync(TransportVehicleUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task DeleteVehicleAsync(int vehicleId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<int> AllocateTransportRouteAsync(TransportAllocateRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<TransportAllocationDto>> ListTransportAllocationsAsync(int? routeId, int? studentId, bool activeOnly, int userId, string roleCode, CancellationToken ct = default);
     Task VacateTransportAsync(int transportAllocationId, DateTime? vacateDate, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
@@ -145,6 +152,85 @@ public sealed class HostelTransportRepository : IHostelTransportRepository
             ct);
         return (int)(outRoomId.Value ?? 0);
     }
+
+    public Task DeleteRoomAsync(int roomId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _sql.ExecuteNonQueryAsync(
+            StoredProcedures.HstHostelAndRoomManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "DeleteRoom"),
+                SqlHelper.Param("@RoomId", SqlDbType.Int, roomId),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+
+    public async Task<List<MessMenuDto>> ListMessMenusAsync(int? hostelId, CancellationToken ct = default)
+    {
+        var list = new List<MessMenuDto>();
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.HstHostelAndRoomManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "ListMessMenus"),
+                SqlHelper.Param("@HostelId", SqlDbType.Int, hostelId)
+            ],
+            async (r, token) =>
+            {
+                while (await r.ReadAsync(token))
+                {
+                    list.Add(new MessMenuDto
+                    {
+                        MessMenuId = r.GetInt32("MessMenuId"),
+                        HostelId = r.GetInt32OrNull("HostelId"),
+                        HostelName = r.GetString("HostelName"),
+                        MealPlanName = r.GetString("MealPlanName"),
+                        DayOfWeek = r.GetString("DayOfWeek"),
+                        MealType = r.GetString("MealType"),
+                        MenuItems = r.GetString("MenuItems"),
+                        MonthlyFee = r.GetDecimal("MonthlyFee"),
+                        Active = r.GetBoolean("active"),
+                        RowVersion = r.GetBytesOrNull("rowVersion")
+                    });
+                }
+            },
+            ct);
+        return list;
+    }
+
+    public async Task<int> UpsertMessMenuAsync(MessMenuUpsertRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var outId = SqlHelper.InOutParam("@MessMenuId", SqlDbType.Int, request.MessMenuId);
+        await _sql.ExecuteNonQueryAsync(
+            StoredProcedures.HstHostelAndRoomManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "UpsertMessMenu"),
+                SqlHelper.Param("@HostelId", SqlDbType.Int, request.HostelId),
+                outId,
+                SqlHelper.Param("@MealPlanName", SqlDbType.NVarChar, request.MealPlanName),
+                SqlHelper.Param("@DayOfWeek", SqlDbType.VarChar, request.DayOfWeek),
+                SqlHelper.Param("@MealType", SqlDbType.VarChar, request.MealType),
+                SqlHelper.Param("@MenuItems", SqlDbType.NVarChar, request.MenuItems),
+                SqlHelper.Param("@MonthlyFee", SqlDbType.Decimal, request.MonthlyFee),
+                SqlHelper.Param("@RowVer", SqlDbType.Binary, request.RowVersion),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+        return (int)(outId.Value ?? 0);
+    }
+
+    public Task DeleteMessMenuAsync(int messMenuId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _sql.ExecuteNonQueryAsync(
+            StoredProcedures.HstHostelAndRoomManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "DeleteMessMenu"),
+                SqlHelper.Param("@MessMenuId", SqlDbType.Int, messMenuId),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
 
     public async Task<List<HostelOccupancySummaryDto>> GetOccupancySummaryAsync(int? hostelId, CancellationToken ct = default)
     {
@@ -316,6 +402,18 @@ public sealed class HostelTransportRepository : IHostelTransportRepository
         return (int)(outId.Value ?? 0);
     }
 
+    public Task DeleteRouteAsync(int routeId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _sql.ExecuteNonQueryAsync(
+            StoredProcedures.TrnNetworkManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "DeleteRoute"),
+                SqlHelper.Param("@RouteId", SqlDbType.Int, routeId),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+
     public async Task<List<TransportStopDto>> ListStopsAsync(int? routeId, CancellationToken ct = default)
     {
         var list = new List<TransportStopDto>();
@@ -365,6 +463,18 @@ public sealed class HostelTransportRepository : IHostelTransportRepository
         return (int)(outStopId.Value ?? 0);
     }
 
+    public Task DeleteStopAsync(int stopId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _sql.ExecuteNonQueryAsync(
+            StoredProcedures.TrnNetworkManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "DeleteStop"),
+                SqlHelper.Param("@StopId", SqlDbType.Int, stopId),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
+
     public async Task<List<TransportVehicleDto>> ListVehiclesAsync(CancellationToken ct = default)
     {
         var list = new List<TransportVehicleDto>();
@@ -413,6 +523,18 @@ public sealed class HostelTransportRepository : IHostelTransportRepository
             ct);
         return (int)(outVehicleId.Value ?? 0);
     }
+
+    public Task DeleteVehicleAsync(int vehicleId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        _sql.ExecuteNonQueryAsync(
+            StoredProcedures.TrnNetworkManage,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "DeleteVehicle"),
+                SqlHelper.Param("@VehicleId", SqlDbType.Int, vehicleId),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)
+            ],
+            ct);
 
     public async Task<int> AllocateTransportRouteAsync(TransportAllocateRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
     {

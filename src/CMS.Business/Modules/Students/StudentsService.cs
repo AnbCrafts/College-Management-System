@@ -86,6 +86,7 @@ public sealed class StudentsService : IStudentsService
                 ? TabularSpreadsheetHelper.GenerateTempPassword()
                 : request.TempPassword.Trim();
             TabularSpreadsheetHelper.ValidatePasswordStrength(plainTempPwd);
+            request.TempPassword = plainTempPwd;
             tempPwdHash = _hasher?.HashPassword(plainTempPwd)
                 ?? throw new InvalidOperationException("IPasswordHasher is not configured.");
         }
@@ -192,12 +193,12 @@ public sealed class StudentsService : IStudentsService
 
         var rows = await TabularSpreadsheetHelper.ScanAndParseAsync(_scanner, fileName, fileStream, ["FirstName", "Email"], ct);
 
-        var progs = (await _mastersRepo.ListCatalogAsync("Programs", null, new PagedRequest { PageSize = 100 },
-            r => (Id: r.GetInt32("ProgramId"), Code: r.GetString("Code")), ct)).Items;
-        var batches = (await _mastersRepo.ListCatalogAsync("Batches", null, new PagedRequest { PageSize = 100 },
-            r => (Id: r.GetInt32("BatchId"), ProgramId: r.GetInt32("ProgramId"), Name: r.GetString("Name")), ct)).Items;
-        var sections = (await _mastersRepo.ListCatalogAsync("Sections", null, new PagedRequest { PageSize = 100 },
-            r => (Id: r.GetInt32("SectionId"), ProgramId: r.GetInt32("ProgramId"), Sem: r.GetByte("SemesterNo"), Name: r.GetString("Name")), ct)).Items;
+        var progs = await TabularSpreadsheetHelper.LoadAllPagesAsync(p => _mastersRepo.ListCatalogAsync("Programs", null, new PagedRequest { Page = p, PageSize = 100 },
+            r => (Id: r.GetInt32("ProgramId"), Code: r.GetString("Code")), ct), ct: ct);
+        var batches = await TabularSpreadsheetHelper.LoadAllPagesAsync(p => _mastersRepo.ListCatalogAsync("Batches", null, new PagedRequest { Page = p, PageSize = 100 },
+            r => (Id: r.GetInt32("BatchId"), ProgramId: r.GetInt32("ProgramId"), Name: r.GetString("Name")), ct), ct: ct);
+        var sections = await TabularSpreadsheetHelper.LoadAllPagesAsync(p => _mastersRepo.ListCatalogAsync("Sections", null, new PagedRequest { Page = p, PageSize = 100 },
+            r => (Id: r.GetInt32("SectionId"), ProgramId: r.GetInt32("ProgramId"), Sem: r.GetByte("SemesterNo"), Name: r.GetString("Name")), ct), ct: ct);
 
         var result = new StudentBulkImportResult
         {
@@ -305,6 +306,7 @@ public sealed class StudentsService : IStudentsService
 
                 var plainPwd = string.IsNullOrWhiteSpace(req.TempPassword) ? TabularSpreadsheetHelper.GenerateTempPassword() : req.TempPassword.Trim();
                 TabularSpreadsheetHelper.ValidatePasswordStrength(plainPwd);
+                req.TempPassword = plainPwd;
                 var hash = _hasher.HashPassword(plainPwd);
 
                 var (studentId, enrolmentNo) = await _repo.CreateStudentAsync(req, hash, userId, actingUserName, correlationId, ct);

@@ -106,3 +106,49 @@ public sealed class BiometricSyncLogDto
     public string? ErrorSummary { get; set; }
     public DateTime SyncedOn { get; set; }
 }
+
+public sealed class AttendanceSessionListItemDto
+{
+    public long SessionId { get; set; }
+    public DateTime SessionDate { get; set; }
+    public int SectionId { get; set; }
+    public string SectionName { get; set; } = string.Empty;
+    public string ProgramCode { get; set; } = string.Empty;
+    public byte SemesterNo { get; set; }
+    public int CourseId { get; set; }
+    public string CourseCode { get; set; } = string.Empty;
+    public string CourseName { get; set; } = string.Empty;
+    public int PeriodId { get; set; }
+    public int PeriodNo { get; set; }
+    public string StartTime { get; set; } = string.Empty;
+    public string EndTime { get; set; } = string.Empty;
+    public bool IsLocked { get; set; }
+    public string MarkedByName { get; set; } = string.Empty;
+    public int PresentCount { get; set; }
+    public int AbsentCount { get; set; }
+    public int LateCount { get; set; }
+    public int OdCount { get; set; }
+    public int TotalMarked { get; set; }
+}
+
+public sealed class AttendanceSessionDetailRowDto
+{
+    public int StudentId { get; set; }
+    public string EnrolmentNo { get; set; } = string.Empty;
+    public string? RollNo { get; set; }
+    public string StudentName { get; set; } = string.Empty;
+    public string Status { get; set; } = "P";
+    public string? Remarks { get; set; }
+}
+
+public sealed class AttendanceSessionGridDto
+{
+    public long SessionId { get; set; }
+    public DateTime SessionDate { get; set; }
+    public string CourseCode { get; set; } = string.Empty;
+    public string CourseName { get; set; } = string.Empty;
+    public string SectionName { get; set; } = string.Empty;
+    public int PeriodNo { get; set; }
+    public bool IsLocked { get; set; }
+    public List<AttendanceSessionDetailRowDto> Details { get; set; } = [];
+}

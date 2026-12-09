@@ -40,6 +40,7 @@ public sealed class BookUpsertRequest
     public string Category { get; set; } = "Computer Science";
     public string? Edition { get; set; }
     public string Type { get; set; } = "Book";
+    public byte[]? RowVersion { get; set; }
 }
 
 public sealed class BookCopyUpsertRequest

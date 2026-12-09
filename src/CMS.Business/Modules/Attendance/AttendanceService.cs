@@ -13,6 +13,8 @@ public interface IAttendanceService
     Task DecideEditRequestAsync(int requestId, DecideEditRequestDto request, int userId, string roleCode, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<BiometricSyncLogDto> SyncBiometricBatchAsync(BiometricSyncBatchRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<BiometricSyncLogDto>> ListBiometricSyncLogsAsync(int userId, string roleCode, CancellationToken ct = default);
+    Task<PagedResult<AttendanceSessionListItemDto>> ListSessionsAsync(int? sectionId, int? courseId, DateTime? sessionDate, PagedRequest paging, int userId, string roleCode, CancellationToken ct = default);
+    Task<AttendanceSessionGridDto?> GetSessionGridAsync(long sessionId, int userId, string roleCode, CancellationToken ct = default);
 }
 
 public sealed class AttendanceService : IAttendanceService
@@ -63,4 +65,12 @@ public sealed class AttendanceService : IAttendanceService
     public Task<List<BiometricSyncLogDto>> ListBiometricSyncLogsAsync(
         int userId, string roleCode, CancellationToken ct = default) =>
         _repo.ListBiometricSyncLogsAsync(userId, roleCode, ct);
+
+    public Task<PagedResult<AttendanceSessionListItemDto>> ListSessionsAsync(
+        int? sectionId, int? courseId, DateTime? sessionDate, PagedRequest paging, int userId, string roleCode, CancellationToken ct = default) =>
+        _repo.ListSessionsAsync(sectionId, courseId, sessionDate, paging, userId, roleCode, ct);
+
+    public Task<AttendanceSessionGridDto?> GetSessionGridAsync(
+        long sessionId, int userId, string roleCode, CancellationToken ct = default) =>
+        _repo.GetSessionGridAsync(sessionId, userId, roleCode, ct);
 }

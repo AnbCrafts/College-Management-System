@@ -556,6 +556,7 @@ CREATE OR ALTER PROCEDURE CMS.usp_ADM_Application_ConfirmToStudent
     @BatchId                 INT,
     @SectionId               INT,
     @StudentTempPasswordHash NVARCHAR(255) = NULL,
+    @TempPasswordPlain       NVARCHAR(255) = NULL,
     @RequestingUserId        INT,
     @ActingUserName          NVARCHAR(100) = N'anb',
     @CorrelationId           UNIQUEIDENTIFIER = NULL,
@@ -713,14 +714,14 @@ BEGIN
         BEGIN
             INSERT INTO CMS.Users (
                 TenantId,
-                UserName, Email, PasswordHash, MustChangePassword, IsActive,
+                UserName, Email, PasswordHash, IssuedTempPassword, MustChangePassword, IsActive,
                 LinkedEntityType, LinkedEntityId, createdBy, createdAt, logs, correlationId
             )
             VALUES (
                 @TenantId,
                 @EnrolmentNo,
                 CASE WHEN EXISTS (SELECT 1 FROM CMS.Users WHERE Email = @Email AND isDeleted = 0) THEN NULL ELSE @Email END,
-                @StudentTempPasswordHash, 1, 1,
+                @StudentTempPasswordHash, NULLIF(@TempPasswordPlain, N''), 0, 1,
                 'Student', @StudentId, @ActingUserName, @Now, N'Student portal account auto-provisioned', @CorrelationId
             );
             SET @NewUserId = SCOPE_IDENTITY();

@@ -17,6 +17,8 @@ public interface IAdmissionsRepository
     Task<List<MeritListHeaderDto>> ListMeritListsAsync(int? programId, int? academicYearId, CancellationToken ct = default);
     Task<MeritListDetailDto?> GetMeritListDetailAsync(int meritListId, CancellationToken ct = default);
     Task<ConfirmAdmissionResponse> ConfirmToStudentAsync(int applicationId, int batchId, int sectionId, string? tempPwdHash, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<ConfirmAdmissionResponse> ConfirmToStudentAsync(int applicationId, int batchId, int sectionId, string? tempPwdHash, string? tempPwdPlain, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        ConfirmToStudentAsync(applicationId, batchId, sectionId, tempPwdHash, userId, actingUserName, correlationId, ct);
 }
 
 public sealed class AdmissionsRepository : IAdmissionsRepository
@@ -370,8 +372,13 @@ public sealed class AdmissionsRepository : IAdmissionsRepository
         return dto;
     }
 
-    public async Task<ConfirmAdmissionResponse> ConfirmToStudentAsync(
+    public Task<ConfirmAdmissionResponse> ConfirmToStudentAsync(
         int applicationId, int batchId, int sectionId, string? tempPwdHash,
+        int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        ConfirmToStudentAsync(applicationId, batchId, sectionId, tempPwdHash, null, userId, actingUserName, correlationId, ct);
+
+    public async Task<ConfirmAdmissionResponse> ConfirmToStudentAsync(
+        int applicationId, int batchId, int sectionId, string? tempPwdHash, string? tempPwdPlain,
         int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
     {
         var outStudentId = SqlHelper.OutputParam("@StudentId", SqlDbType.Int);
@@ -384,6 +391,7 @@ public sealed class AdmissionsRepository : IAdmissionsRepository
                 SqlHelper.Param("@BatchId", SqlDbType.Int, batchId),
                 SqlHelper.Param("@SectionId", SqlDbType.Int, sectionId),
                 SqlHelper.Param("@StudentTempPasswordHash", SqlDbType.NVarChar, tempPwdHash),
+                SqlHelper.Param("@TempPasswordPlain", SqlDbType.NVarChar, tempPwdPlain),
                 SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
                 SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
                 SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId),

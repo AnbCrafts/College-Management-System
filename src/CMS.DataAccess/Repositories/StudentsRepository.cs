@@ -252,6 +252,7 @@ public sealed class StudentsRepository : IStudentsRepository
                 SqlHelper.Param("@MaxAllowedBacklogs", SqlDbType.Int, request.MaxAllowedBacklogs),
                 SqlHelper.Param("@RequireClearDues", SqlDbType.Bit, request.RequireClearDues),
                 SqlHelper.Param("@PreviewOnly", SqlDbType.Bit, request.PreviewOnly),
+                SqlHelper.Param("@AllowEarlyCompletion", SqlDbType.Bit, request.AllowEarlyCompletion),
                 SqlHelper.Param("@Remarks", SqlDbType.NVarChar, request.Remarks),
                 SqlHelper.TvpParam("@StudentIds", "CMS.IdListType", TvpBuilder.CreateIdList(request.StudentIds)),
                 SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
@@ -331,6 +332,7 @@ public sealed class StudentsRepository : IStudentsRepository
                 SqlHelper.Param("@CreatePortalLogin", SqlDbType.Bit, request.CreatePortalLogin),
                 SqlHelper.Param("@PortalUserName", SqlDbType.NVarChar, request.PortalUserName),
                 SqlHelper.Param("@StudentTempPasswordHash", SqlDbType.NVarChar, tempPasswordHash),
+                SqlHelper.Param("@TempPasswordPlain", SqlDbType.NVarChar, request.CreatePortalLogin ? request.TempPassword : null),
                 SqlHelper.Param("@RequestingUserId", SqlDbType.Int, requestingUserId),
                 SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
                 SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId)

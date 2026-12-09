@@ -5,8 +5,23 @@
     var payments = (PagedResult<PaymentRegisterItemDto>)(ViewBag.Payments ?? new PagedResult<PaymentRegisterItemDto>());
     var refunds = (List<RefundDto>)(ViewBag.Refunds ?? new List<RefundDto>());
     var dues = ViewBag.StudentDues as StudentDuesSummaryDto;
+    var studentAllDemands = ViewBag.StudentAllDemands as List<StudentFeeDemandItemDto> ?? [];
+    var studentPayments = ViewBag.StudentPayments as PagedResult<PaymentRegisterItemDto>;
+    var demandsPage = (PagedResult<StudentFeeDemandItemDto>)(ViewBag.DemandsPage ?? new PagedResult<StudentFeeDemandItemDto>());
     var feeStudents = ViewBag.Students as List<StudentListItemDto> ?? [];
     int? selectedStudentId = ViewBag.StudentId as int?;
+    var heads = ViewBag.Heads as List<FeeHeadDto> ?? [];
+    var structures = ViewBag.Structures as List<FeeStructureDto> ?? [];
+    var detail = ViewBag.StructureDetail as FeeStructureWithDetailsDto;
+    var concessions = ViewBag.Concessions as List<ConcessionDto> ?? [];
+    var lateRules = ViewBag.LateRules as List<LateFeeRuleDto> ?? [];
+    var daily = ViewBag.DailyReport as List<DailyCollectionReportRow> ?? [];
+    var headWise = ViewBag.HeadWiseReport as List<HeadWiseReportRow> ?? [];
+    var defaulters = ViewBag.Defaulters as List<DefaulterReportRow> ?? [];
+    var progs = ViewBag.Programs as List<CMS.Models.Masters.ProgramDto> ?? [];
+    var years = ViewBag.Years as List<CMS.Models.Masters.AcademicYearDto> ?? [];
+    var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId;
+    var selectedStudent = selectedStudentId.HasValue ? feeStudents.FirstOrDefault(s => s.StudentId == selectedStudentId.Value) : null;
 }
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -16,9 +31,13 @@
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
     <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end">
-        <div class="min-w-[280px]">
-            <label class="block text-xs font-semibold mb-1">Student for Counter POS *</label>
-            <select name="studentId" class="cms-select w-80" required>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Filter Student List</label>
+            <input id="cmsFeeStudentSearch" type="text" placeholder="Type name or enrolment..." class="cms-input w-56" oninput="cmsFilterFeeStudents(this.value)" />
+        </div>
+        <div class="min-w-[280px] flex-1">
+            <label class="block text-xs font-semibold mb-1">Student for Counter POS, History &amp; Individual Fee (@feeStudents.Count) *</label>
+            <select id="cmsFeeStudentSelect" name="studentId" class="cms-select w-full" required>
                 <option value="">-- Select Student --</option>
                 @foreach (var s in feeStudents)
                 {
@@ -26,65 +45,200 @@
                 }
             </select>
         </div>
-        <button type="submit" class="cms-btn-primary">Load Student Dues</button>
+        <button type="submit" class="cms-btn-primary">Load Student Ledger</button>
     </form>
 
-    @if (dues != null)
+    @if (selectedStudentId.HasValue)
     {
-        <div class="cms-card p-5 space-y-3">
-            <div class="flex justify-between items-center">
-                <h2 class="text-base font-semibold">Outstanding Demands (Balance: ₹@dues.Totals.TotalBalanceDue.ToString("N2"))</h2>
+        <div class="cms-card p-5 space-y-5">
+            <div class="flex flex-wrap justify-between items-center gap-3 border-b pb-3" style="border-color: var(--cms-border);">
+                <div>
+                    <h2 class="text-base font-semibold">
+                        @(selectedStudent != null ? $"{selectedStudent.EnrolmentNo} — {selectedStudent.FirstName} {selectedStudent.LastName} ({selectedStudent.ProgramCode} Sem {selectedStudent.CurrentSemesterNo})" : $"Student #{selectedStudentId}")
+                    </h2>
+                    @if (dues != null)
+                    {
+                        <div class="text-xs text-[var(--cms-text-muted)] mt-0.5">
+                            Gross: ₹@dues.Totals.TotalGross.ToString("N2") · Concession: ₹@dues.Totals.TotalConcession.ToString("N2") · Late Fee: ₹@dues.Totals.TotalLateFee.ToString("N2") · Paid: ₹@dues.Totals.TotalPaid.ToString("N2")
+                        </div>
+                    }
+                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-bold" style="background: @((dues?.Totals.TotalBalanceDue ?? 0) > 0 ? "var(--cms-error-soft)" : "var(--cms-success-soft)"); color: @((dues?.Totals.TotalBalanceDue ?? 0) > 0 ? "var(--cms-error)" : "var(--cms-success)");">
+                    Balance Due: ₹@((dues?.Totals.TotalBalanceDue ?? 0).ToString("N2"))
+                </span>
             </div>
-            @foreach (var d in dues.Items.Where(x => x.BalanceDue > 0))
+
+            @if (dues != null && dues.Items.Any(x => x.BalanceDue > 0))
             {
-                <form asp-action="CollectCounter" method="post" class="p-3 rounded border flex flex-wrap items-center justify-between gap-3 text-sm" style="border-color: var(--cms-border);">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="studentId" value="@ViewBag.StudentId" />
-                    <input type="hidden" name="demandId" value="@d.DemandId" />
-                    <div><strong>@d.FeeHeadName</strong> (@d.Term) · Due: @d.DueDate.ToString("dd-MMM-yyyy")</div>
-                    <div class="flex items-center gap-2">
-                        <input name="amount" type="number" step="0.01" value="@d.BalanceDue" class="cms-input w-32 tabular-nums" />
-                        <select name="paymentMode" class="cms-select w-28"><option>Cash</option><option>Cheque</option><option>DD</option></select>
-                        <button type="submit" class="cms-btn-primary !h-9">Collect</button>
-                    </div>
-                </form>
+                <div class="space-y-2">
+                    <div class="text-xs font-semibold uppercase tracking-wide text-[var(--cms-text-muted)]">Collect Counter Payment (Pending Demands)</div>
+                    @foreach (var d in dues.Items.Where(x => x.BalanceDue > 0))
+                    {
+                        <form asp-action="CollectCounter" method="post" class="p-3 rounded border flex flex-wrap items-center justify-between gap-3 text-sm" style="border-color: var(--cms-border);">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="studentId" value="@selectedStudentId.Value" />
+                            <input type="hidden" name="demandId" value="@d.DemandId" />
+                            <div><strong>@d.FeeHeadName</strong> <span class="text-xs text-[var(--cms-text-muted)]">(@d.SourceType · Sem @d.Term)</span> · Due: @d.DueDate.ToString("dd-MMM-yyyy")</div>
+                            <div class="flex items-center gap-2">
+                                <input name="amount" type="number" step="0.01" min="0.01" value="@d.BalanceDue" class="cms-input w-32 tabular-nums" />
+                                <select name="paymentMode" class="cms-select w-28"><option>Cash</option><option>Cheque</option><option>DD</option><option>UPI</option></select>
+                                <button type="submit" class="cms-btn-primary !h-9">Collect</button>
+                            </div>
+                        </form>
+                    }
+                </div>
             }
+
+            @if (heads.Any() && activeYearId.HasValue)
+            {
+                <div class="p-4 rounded border space-y-2" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                    <div class="text-xs font-semibold uppercase tracking-wide">Add Individual Fee Demand for This Student</div>
+                    <form asp-action="AddStudentDemand" method="post" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs items-end">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="studentId" value="@selectedStudentId.Value" />
+                        <div>
+                            <label class="block mb-1 font-semibold">Fee Head</label>
+                            <select name="feeHeadId" class="cms-select" required>@foreach (var h in heads) { <option value="@h.FeeHeadId">@h.Code — @h.Name</option> }</select>
+                        </div>
+                        <div>
+                            <label class="block mb-1 font-semibold">Academic Year</label>
+                            <select name="academicYearId" class="cms-select" required>@foreach (var y in years) { <option value="@y.AcademicYearId" selected="@(y.AcademicYearId == activeYearId.Value)">@y.Name</option> }</select>
+                        </div>
+                        <div>
+                            <label class="block mb-1 font-semibold">Term / Sem</label>
+                            <select name="term" class="cms-select">@for (byte t = 1; t <= 8; t++) { <option value="@t" selected="@(selectedStudent != null && t == selectedStudent.CurrentSemesterNo)">Sem @t</option> }</select>
+                        </div>
+                        <div>
+                            <label class="block mb-1 font-semibold">Type</label>
+                            <select name="sourceType" class="cms-select"><option value="Misc">Misc</option><option value="FeeStructure">Tuition / Term</option><option value="LibraryFine">LibraryFine</option><option value="HostelMess">HostelMess</option><option value="Transport">Transport</option><option value="LateFee">LateFee</option></select>
+                        </div>
+                        <div>
+                            <label class="block mb-1 font-semibold">Amount (₹)</label>
+                            <input name="amount" type="number" step="0.01" min="1" placeholder="Amount" class="cms-input" required />
+                        </div>
+                        <div>
+                            <label class="block mb-1 font-semibold">Due Date</label>
+                            <input name="dueDate" type="date" value="@DateTime.Today.AddDays(15).ToString("yyyy-MM-dd")" class="cms-input" required />
+                        </div>
+                        <div class="sm:col-span-4">
+                            <input name="remarks" placeholder="Optional remarks (e.g. Exam form fee / Lab breakage)" class="cms-input" />
+                        </div>
+                        <div class="sm:col-span-2 flex justify-end">
+                            <button type="submit" class="cms-btn-primary w-full">Add Individual Fee Demand</button>
+                        </div>
+                    </form>
+                </div>
+            }
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="border rounded overflow-hidden" style="border-color: var(--cms-border);">
+                    <div class="px-4 py-2.5 border-b font-semibold text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">Student Fee Ledger (@studentAllDemands.Count)</div>
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead><tr class="border-b" style="border-color: var(--cms-border);"><th class="px-3 py-2">Head · Term</th><th class="px-3 py-2">Status</th><th class="px-3 py-2 text-right">Amount</th><th class="px-3 py-2 text-right">Paid</th><th class="px-3 py-2 text-right">Due</th></tr></thead>
+                        <tbody class="divide-y" style="border-color: var(--cms-border);">
+                            @if (!studentAllDemands.Any()) { <tr><td colspan="5" class="px-3 py-3 text-[var(--cms-text-muted)]">No demands created for this student yet.</td></tr> }
+                            @foreach (var d in studentAllDemands)
+                            {
+                                <tr>
+                                    <td class="px-3 py-2"><strong>@d.FeeHeadName</strong> <span class="text-[var(--cms-text-muted)]">(Sem @d.Term · @d.SourceType)</span></td>
+                                    <td class="px-3 py-2">@d.Status</td>
+                                    <td class="px-3 py-2 text-right tabular-nums">₹@d.Amount.ToString("N2")</td>
+                                    <td class="px-3 py-2 text-right tabular-nums">₹@d.PaidAmount.ToString("N2")</td>
+                                    <td class="px-3 py-2 text-right tabular-nums font-semibold">₹@d.BalanceDue.ToString("N2")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="border rounded overflow-hidden" style="border-color: var(--cms-border);">
+                    <div class="px-4 py-2.5 border-b font-semibold text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">Student Payment History (@(studentPayments?.TotalCount ?? 0))</div>
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead><tr class="border-b" style="border-color: var(--cms-border);"><th class="px-3 py-2">Receipt</th><th class="px-3 py-2">Date</th><th class="px-3 py-2">Mode</th><th class="px-3 py-2 text-right">Amount</th><th class="px-3 py-2 text-right">Action</th></tr></thead>
+                        <tbody class="divide-y" style="border-color: var(--cms-border);">
+                            @if (studentPayments == null || !studentPayments.Items.Any()) { <tr><td colspan="5" class="px-3 py-3 text-[var(--cms-text-muted)]">No payment history recorded for this student yet.</td></tr> }
+                            @if (studentPayments != null)
+                            {
+                                @foreach (var sp in studentPayments.Items)
+                                {
+                                    <tr>
+                                        <td class="px-3 py-2 cms-mono font-semibold">@sp.ReceiptNo</td>
+                                        <td class="px-3 py-2">@sp.PaymentDate.ToString("dd-MMM-yyyy")</td>
+                                        <td class="px-3 py-2">@sp.Mode (@sp.Status)</td>
+                                        <td class="px-3 py-2 text-right tabular-nums font-semibold">₹@sp.TotalAmount.ToString("N2")</td>
+                                        <td class="px-3 py-2 text-right"><a asp-action="Receipt" asp-route-id="@sp.PaymentId" class="underline font-semibold">Receipt</a></td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                    @if (studentPayments != null && studentPayments.TotalCount > studentPayments.PageSize)
+                    {
+                        var stPayTotalPages = Math.Max(1, (int)Math.Ceiling((double)studentPayments.TotalCount / studentPayments.PageSize));
+                        <div class="flex items-center justify-between px-3 py-2 border-t text-xs" style="border-color: var(--cms-border);">
+                            <span>Page @studentPayments.Page / @stPayTotalPages</span>
+                            <div class="flex gap-1.5">
+                                @if (studentPayments.Page > 1) { <a href="@Url.Action("Index", new { studentId = selectedStudentId, structureId = detail?.Header.FeeStructureId, page = payments.Page, demandsPage = demandsPage.Page, studentPayPage = studentPayments.Page - 1 })" class="cms-btn-secondary !h-7 !px-2 !text-xs">Prev</a> }
+                                @if (studentPayments.Page < stPayTotalPages) { <a href="@Url.Action("Index", new { studentId = selectedStudentId, structureId = detail?.Header.FeeStructureId, page = payments.Page, demandsPage = demandsPage.Page, studentPayPage = studentPayments.Page + 1 })" class="cms-btn-secondary !h-7 !px-2 !text-xs">Next</a> }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
         </div>
     }
 
     <div class="cms-card overflow-hidden">
         <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">Recent Payments Register (@payments.TotalCount) · Refunds (@refunds.Count)</div>
         <table class="w-full text-left border-collapse text-sm">
-            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-2">Receipt</th><th class="px-4 py-2">Student</th><th class="px-4 py-2">Mode</th><th class="px-4 py-2 text-right">Amount</th></tr></thead>
+            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-2">Receipt</th><th class="px-4 py-2">Student</th><th class="px-4 py-2">Date</th><th class="px-4 py-2">Mode</th><th class="px-4 py-2 text-right">Amount</th><th class="px-4 py-2 text-right">View</th></tr></thead>
             <tbody class="divide-y" style="border-color: var(--cms-border);">
                 @foreach (var p in payments.Items)
                 {
                     <tr>
                         <td class="px-4 py-2.5 cms-mono text-xs font-semibold">@p.ReceiptNo</td>
                         <td class="px-4 py-2.5">@p.PayerName <span class="cms-mono text-xs text-[var(--cms-text-muted)]">(@p.EnrolmentNo)</span></td>
+                        <td class="px-4 py-2.5 text-xs">@p.PaymentDate.ToString("dd-MMM-yyyy")</td>
                         <td class="px-4 py-2.5 text-xs">@p.Mode</td>
                         <td class="px-4 py-2.5 text-right tabular-nums font-semibold">₹@p.TotalAmount.ToString("N2")</td>
+                        <td class="px-4 py-2.5 text-right text-xs"><a asp-action="Receipt" asp-route-id="@p.PaymentId" class="underline font-semibold">Receipt</a></td>
                     </tr>
                 }
             </tbody>
         </table>
+        @await Html.PartialAsync("_Pagination", (payments.Page, payments.PageSize, payments.TotalCount, Url.Action("Index", new { studentId = selectedStudentId, structureId = detail?.Header.FeeStructureId, demandsPage = demandsPage.Page, studentPayPage = studentPayments?.Page ?? 1 }) ?? "/Finance/Fees"))
+    </div>
+
+    <div class="cms-card overflow-hidden">
+        <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">All Fee Demands Register (@demandsPage.TotalCount)</div>
+        <table class="w-full text-left border-collapse text-sm">
+            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-2">Student</th><th class="px-4 py-2">Fee Head · Term</th><th class="px-4 py-2">Status</th><th class="px-4 py-2 text-right">Amount</th><th class="px-4 py-2 text-right">Balance</th></tr></thead>
+            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                @foreach (var d in demandsPage.Items)
+                {
+                    <tr>
+                        <td class="px-4 py-2 text-xs"><a href="@Url.Action("Index", new { studentId = d.StudentId })" class="underline font-semibold">@d.StudentName</a> <span class="cms-mono text-[var(--cms-text-muted)]">(@d.EnrolmentNo)</span></td>
+                        <td class="px-4 py-2 text-xs">@d.FeeHeadName · Sem @d.Term (@d.SourceType)</td>
+                        <td class="px-4 py-2 text-xs">@d.Status</td>
+                        <td class="px-4 py-2 text-right tabular-nums text-xs">₹@d.Amount.ToString("N2")</td>
+                        <td class="px-4 py-2 text-right tabular-nums text-xs font-semibold">₹@d.BalanceDue.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (demandsPage.TotalCount > demandsPage.PageSize)
+        {
+            var demTotalPages = Math.Max(1, (int)Math.Ceiling((double)demandsPage.TotalCount / demandsPage.PageSize));
+            <div class="flex items-center justify-between px-4 py-3 border-t text-xs" style="border-color: var(--cms-border);">
+                <span class="text-[var(--cms-text-muted)]">Page @demandsPage.Page of @demTotalPages (@demandsPage.TotalCount demands)</span>
+                <div class="flex gap-1.5">
+                    @if (demandsPage.Page > 1) { <a href="@Url.Action("Index", new { studentId = selectedStudentId, structureId = detail?.Header.FeeStructureId, page = payments.Page, demandsPage = demandsPage.Page - 1, studentPayPage = studentPayments?.Page ?? 1 })" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Previous</a> }
+                    @if (demandsPage.Page < demTotalPages) { <a href="@Url.Action("Index", new { studentId = selectedStudentId, structureId = detail?.Header.FeeStructureId, page = payments.Page, demandsPage = demandsPage.Page + 1, studentPayPage = studentPayments?.Page ?? 1 })" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Next</a> }
+                </div>
+            </div>
+        }
     </div>
 </div>
-
-@{
-    var heads = ViewBag.Heads as List<FeeHeadDto> ?? [];
-    var structures = ViewBag.Structures as List<FeeStructureDto> ?? [];
-    var detail = ViewBag.StructureDetail as FeeStructureWithDetailsDto;
-    var demands = ViewBag.Demands as List<StudentFeeDemandItemDto> ?? [];
-    var concessions = ViewBag.Concessions as List<ConcessionDto> ?? [];
-    var lateRules = ViewBag.LateRules as List<LateFeeRuleDto> ?? [];
-    var daily = ViewBag.DailyReport as List<DailyCollectionReportRow> ?? [];
-    var headWise = ViewBag.HeadWiseReport as List<HeadWiseReportRow> ?? [];
-    var defaulters = ViewBag.Defaulters as List<DefaulterReportRow> ?? [];
-    var progs = ViewBag.Programs as List<CMS.Models.Masters.ProgramDto> ?? [];
-    var years = ViewBag.Years as List<CMS.Models.Masters.AcademicYearDto> ?? [];
-    var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId;
-}
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-6">
     <div class="cms-card p-5 space-y-3 text-xs">
         <h2 class="text-base font-semibold">Fee Heads (@heads.Count) &amp; Structures (@structures.Count)</h2>
@@ -96,20 +250,22 @@
         </form>
         @if (activeYearId.HasValue && progs.Any())
         {
-            <form asp-action="SaveStructure" method="post" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <form asp-action="SaveStructure" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="academicYearId" value="@activeYearId.Value" />
                 <select name="programId" class="cms-select" required>@foreach (var pr in progs) { <option value="@pr.ProgramId">@pr.Code — @pr.Name</option> }</select>
-                <input name="name" placeholder="Structure Name (e.g. B.Tech Sem 1)" class="cms-input sm:col-span-2" required />
+                <select name="yearNo" class="cms-select">@for (byte yno = 1; yno <= 4; yno++) { <option value="@yno">Year @yno</option> }</select>
+                <input name="name" placeholder="Structure Name (e.g. B.Tech Year 1)" class="cms-input sm:col-span-2" required />
                 <button type="submit" class="cms-btn-secondary">Add Structure</button>
             </form>
         }
         @if (structures.Any() && heads.Any())
         {
-            <form asp-action="SaveStructureDetail" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <form asp-action="SaveStructureDetail" method="post" class="grid grid-cols-2 sm:grid-cols-6 gap-2">
                 @Html.AntiForgeryToken()
                 <select name="feeStructureId" class="cms-select" required>@foreach (var st in structures) { <option value="@st.FeeStructureId" selected="@(detail?.Header.FeeStructureId == st.FeeStructureId)">@st.Name</option> }</select>
                 <select name="feeHeadId" class="cms-select" required>@foreach (var h in heads) { <option value="@h.FeeHeadId">@h.Code — @h.Name</option> }</select>
+                <select name="term" class="cms-select">@for (byte t = 1; t <= 8; t++) { <option value="@t">Term @t</option> }</select>
                 <input name="amount" type="number" step="0.01" min="1" placeholder="Amount" class="cms-input" required />
                 <input name="dueDate" type="date" value="@DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")" class="cms-input" required />
                 <button type="submit" class="cms-btn-secondary">Add Fee Line</button>
@@ -117,11 +273,12 @@
         }
         @if (activeYearId.HasValue && progs.Any())
         {
-            <form asp-action="GenerateDemands" method="post" class="flex gap-2">
+            <form asp-action="GenerateDemands" method="post" class="flex flex-wrap gap-2">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="academicYearId" value="@activeYearId.Value" />
                 <select name="programId" class="cms-select flex-1">@foreach (var pr in progs) { <option value="@pr.ProgramId">@pr.Code — @pr.Name</option> }</select>
-                <button type="submit" class="cms-btn-secondary">Generate Term 1 Demands</button>
+                <select name="term" class="cms-select w-28">@for (byte t = 1; t <= 8; t++) { <option value="@t">Term @t</option> }</select>
+                <button type="submit" class="cms-btn-secondary">Generate Batch Demands</button>
             </form>
         }
         <form asp-action="ExportTally" method="post" class="flex gap-2">
@@ -133,7 +290,7 @@
     </div>
 
     <div class="cms-card p-5 space-y-2 text-xs">
-        <h2 class="text-base font-semibold">Finance Summary (Demands: @demands.Count · Concessions: @concessions.Count · Defaulters: @defaulters.Count)</h2>
+        <h2 class="text-base font-semibold">Finance Summary (Demands: @demandsPage.TotalCount · Concessions: @concessions.Count · Defaulters: @defaulters.Count)</h2>
         <div>Daily Collection Rows: <strong>@daily.Count</strong> · Head-Wise Rows: <strong>@headWise.Count</strong> · Late Rules: <strong>@lateRules.Count</strong></div>
         @foreach (var r in refunds.Where(x => x.Status == "Pending"))
         {
@@ -144,3 +301,15 @@
         }
     </div>
 </div>
+<script>
+function cmsFilterFeeStudents(q) {
+    var sel = document.getElementById('cmsFeeStudentSelect');
+    if (!sel) return;
+    var term = (q || '').toLowerCase();
+    for (var i = 0; i < sel.options.length; i++) {
+        var opt = sel.options[i];
+        if (!opt.value) { opt.hidden = false; continue; }
+        opt.hidden = term.length > 0 && opt.text.toLowerCase().indexOf(term) === -1;
+    }
+}
+</script>

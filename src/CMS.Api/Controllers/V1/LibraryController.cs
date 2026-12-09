@@ -155,4 +155,32 @@ public sealed class LibraryController : CmsApiControllerBase
             await _lib.CancelReservationAsync(id, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
             return Ok(ApiResponse.Ok("Reservation cancelled.", HttpContext.GetTraceId()));
         });
+
+    [HttpGet("bulk-template")]
+    [Authorize(Roles = "SA,LIB")]
+    public IActionResult DownloadBulkTemplate([FromQuery] string entity = "books", [FromQuery] string format = "csv")
+    {
+        var (bytes, contentType, fileName) = _lib.BuildBulkTemplate(entity, format);
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(bytes, contentType, fileName);
+    }
+
+    [HttpPost("bulk-import")]
+    [Authorize(Roles = "SA,LIB")]
+    [RequestSizeLimit(5_242_880)]
+    public async Task<ActionResult<ApiResponse<EntityBulkImportResult>>> BulkImport(
+        IFormFile file,
+        [FromQuery] string entity = "books",
+        CancellationToken ct = default) => await ExecuteAsync(async () =>
+        {
+            if (file is null || file.Length <= 0)
+                throw DomainException.Validation("A non-empty CSV or Excel (.xlsx) file is required.", "FILE_EMPTY");
+
+            await using var stream = file.OpenReadStream();
+            var res = await _lib.BulkImportAsync(entity, file.FileName, stream, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Ok(ApiResponse<EntityBulkImportResult>.Ok(
+                res,
+                $"Library bulk import finished for {res.Entity}: {res.AddedCount} added, {res.SkippedCount} skipped.",
+                HttpContext.GetTraceId()));
+        });
 }

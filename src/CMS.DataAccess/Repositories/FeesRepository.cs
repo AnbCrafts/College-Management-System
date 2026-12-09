@@ -16,6 +16,8 @@ public interface IFeesRepository
     Task DeleteStructureDetailAsync(int feeStructureDetailId, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
 
     Task<int> GenerateDemandsAsync(GenerateFeeDemandsRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
+    Task<long> CreateManualDemandAsync(CreateManualFeeDemandRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default) =>
+        Task.FromResult(0L);
     Task<StudentDuesSummaryDto> GetStudentDuesAsync(int? studentId, int userId, string roleCode, CancellationToken ct = default);
     Task<PagedResult<StudentFeeDemandItemDto>> SearchDemandsAsync(int? academicYearId, int? programId, int? studentId, string? status, PagedRequest paging, int userId, string roleCode, CancellationToken ct = default);
 
@@ -227,6 +229,29 @@ public sealed class FeesRepository : IFeesRepository
             ],
             ct);
         return outCount.Value is null or DBNull ? 0 : (int)outCount.Value;
+    }
+
+    public async Task<long> CreateManualDemandAsync(CreateManualFeeDemandRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default)
+    {
+        var outDemandId = SqlHelper.OutputParam("@DemandId", SqlDbType.BigInt);
+        await _sql.ExecuteNonQueryAsync(
+            StoredProcedures.FeeDemandCreateManual,
+            [
+                SqlHelper.Param("@StudentId", SqlDbType.Int, request.StudentId),
+                SqlHelper.Param("@FeeHeadId", SqlDbType.Int, request.FeeHeadId),
+                SqlHelper.Param("@AcademicYearId", SqlDbType.Int, request.AcademicYearId),
+                SqlHelper.Param("@Term", SqlDbType.TinyInt, request.Term),
+                SqlHelper.Param("@Amount", SqlDbType.Decimal, request.Amount),
+                SqlHelper.Param("@DueDate", SqlDbType.Date, request.DueDate.Date),
+                SqlHelper.Param("@SourceType", SqlDbType.VarChar, request.SourceType),
+                SqlHelper.Param("@Remarks", SqlDbType.NVarChar, request.Remarks),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),
+                SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId),
+                outDemandId
+            ],
+            ct);
+        return outDemandId.Value is null or DBNull ? 0L : (long)outDemandId.Value;
     }
 
     public async Task<StudentDuesSummaryDto> GetStudentDuesAsync(int? studentId, int userId, string roleCode, CancellationToken ct = default)

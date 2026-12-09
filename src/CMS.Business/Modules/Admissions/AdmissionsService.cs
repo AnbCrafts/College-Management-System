@@ -136,6 +136,6 @@ public sealed class AdmissionsService : IAdmissionsService
     {
         var tempPwd = string.IsNullOrWhiteSpace(request.TemporaryPassword) ? "Cms@12345" : request.TemporaryPassword;
         var hash = _hasher.HashPassword(tempPwd);
-        return _repo.ConfirmToStudentAsync(applicationId, request.BatchId, request.SectionId, hash, userId, actingUserName, correlationId, ct);
+        return _repo.ConfirmToStudentAsync(applicationId, request.BatchId, request.SectionId, hash, tempPwd, userId, actingUserName, correlationId, ct);
     }
 }

@@ -80,6 +80,18 @@ public sealed class GenerateFeeDemandsRequest
     public byte Term { get; set; } = 1;
 }
 
+public sealed class CreateManualFeeDemandRequest
+{
+    public int StudentId { get; set; }
+    public int FeeHeadId { get; set; }
+    public int AcademicYearId { get; set; }
+    public byte Term { get; set; } = 1;
+    public decimal Amount { get; set; }
+    public DateTime DueDate { get; set; } = DateTime.UtcNow.Date.AddDays(30);
+    public string SourceType { get; set; } = "Misc";
+    public string? Remarks { get; set; }
+}
+
 public sealed class StudentDuesTotalsDto
 {
     public decimal TotalGross { get; set; }

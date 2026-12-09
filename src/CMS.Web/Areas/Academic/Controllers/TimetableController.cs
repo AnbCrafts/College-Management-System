@@ -21,10 +21,10 @@ public sealed class TimetableController : Controller
         {
             var periods = await _api.GetAsync<List<Periods>>("timetable/periods", ct) ?? [];
             var rooms = await _api.GetAsync<List<Rooms>>("timetable/rooms", ct) ?? [];
-            var sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=100", ct))?.Items ?? [];
-            var courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct))?.Items ?? [];
-            var staff = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=100", ct))?.Items ?? [];
-            var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
+            var sections = await _api.GetAllPagesAsync<SectionDto>("masters/sections", ct: ct);
+            var courses = await _api.GetAllPagesAsync<CourseDto>("masters/courses", ct: ct);
+            var staff = await _api.GetAllPagesAsync<EmployeeListItemDto>("faculty/employees", ct: ct);
+            var years = await _api.GetAllPagesAsync<AcademicYearDto>("masters/academic-years", ct: ct);
 
             var targetSection = sectionId ?? sections.FirstOrDefault()?.SectionId;
             ViewBag.Periods = periods;
@@ -47,7 +47,7 @@ public sealed class TimetableController : Controller
 
             return View(entries);
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             ViewBag.ErrorMsg = ex.Message;
             ViewBag.TraceId = ex.TraceId;
@@ -70,7 +70,7 @@ public sealed class TimetableController : Controller
             await _api.PostAsync<object?>("timetable", new { academicYearId, sectionId, dayOfWeek, periodId, courseId, employeeId, roomId }, ct);
             TempData["ToastSuccess"] = "Timetable slot saved.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { sectionId });
     }
 
@@ -84,7 +84,7 @@ public sealed class TimetableController : Controller
             await _api.PostAsync<object?>("timetable/periods", new PeriodUpsertRequest { PeriodNo = periodNo, StartTime = startTime, EndTime = endTime, IsBreak = isBreak }, ct);
             TempData["ToastSuccess"] = $"Period P{periodNo} saved.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { sectionId });
     }
 
@@ -98,7 +98,7 @@ public sealed class TimetableController : Controller
             await _api.PostAsync<object?>("timetable/rooms", new RoomUpsertRequest { Code = code, Name = name, Capacity = capacity, RoomType = roomType }, ct);
             TempData["ToastSuccess"] = $"Room '{code}' saved.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { sectionId });
     }
 
@@ -112,7 +112,7 @@ public sealed class TimetableController : Controller
             await _api.DeleteAsync<object?>($"timetable/{id}", ct);
             TempData["ToastSuccess"] = "Timetable slot removed.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { sectionId });
     }
 }

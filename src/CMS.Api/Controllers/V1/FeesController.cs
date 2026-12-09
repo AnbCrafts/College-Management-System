@@ -79,6 +79,14 @@ public sealed class FeesController : CmsApiControllerBase
             return Ok(ApiResponse<object>.Ok(new { demandsCreated = count }, $"{count} fee demand(s) generated.", HttpContext.GetTraceId()));
         });
 
+    [HttpPost("demands/manual")]
+    [Authorize(Roles = "SA,ACC")]
+    public async Task<ActionResult<ApiResponse<object>>> CreateManualDemand([FromBody] CreateManualFeeDemandRequest request, CancellationToken ct) => await ExecuteAsync(async () =>
+        {
+            var demandId = await _fees.CreateManualDemandAsync(request, User.GetUserId(), User.GetUserName(), HttpContext.GetCorrelationId(), ct);
+            return Created($"/api/v1/fees/demands", ApiResponse<object>.Ok(new { demandId }, $"Fee demand #{demandId} added.", HttpContext.GetTraceId()));
+        });
+
     [HttpGet("demands")]
     [Authorize(Roles = "SA,RG,MG,ACC")]
     public async Task<ActionResult<ApiResponse<PagedResult<StudentFeeDemandItemDto>>>> SearchDemands(

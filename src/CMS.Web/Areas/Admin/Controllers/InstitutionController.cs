@@ -17,7 +17,7 @@ public sealed class InstitutionController : Controller
     {
         InstitutionProfile? dto = null;
         try { dto = await _api.GetAsync<InstitutionProfile>("institution-profile", ct); }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View(dto ?? new InstitutionProfile());
     }
 
@@ -36,7 +36,7 @@ public sealed class InstitutionController : Controller
             await _api.PutAsync<object?>("institution-profile", model, ct);
             TempData["ToastSuccess"] = "Institution branding & profile updated.";
         }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View(model);
     }
 }

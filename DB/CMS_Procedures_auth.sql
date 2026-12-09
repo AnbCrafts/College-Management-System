@@ -1291,6 +1291,7 @@ BEGIN
 
         UPDATE CMS.Users
         SET PasswordHash       = @NewPasswordHash,
+            IssuedTempPassword = NULL,
             MustChangePassword = 0,
             FailedAttempts     = 0,
             LockoutUntil       = NULL,
@@ -1368,6 +1369,7 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_User_Search
     @UserId     INT = NULL,
     @Search     NVARCHAR(100) = NULL,
     @RoleId     INT = NULL,
+    @RoleCode   VARCHAR(10) = NULL,
     @IsActive   BIT = NULL,
     @IsLocked   BIT = NULL,
     @PageNo     INT = 1,
@@ -1427,13 +1429,20 @@ BEGIN
     END
 
     IF @PageNo < 1 SET @PageNo = 1;
-    IF @PageSize < 1 OR @PageSize > 100 SET @PageSize = 20;
+    IF @PageSize < 1 OR @PageSize > 200 SET @PageSize = 20;
     IF UPPER(@SortDir) NOT IN ('ASC','DESC') SET @SortDir = 'ASC';
+    SET @RoleCode = NULLIF(UPPER(LTRIM(RTRIM(@RoleCode))), '');
 
     SELECT @TotalCount = COUNT(1)
     FROM CMS.Users u
+    LEFT JOIN CMS.Employees e ON u.LinkedEntityType = 'Employee' AND e.EmployeeId = u.LinkedEntityId AND e.isDeleted = 0
+    LEFT JOIN CMS.Students st ON u.LinkedEntityType = 'Student' AND st.StudentId = u.LinkedEntityId AND st.isDeleted = 0
+    LEFT JOIN CMS.Guardians g ON u.LinkedEntityType = 'Guardian' AND g.GuardianId = u.LinkedEntityId AND g.isDeleted = 0
     WHERE u.isDeleted = 0
-      AND (@Search IS NULL OR u.UserName LIKE N'%' + @Search + N'%' OR u.Email LIKE N'%' + @Search + N'%')
+      AND (@Search IS NULL OR u.UserName LIKE N'%' + @Search + N'%' OR u.Email LIKE N'%' + @Search + N'%'
+           OR CONCAT(e.FirstName, N' ', e.LastName) LIKE N'%' + @Search + N'%'
+           OR CONCAT(st.FirstName, N' ', st.LastName) LIKE N'%' + @Search + N'%'
+           OR g.Name LIKE N'%' + @Search + N'%')
       AND (@IsActive IS NULL OR u.IsActive = @IsActive)
       AND (
           @IsLocked IS NULL
@@ -1446,12 +1455,27 @@ BEGIN
               SELECT 1 FROM CMS.UserRoles ur
               WHERE ur.UserId = u.UserId AND ur.RoleId = @RoleId AND ur.isDeleted = 0 AND ur.active = 1
           )
+      )
+      AND (
+          @RoleCode IS NULL
+          OR EXISTS (
+              SELECT 1 FROM CMS.UserRoles ur
+              JOIN CMS.Roles r ON r.RoleId = ur.RoleId AND r.isDeleted = 0 AND r.active = 1
+              WHERE ur.UserId = u.UserId AND r.RoleCode = @RoleCode AND ur.isDeleted = 0 AND ur.active = 1
+          )
       );
 
     SELECT
         u.UserId,
         u.UserName,
         u.Email,
+        u.IssuedTempPassword,
+        COALESCE(
+            NULLIF(LTRIM(RTRIM(CONCAT(e.FirstName, N' ', e.LastName))), N''),
+            NULLIF(LTRIM(RTRIM(CONCAT(st.FirstName, N' ', st.LastName))), N''),
+            NULLIF(LTRIM(RTRIM(g.Name)), N''),
+            u.UserName
+        ) AS FullName,
         u.IsActive,
         u.TwoFactorEnabled,
         u.MustChangePassword,
@@ -1469,8 +1493,14 @@ BEGIN
         u.createdAt,
         u.rowVersion
     FROM CMS.Users u
+    LEFT JOIN CMS.Employees e ON u.LinkedEntityType = 'Employee' AND e.EmployeeId = u.LinkedEntityId AND e.isDeleted = 0
+    LEFT JOIN CMS.Students st ON u.LinkedEntityType = 'Student' AND st.StudentId = u.LinkedEntityId AND st.isDeleted = 0
+    LEFT JOIN CMS.Guardians g ON u.LinkedEntityType = 'Guardian' AND g.GuardianId = u.LinkedEntityId AND g.isDeleted = 0
     WHERE u.isDeleted = 0
-      AND (@Search IS NULL OR u.UserName LIKE N'%' + @Search + N'%' OR u.Email LIKE N'%' + @Search + N'%')
+      AND (@Search IS NULL OR u.UserName LIKE N'%' + @Search + N'%' OR u.Email LIKE N'%' + @Search + N'%'
+           OR CONCAT(e.FirstName, N' ', e.LastName) LIKE N'%' + @Search + N'%'
+           OR CONCAT(st.FirstName, N' ', st.LastName) LIKE N'%' + @Search + N'%'
+           OR g.Name LIKE N'%' + @Search + N'%')
       AND (@IsActive IS NULL OR u.IsActive = @IsActive)
       AND (
           @IsLocked IS NULL
@@ -1482,6 +1512,14 @@ BEGIN
           OR EXISTS (
               SELECT 1 FROM CMS.UserRoles ur
               WHERE ur.UserId = u.UserId AND ur.RoleId = @RoleId AND ur.isDeleted = 0 AND ur.active = 1
+          )
+      )
+      AND (
+          @RoleCode IS NULL
+          OR EXISTS (
+              SELECT 1 FROM CMS.UserRoles ur
+              JOIN CMS.Roles r ON r.RoleId = ur.RoleId AND r.isDeleted = 0 AND r.active = 1
+              WHERE ur.UserId = u.UserId AND r.RoleCode = @RoleCode AND ur.isDeleted = 0 AND ur.active = 1
           )
       )
     ORDER BY
@@ -1527,19 +1565,21 @@ GO
       - CMS.AuditLog (Insert)
    ============================================================================ */
 CREATE OR ALTER PROCEDURE CMS.usp_AUTH_User_Upsert
-    @UserId           INT = NULL OUTPUT,
-    @UserName         NVARCHAR(100),
-    @Email            NVARCHAR(200) = NULL,
-    @PasswordHash     NVARCHAR(255) = NULL,
-    @TwoFactorEnabled BIT = 0,
-    @LinkedEntityType VARCHAR(20) = NULL,
-    @LinkedEntityId   INT = NULL,
-    @RoleIds          CMS.IdListType READONLY,
-    @RowVer           BINARY(8) = NULL,
-    @RequestingUserId INT,
-    @ActingUserName   NVARCHAR(100),
-    @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @Logs             NVARCHAR(MAX) = NULL,
+    @UserId             INT = NULL OUTPUT,
+    @UserName           NVARCHAR(100),
+    @Email              NVARCHAR(200) = NULL,
+    @PasswordHash       NVARCHAR(255) = NULL,
+    @TempPasswordPlain  NVARCHAR(255) = NULL,
+    @MustChangePassword BIT = 0,
+    @TwoFactorEnabled   BIT = 0,
+    @LinkedEntityType   VARCHAR(20) = NULL,
+    @LinkedEntityId     INT = NULL,
+    @RoleIds            CMS.IdListType READONLY,
+    @RowVer             BINARY(8) = NULL,
+    @RequestingUserId   INT,
+    @ActingUserName     NVARCHAR(100),
+    @CorrelationId      UNIQUEIDENTIFIER = NULL,
+    @Logs               NVARCHAR(MAX) = NULL,
     @TenantId INT = NULL
 AS
 BEGIN
@@ -1573,13 +1613,13 @@ BEGIN
 
             INSERT INTO CMS.Users (
                 TenantId,
-                UserName, Email, PasswordHash, MustChangePassword, IsActive,
+                UserName, Email, PasswordHash, IssuedTempPassword, MustChangePassword, IsActive,
                 TwoFactorEnabled, LinkedEntityType, LinkedEntityId,
                 createdBy, createdAt, logs, correlationId
             )
             VALUES (
                 @TenantId,
-                @UserName, @Email, @PasswordHash, 1, 1,
+                @UserName, @Email, @PasswordHash, NULLIF(@TempPasswordPlain, N''), COALESCE(@MustChangePassword, 0), 1,
                 @TwoFactorEnabled, @LinkedEntityType, @LinkedEntityId,
                 @ActingUserName, @Now, COALESCE(@Logs, N'User created by admin'), @CorrelationId
             );
@@ -1818,6 +1858,7 @@ CREATE OR ALTER PROCEDURE CMS.usp_AUTH_User_AdminAction
     @TargetUserId        INT,
     @Action              VARCHAR(20),
     @NewTempPasswordHash NVARCHAR(255) = NULL,
+    @TempPasswordPlain   NVARCHAR(255) = NULL,
     @RowVer              BINARY(8) = NULL,
     @RequestingUserId    INT,
     @ActingUserName      NVARCHAR(100),
@@ -1833,7 +1874,7 @@ BEGIN
     SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
-    IF @Action NOT IN ('Activate','Deactivate','Unlock','ForceReset')
+    IF @Action NOT IN ('Activate','Deactivate','Unlock','ForceReset','ResetTempPassword')
         THROW 50004, 'Unsupported admin user action.', 1;
 
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
@@ -1908,21 +1949,24 @@ BEGIN
             IF @@ROWCOUNT = 0
                 THROW 50009, 'Concurrency conflict while unlocking user.', 1;
         END
-        ELSE IF @Action = 'ForceReset'
+        ELSE IF @Action IN ('ForceReset', 'ResetTempPassword')
         BEGIN
             UPDATE CMS.Users
-            SET MustChangePassword = 1,
+            SET MustChangePassword = CASE WHEN @Action = 'ForceReset' THEN 1 ELSE 0 END,
                 PasswordHash       = COALESCE(@NewTempPasswordHash, PasswordHash),
+                IssuedTempPassword = COALESCE(NULLIF(@TempPasswordPlain, N''), IssuedTempPassword),
+                FailedAttempts     = 0,
+                LockoutUntil       = NULL,
                 SecurityStamp      = NEWID(),
                 updatedBy          = @ActingUserName,
                 updatedAt          = @Now,
                 correlationId      = @CorrelationId,
-                logs               = COALESCE(@Logs, N'Admin forced password reset')
+                logs               = COALESCE(@Logs, CONCAT(N'Admin ', @Action))
             WHERE UserId = @TargetUserId AND isDeleted = 0
               AND (@RowVer IS NULL OR rowVersion = @RowVer);
 
             IF @@ROWCOUNT = 0
-                THROW 50009, 'Concurrency conflict while forcing password reset.', 1;
+                THROW 50009, 'Concurrency conflict while updating user password.', 1;
 
             UPDATE CMS.RefreshTokens
             SET RevokedOn     = @Now,

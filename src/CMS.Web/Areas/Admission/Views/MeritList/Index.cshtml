@@ -85,7 +85,11 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y" style="border-color: var(--cms-border);">
-                            @foreach (var item in detail.Items)
+                            @{
+                                int mlPage = int.TryParse(Context.Request.Query["page"], out var mp) ? Math.Max(1, mp) : 1;
+                                var mlPaged = detail.Items.Skip((mlPage - 1) * 25).Take(25).ToList();
+                            }
+                            @foreach (var item in mlPaged)
                             {
                                 <tr>
                                     <td class="px-4 py-2.5 font-semibold tabular-nums">#@item.Rank</td>
@@ -102,6 +106,7 @@
                         </tbody>
                     </table>
                 </div>
+                @await Html.PartialAsync("_Pagination", (int.TryParse(Context.Request.Query["page"], out var mp2) ? Math.Max(1, mp2) : 1, 25, detail.Items.Count, Url.Action("Index", new { meritListId = detail.Header.MeritListId }) ?? "/Admission/MeritList"))
             }
         </div>
     }

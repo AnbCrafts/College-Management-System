@@ -14,21 +14,23 @@ public sealed class MasterDataController : Controller
     private readonly ICmsApiClient _api;
     public MasterDataController(ICmsApiClient api) => _api = api;
 
-    public async Task<IActionResult> Index(string tab = "years", string? search = null, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string tab = "years", string? search = null, int page = 1, CancellationToken ct = default)
     {
         ViewBag.Tab = tab;
         ViewBag.Search = search ?? "";
+        ViewBag.Page = Math.Max(1, page);
+        ViewBag.PageSize = 25;
         var token = TempData["MasterBulkToken"] as string;
         ViewBag.MasterBulkToken = token;
         ViewBag.MasterBulkResult = BulkImportTempStore.TryGet(token);
         try
         {
-            var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=100", ct))?.Items ?? [];
-            var depts = (await _api.GetAsync<PagedResult<DepartmentDto>>("masters/departments?pageSize=100", ct))?.Items ?? [];
-            var progs = (await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=100", ct))?.Items ?? [];
-            var courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct))?.Items ?? [];
-            var sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=100", ct))?.Items ?? [];
-            var batches = (await _api.GetAsync<PagedResult<BatchDto>>("masters/batches?pageSize=100", ct))?.Items ?? [];
+            var years = await _api.GetAllPagesAsync<AcademicYearDto>("masters/academic-years", ct: ct);
+            var depts = await _api.GetAllPagesAsync<DepartmentDto>("masters/departments", ct: ct);
+            var progs = await _api.GetAllPagesAsync<ProgramDto>("masters/programs", ct: ct);
+            var courses = await _api.GetAllPagesAsync<CourseDto>("masters/courses", ct: ct);
+            var sections = await _api.GetAllPagesAsync<SectionDto>("masters/sections", ct: ct);
+            var batches = await _api.GetAllPagesAsync<BatchDto>("masters/batches", ct: ct);
             var schemes = await _api.GetAsync<List<GradeSchemes>>("masters/grade-schemes", ct) ?? [];
 
             if (!string.IsNullOrWhiteSpace(search))
@@ -51,7 +53,7 @@ public sealed class MasterDataController : Controller
             ViewBag.Batches = batches;
             ViewBag.GradeSchemes = schemes;
         }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View();
     }
 
@@ -68,7 +70,7 @@ public sealed class MasterDataController : Controller
             await op();
             TempData["ToastSuccess"] = successMsg;
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab });
     }
 
@@ -251,7 +253,7 @@ public sealed class MasterDataController : Controller
                 TempData["ToastSuccess"] = $"{res.Entity} bulk import: {res.AddedCount} added, {res.SkippedCount} skipped.";
             }
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             TempData["ToastError"] = ex.Message;
         }

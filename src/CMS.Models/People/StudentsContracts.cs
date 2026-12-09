@@ -92,6 +92,7 @@ public sealed class PromotionExecuteRequest
     public int MaxAllowedBacklogs { get; set; } = 4;
     public bool RequireClearDues { get; set; } = true;
     public bool PreviewOnly { get; set; } = true;
+    public bool AllowEarlyCompletion { get; set; }
     public string? Remarks { get; set; }
     public List<int> StudentIds { get; set; } = [];
 }

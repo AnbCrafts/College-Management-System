@@ -128,5 +128,6 @@
                 </tbody>
             </table>
         </div>
+        @await Html.PartialAsync("_Pagination", (Model.Page, Model.PageSize, Model.TotalCount, Url.Action("Index", new { search = ViewBag.Search as string, status = ViewBag.Status as string, category = ViewBag.Category as string }) ?? "/Communication/Grievances"))
     </div>
 </div>

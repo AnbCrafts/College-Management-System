@@ -325,3 +325,45 @@ public sealed class RevaluationDecideRequest
     public string? Remarks { get; set; }
     public byte[]? RowVersion { get; set; }
 }
+
+public sealed class StudentBacklogDto
+{
+    public long BacklogId { get; set; }
+    public int StudentId { get; set; }
+    public string EnrolmentNo { get; set; } = string.Empty;
+    public string StudentName { get; set; } = string.Empty;
+    public byte CurrentSemesterNo { get; set; }
+    public string StudentStatus { get; set; } = string.Empty;
+    public int ProgramId { get; set; }
+    public string ProgramCode { get; set; } = string.Empty;
+    public byte DurationSemesters { get; set; }
+    public int CourseId { get; set; }
+    public string CourseCode { get; set; } = string.Empty;
+    public string CourseName { get; set; } = string.Empty;
+    public int OriginExamId { get; set; }
+    public string OriginExamName { get; set; } = string.Empty;
+    public byte FailedSemesterNo { get; set; }
+    public byte EligibleFromSemesterNo { get; set; }
+    public int AttemptCount { get; set; }
+    public string Status { get; set; } = "Open";
+    public int? RegisteredExamId { get; set; }
+    public string? RegisteredExamName { get; set; }
+    public int? ClearedExamId { get; set; }
+    public string? ClearedExamName { get; set; }
+    public DateTime? ClearedOn { get; set; }
+    public bool IsOneTimeClearance { get; set; }
+    public bool IsEligibleForTarget { get; set; }
+    public string EligibilityNote { get; set; } = string.Empty;
+}
+
+public sealed class BacklogRegisterRequest
+{
+    public int TargetExamId { get; set; }
+    public bool AllowOneTimeClearance { get; set; }
+    public List<long> BacklogIds { get; set; } = [];
+}
+
+public sealed class BacklogActionResult
+{
+    public int AffectedCount { get; set; }
+}

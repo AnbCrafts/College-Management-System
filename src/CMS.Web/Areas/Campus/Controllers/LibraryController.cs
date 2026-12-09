@@ -1,5 +1,6 @@
 using CMS.Models.Core;
 using CMS.Models.Library;
+using CMS.Web.Services;
 using CMS.Web.Services.ApiClient;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -47,7 +48,13 @@ public sealed class LibraryController : Controller
         ViewBag.SelectedBookId = selectedBookId;
         ViewBag.IssueCopyId = issueCopyId;
         ViewBag.IssueMemberId = issueMemberId;
+        ViewBag.AvailableCopies = availableOnly;
         ViewBag.FineStatus = fineStatus ?? "";
+        ViewBag.Page = Math.Max(1, page);
+        ViewBag.PageSize = 25;
+        var bulkToken = TempData["LibraryBulkToken"] as string;
+        ViewBag.LibraryBulkToken = bulkToken;
+        ViewBag.LibraryBulkResult = BulkImportTempStore.TryGet(bulkToken);
 
         try
         {
@@ -98,7 +105,7 @@ public sealed class LibraryController : Controller
             ViewBag.Candidates = await candidatesTask ?? [];
             ViewBag.MyMember = await myMemberTask;
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             ViewBag.ErrorMsg = ex.Message;
             ViewBag.TraceId = ex.TraceId;
@@ -122,7 +129,7 @@ public sealed class LibraryController : Controller
                 ? $"Book issued (#{res.IssueId}). Due {res.DueDate:yyyy-MM-dd}."
                 : "Book issued.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab = "issues" });
     }
 
@@ -152,10 +159,10 @@ public sealed class LibraryController : Controller
                 },
                 ct);
             TempData["ToastSuccess"] = res is { FineAmount: > 0 }
-                ? $"Book returned (#{issueId}). Fine assessed: ₹{res.FineAmount:N2}{(res.DemandId.HasValue ? $" (Fee Demand #{res.DemandId})" : "")}."
+                ? $"Book returned (#{issueId}). Fine assessed: â‚¹{res.FineAmount:N2}{(res.DemandId.HasValue ? $" (Fee Demand #{res.DemandId})" : "")}."
                 : $"Book returned cleanly (#{issueId}, no dues).";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab = "issues" });
     }
 
@@ -171,7 +178,7 @@ public sealed class LibraryController : Controller
                 ? $"Borrowing renewed until {res.DueDate:yyyy-MM-dd} (Renewal #{res.RenewCount})."
                 : "Borrowing renewed.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab });
     }
 
@@ -185,7 +192,7 @@ public sealed class LibraryController : Controller
             await _api.PostAsync<object>("library/reservations", new CreateReservationRequest { BookId = bookId, MemberId = memberId }, ct);
             TempData["ToastSuccess"] = "Book reserved! Visit the circulation desk to collect when available.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab });
     }
 
@@ -199,7 +206,7 @@ public sealed class LibraryController : Controller
             await _api.DeleteAsync<object>($"library/reservations/{reservationId}", ct);
             TempData["ToastSuccess"] = "Reservation cancelled.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab });
     }
 
@@ -232,7 +239,7 @@ public sealed class LibraryController : Controller
             }, ct);
             TempData["ToastSuccess"] = bookId.HasValue ? "Book updated." : "Book added to catalogue.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab = "opac" });
     }
 
@@ -246,7 +253,7 @@ public sealed class LibraryController : Controller
             await _api.DeleteAsync<object>($"library/books/{bookId}", ct);
             TempData["ToastSuccess"] = "Book removed from catalogue.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab = "opac" });
     }
 
@@ -259,21 +266,28 @@ public sealed class LibraryController : Controller
         string barcode,
         string rackLocation,
         string copyStatus = "Available",
+        string? rowVersionBase64 = null,
         CancellationToken ct = default)
     {
         try
         {
+            byte[]? rv = null;
+            if (!string.IsNullOrWhiteSpace(rowVersionBase64))
+            {
+                try { rv = Convert.FromBase64String(rowVersionBase64); } catch (FormatException) { rv = null; }
+            }
             await _api.PostAsync<object>("library/copies", new BookCopyUpsertRequest
             {
                 CopyId = copyId,
                 BookId = bookId,
                 Barcode = barcode,
                 RackLocation = rackLocation,
-                CopyStatus = copyStatus
+                CopyStatus = copyStatus,
+                RowVersion = rv
             }, ct);
-            TempData["ToastSuccess"] = "Book copy saved.";
+            TempData["ToastSuccess"] = copyId.HasValue ? "Book copy updated." : "Book copy saved.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab = "opac", selectedBookId = bookId });
     }
 
@@ -287,7 +301,7 @@ public sealed class LibraryController : Controller
             await _api.DeleteAsync<object>($"library/copies/{copyId}", ct);
             TempData["ToastSuccess"] = "Copy removed.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab = "opac", selectedBookId = bookId });
     }
 
@@ -301,7 +315,7 @@ public sealed class LibraryController : Controller
             await _api.PatchAsync<object>($"library/fines/{fineId}/status", new UpdateFineStatusRequest { Status = status }, ct);
             TempData["ToastSuccess"] = $"Fine #{fineId} marked as {status}.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab = "fines" });
     }
 
@@ -331,7 +345,58 @@ public sealed class LibraryController : Controller
             }, ct);
             TempData["ToastSuccess"] = "Library member enrolled / limit updated.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { tab = "members" });
+    }
+
+    [HttpGet]
+    [Authorize(Roles = "SA,LIB")]
+    public async Task<IActionResult> DownloadBulkTemplate(string entity = "books", string format = "csv", CancellationToken ct = default)
+    {
+        var isXlsx = string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase);
+        var bytes = await _api.GetBytesAsync($"library/bulk-template?entity={Uri.EscapeDataString(entity)}&format={(isXlsx ? "xlsx" : "csv")}", ct);
+        return File(
+            bytes,
+            isXlsx ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv",
+            $"CMS_Library_{entity}_Template.{(isXlsx ? "xlsx" : "csv")}");
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "SA,LIB")]
+    [RequestSizeLimit(5_242_880)]
+    public async Task<IActionResult> BulkImport(string entity, IFormFile? sheetFile, CancellationToken ct = default)
+    {
+        var targetTab = string.Equals(entity, "members", StringComparison.OrdinalIgnoreCase) ? "members" : "opac";
+        if (sheetFile is not { Length: > 0 })
+        {
+            TempData["ToastError"] = "Please select a .csv or .xlsx file.";
+            return RedirectToAction(nameof(Index), new { tab = targetTab });
+        }
+
+        try
+        {
+            var res = await _api.PostFileAsync<EntityBulkImportResult>($"library/bulk-import?entity={Uri.EscapeDataString(entity)}", sheetFile, ct);
+            if (res != null)
+            {
+                TempData["LibraryBulkToken"] = BulkImportTempStore.Put(res);
+                TempData["ToastSuccess"] = $"Library {res.Entity} import: {res.AddedCount} added, {res.SkippedCount} skipped.";
+            }
+        }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
+        {
+            TempData["ToastError"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Index), new { tab = targetTab });
+    }
+
+    [HttpGet]
+    [Authorize(Roles = "SA,LIB")]
+    public IActionResult DownloadFailedImportCsv(string token, string entity = "books")
+    {
+        var bytes = BulkImportTempStore.BuildFailedCsvBytes(token);
+        if (bytes is null)
+            return NotFound("No skipped import rows available for this session.");
+        return File(bytes, "text/csv", $"CMS_Library_{entity}_FailedRows.csv");
     }
 }

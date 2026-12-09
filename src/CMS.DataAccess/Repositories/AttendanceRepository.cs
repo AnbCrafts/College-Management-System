@@ -2,6 +2,7 @@ using System.Data;
 using System.Text.Json;
 using CMS.DataAccess.Core;
 using CMS.Models.Attendance;
+using CMS.Models.Core;
 
 namespace CMS.DataAccess.Repositories;
 
@@ -16,6 +17,10 @@ public interface IAttendanceRepository
     Task RecordNotificationDeliveryAsync(long notificationId, bool success, string? providerMessageId, string? error, string workerId, CancellationToken ct = default);
     Task<BiometricSyncLogDto> SyncBiometricBatchAsync(BiometricSyncBatchRequest request, int userId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<List<BiometricSyncLogDto>> ListBiometricSyncLogsAsync(int userId, string roleCode, CancellationToken ct = default);
+    Task<PagedResult<AttendanceSessionListItemDto>> ListSessionsAsync(int? sectionId, int? courseId, DateTime? sessionDate, PagedRequest paging, int userId, string roleCode, CancellationToken ct = default) =>
+        Task.FromResult(new PagedResult<AttendanceSessionListItemDto>());
+    Task<AttendanceSessionGridDto?> GetSessionGridAsync(long sessionId, int userId, string roleCode, CancellationToken ct = default) =>
+        Task.FromResult<AttendanceSessionGridDto?>(null);
 }
 
 public sealed class AttendanceRepository : IAttendanceRepository
@@ -198,6 +203,113 @@ public sealed class AttendanceRepository : IAttendanceRepository
             },
             ct);
         return list;
+    }
+
+    public async Task<PagedResult<AttendanceSessionListItemDto>> ListSessionsAsync(
+        int? sectionId, int? courseId, DateTime? sessionDate, PagedRequest paging, int userId, string roleCode, CancellationToken ct = default)
+    {
+        var items = new List<AttendanceSessionListItemDto>();
+        var total = SqlHelper.OutputParam("@TotalCount", SqlDbType.Int);
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.AttSessionGetAndEdit,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "ListSessions"),
+                SqlHelper.Param("@SessionDate", SqlDbType.Date, sessionDate?.Date),
+                SqlHelper.Param("@SectionId", SqlDbType.Int, sectionId),
+                SqlHelper.Param("@CourseId", SqlDbType.Int, courseId),
+                SqlHelper.Param("@PageNo", SqlDbType.Int, paging.Page),
+                SqlHelper.Param("@PageSize", SqlDbType.Int, paging.PageSize),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, roleCode),
+                total
+            ],
+            async (r, token) =>
+            {
+                while (await r.ReadAsync(token))
+                {
+                    var st = r.GetFieldValue<TimeSpan>(r.GetOrdinal("StartTime"));
+                    var et = r.GetFieldValue<TimeSpan>(r.GetOrdinal("EndTime"));
+                    items.Add(new AttendanceSessionListItemDto
+                    {
+                        SessionId = r.GetInt64("SessionId"),
+                        SessionDate = r.GetDateTime("SessionDate"),
+                        SectionId = r.GetInt32("SectionId"),
+                        SectionName = r.GetString("SectionName"),
+                        ProgramCode = r.GetString("ProgramCode"),
+                        SemesterNo = r.GetByte("SemesterNo"),
+                        CourseId = r.GetInt32("CourseId"),
+                        CourseCode = r.GetString("CourseCode"),
+                        CourseName = r.GetString("CourseName"),
+                        PeriodId = r.GetInt32("PeriodId"),
+                        PeriodNo = Convert.ToInt32(r["PeriodNo"]),
+                        StartTime = st.ToString(@"hh\:mm"),
+                        EndTime = et.ToString(@"hh\:mm"),
+                        IsLocked = r.GetBoolean("IsLocked"),
+                        MarkedByName = r.GetNullableString("MarkedByName")?.Trim() ?? string.Empty,
+                        PresentCount = r.GetInt32("PresentCount"),
+                        AbsentCount = r.GetInt32("AbsentCount"),
+                        LateCount = r.GetInt32("LateCount"),
+                        OdCount = r.GetInt32("OdCount"),
+                        TotalMarked = r.GetInt32("TotalMarked")
+                    });
+                }
+            },
+            ct);
+
+        return new PagedResult<AttendanceSessionListItemDto>
+        {
+            Items = items,
+            Page = paging.Page,
+            PageSize = paging.PageSize,
+            TotalCount = total.Value is null or DBNull ? 0 : (int)total.Value
+        };
+    }
+
+    public async Task<AttendanceSessionGridDto?> GetSessionGridAsync(
+        long sessionId, int userId, string roleCode, CancellationToken ct = default)
+    {
+        AttendanceSessionGridDto? dto = null;
+        await _sql.ExecuteReaderAsync(
+            StoredProcedures.AttSessionGetAndEdit,
+            [
+                SqlHelper.Param("@Action", SqlDbType.VarChar, "GetGrid"),
+                SqlHelper.Param("@SessionId", SqlDbType.BigInt, sessionId),
+                SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
+                SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, roleCode)
+            ],
+            async (r, token) =>
+            {
+                if (await r.ReadAsync(token))
+                {
+                    dto = new AttendanceSessionGridDto
+                    {
+                        SessionId = r.GetInt64("SessionId"),
+                        SessionDate = r.GetDateTime("SessionDate"),
+                        CourseCode = r.GetString("CourseCode"),
+                        CourseName = r.GetString("CourseName"),
+                        SectionName = r.GetString("SectionName"),
+                        PeriodNo = Convert.ToInt32(r["PeriodNo"]),
+                        IsLocked = r.GetBoolean("IsLocked")
+                    };
+                }
+                if (dto != null && await r.NextResultAsync(token))
+                {
+                    while (await r.ReadAsync(token))
+                    {
+                        dto.Details.Add(new AttendanceSessionDetailRowDto
+                        {
+                            StudentId = r.GetInt32("StudentId"),
+                            EnrolmentNo = r.GetString("EnrolmentNo"),
+                            RollNo = r.GetNullableString("RollNo"),
+                            StudentName = r.GetString("StudentName"),
+                            Status = (r.GetNullableString("Status") ?? "P").Trim().ToUpperInvariant(),
+                            Remarks = r.GetNullableString("Remarks")
+                        });
+                    }
+                }
+            },
+            ct);
+        return dto;
     }
 
     public Task RecordNotificationDeliveryAsync(

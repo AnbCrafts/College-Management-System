@@ -41,14 +41,14 @@ public sealed class StaffController : Controller
                     && (!departmentId.HasValue || e.DepartmentId == departmentId.Value)).ToList();
                 res = new PagedResult<EmployeeListItemDto> { Items = filtered, Page = res.Page, PageSize = res.PageSize, TotalCount = filtered.Count };
             }
-            ViewBag.AllEmployees = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?page=1&pageSize=100", ct))?.Items ?? [];
-            ViewBag.Departments = (await _api.GetAsync<PagedResult<DepartmentDto>>("masters/departments?pageSize=100", ct))?.Items ?? [];
+            ViewBag.AllEmployees = await _api.GetAllPagesAsync<EmployeeListItemDto>("faculty/employees", ct: ct);
+            ViewBag.Departments = await _api.GetAllPagesAsync<DepartmentDto>("masters/departments", ct: ct);
             ViewBag.Allocations = await _api.GetAsync<List<SubjectAllocationViewDto>>("faculty/allocations", ct) ?? [];
-            ViewBag.Courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
+            ViewBag.Courses = await _api.GetAllPagesAsync<CourseDto>("masters/courses", ct: ct);
+            ViewBag.Sections = await _api.GetAllPagesAsync<SectionDto>("masters/sections", ct: ct);
+            ViewBag.Years = await _api.GetAllPagesAsync<AcademicYearDto>("masters/academic-years", ct: ct);
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             ViewBag.ErrorMsg = ex.Message;
             ViewBag.TraceId = ex.TraceId;
@@ -73,7 +73,7 @@ public sealed class StaffController : Controller
                 TempData["ToastSuccess"] = $"Faculty/Staff {created.FullName} ({created.EmployeeCode}) added.";
             }
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             TempData["ToastError"] = ex.Message;
         }
@@ -90,7 +90,7 @@ public sealed class StaffController : Controller
             await _api.PostAsync<object?>("faculty/allocations", new { academicYearId, employeeId, courseId, sectionId, weeklyHours }, ct);
             TempData["ToastSuccess"] = "Subject allocation assigned.";
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             TempData["ToastError"] = ex.Message;
         }
@@ -107,7 +107,7 @@ public sealed class StaffController : Controller
             await _api.DeleteAsync<object?>($"faculty/allocations/{id}", ct);
             TempData["ToastSuccess"] = "Allocation removed.";
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             TempData["ToastError"] = ex.Message;
         }
@@ -148,7 +148,7 @@ public sealed class StaffController : Controller
                 TempData["ToastSuccess"] = $"{res.Entity} import complete: {res.AddedCount} added, {res.SkippedCount} skipped.";
             }
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             TempData["ToastError"] = ex.Message;
         }

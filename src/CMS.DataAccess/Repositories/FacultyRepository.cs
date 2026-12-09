@@ -103,6 +103,7 @@ public sealed class FacultyRepository : IFacultyRepository
                 SqlHelper.Param("@PortalRoleCode", SqlDbType.VarChar, req.PortalRoleCode),
                 SqlHelper.Param("@PortalUserName", SqlDbType.NVarChar, req.PortalUserName),
                 SqlHelper.Param("@EmpTempPasswordHash", SqlDbType.NVarChar, tempPasswordHash),
+                SqlHelper.Param("@TempPasswordPlain", SqlDbType.NVarChar, req.CreatePortalLogin ? req.TempPassword : null),
                 SqlHelper.Param("@RequestingUserId", SqlDbType.Int, userId),
                 SqlHelper.Param("@RequestingRole", SqlDbType.VarChar, "SA"),
                 SqlHelper.Param("@ActingUserName", SqlDbType.NVarChar, actingUserName),

@@ -71,6 +71,9 @@ public sealed class TenantSummaryDto
     public int ActiveUsers { get; set; }
     public decimal CollegeFeeCollectedInr { get; set; }
     public DateTime? LastUserActivityUtc { get; set; }
+    public string? AdminUserName { get; set; }
+    public string? AdminTempPassword { get; set; }
+    public bool AdminMustChangePassword { get; set; }
     public DateTime CreatedAt { get; set; }
     public byte[]? RowVersion { get; set; }
 }
@@ -102,6 +105,8 @@ public sealed class OnboardingRequestDto
     public string? ReviewRemarks { get; set; }
     public int? ProvisionedTenantId { get; set; }
     public string? ProvisionedSlug { get; set; }
+    public string? AdminUserName { get; set; }
+    public string? AdminTempPassword { get; set; }
     public DateTime CreatedAt { get; set; }
     public byte[]? RowVersion { get; set; }
 }

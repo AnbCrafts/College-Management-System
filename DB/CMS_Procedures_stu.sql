@@ -423,6 +423,7 @@ CREATE OR ALTER PROCEDURE CMS.usp_STU_Promotion_Execute
     @MaxAllowedBacklogs INT = 4,
     @RequireClearDues   BIT = 1,
     @PreviewOnly        BIT = 0,
+    @AllowEarlyCompletion BIT = 0,
     @Remarks            NVARCHAR(500) = NULL,
     @StudentIds         CMS.IdListType READONLY,
     @RequestingUserId   INT,
@@ -438,8 +439,8 @@ BEGIN
     SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
-    IF @Outcome NOT IN ('Promoted','Detained','ReAdmitted')
-        THROW 50004, 'Outcome must be Promoted, Detained, or ReAdmitted.', 1;
+    IF @Outcome NOT IN ('Promoted','Detained','ReAdmitted','PassedOut')
+        THROW 50004, 'Outcome must be Promoted, Detained, ReAdmitted, or PassedOut.', 1;
 
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
 
@@ -450,13 +451,14 @@ BEGIN
         FromSemesterNo     TINYINT NOT NULL,
         CurrentStatus      VARCHAR(15) NOT NULL,
         CurrentSectionId   INT NULL,
+        DurationSemesters  TINYINT NOT NULL,
         OutstandingDues    DECIMAL(14,2) NOT NULL,
         LatestBacklogs     INT NOT NULL,
         IsEligible         BIT NOT NULL,
         HoldReason         NVARCHAR(300) NULL
     );
 
-    INSERT INTO @Eval (StudentId, EnrolmentNo, FullName, FromSemesterNo, CurrentStatus, CurrentSectionId, OutstandingDues, LatestBacklogs, IsEligible, HoldReason)
+    INSERT INTO @Eval (StudentId, EnrolmentNo, FullName, FromSemesterNo, CurrentStatus, CurrentSectionId, DurationSemesters, OutstandingDues, LatestBacklogs, IsEligible, HoldReason)
     SELECT
         s.StudentId,
         s.EnrolmentNo,
@@ -464,34 +466,44 @@ BEGIN
         s.CurrentSemesterNo,
         s.Status,
         s.SectionId,
+        pr.DurationSemesters,
         COALESCE(dues.TotalDue, 0),
         COALESCE(res.BacklogCount, 0),
         CASE
             WHEN @Outcome = 'Detained' THEN 1
-            WHEN @Outcome = 'Promoted' AND s.Status <> 'Active' THEN 0
+            WHEN @Outcome IN ('Promoted','PassedOut') AND s.Status <> 'Active' THEN 0
+            WHEN @Outcome = 'Promoted' AND s.CurrentSemesterNo >= pr.DurationSemesters THEN 0
+            WHEN @Outcome = 'PassedOut' AND @AllowEarlyCompletion = 0 AND s.CurrentSemesterNo < pr.DurationSemesters THEN 0
             WHEN @RequireClearDues = 1 AND COALESCE(dues.TotalDue, 0) > 0 THEN 0
+            WHEN @Outcome = 'PassedOut' AND COALESCE(res.BacklogCount, 0) > 0 THEN 0
             WHEN COALESCE(res.BacklogCount, 0) > @MaxAllowedBacklogs THEN 0
             ELSE 1
         END,
         CASE
             WHEN @Outcome = 'Detained' THEN NULL
-            WHEN @Outcome = 'Promoted' AND s.Status <> 'Active' THEN CONCAT(N'Student status is ', s.Status)
+            WHEN @Outcome IN ('Promoted','PassedOut') AND s.Status <> 'Active' THEN CONCAT(N'Student status is ', s.Status)
+            WHEN @Outcome = 'Promoted' AND s.CurrentSemesterNo >= pr.DurationSemesters THEN CONCAT(N'Final semester (', pr.DurationSemesters, N') reached — execute Graduate (PassedOut)')
+            WHEN @Outcome = 'PassedOut' AND @AllowEarlyCompletion = 0 AND s.CurrentSemesterNo < pr.DurationSemesters THEN CONCAT(N'Must be in final semester ', pr.DurationSemesters, N' to graduate (currently Sem ', s.CurrentSemesterNo, N')')
             WHEN @RequireClearDues = 1 AND COALESCE(dues.TotalDue, 0) > 0 THEN CONCAT(N'Unpaid dues: INR ', COALESCE(dues.TotalDue, 0))
+            WHEN @Outcome = 'PassedOut' AND COALESCE(res.BacklogCount, 0) > 0 THEN CONCAT(N'Pending backlogs: ', COALESCE(res.BacklogCount, 0), N' (must be 0 to graduate)')
             WHEN COALESCE(res.BacklogCount, 0) > @MaxAllowedBacklogs THEN CONCAT(N'Backlogs exceed limit: ', COALESCE(res.BacklogCount, 0))
             ELSE NULL
         END
     FROM @StudentIds ids
     JOIN CMS.Students s ON s.StudentId = ids.Id AND s.isDeleted = 0
+    JOIN CMS.Programs pr ON pr.ProgramId = s.ProgramId
     OUTER APPLY (
         SELECT SUM(d.Amount - d.ConcessionAmount + d.LateFee - d.PaidAmount) AS TotalDue
         FROM CMS.StudentFeeDemands d
         WHERE d.StudentId = s.StudentId AND d.Status IN ('Pending','Partial') AND d.isDeleted = 0
     ) dues
     OUTER APPLY (
-        SELECT TOP (1) r.BacklogCount
-        FROM CMS.Results r
-        WHERE r.StudentId = s.StudentId AND r.isDeleted = 0
-        ORDER BY r.ResultId DESC
+        SELECT
+            CASE
+                WHEN EXISTS (SELECT 1 FROM CMS.StudentBacklogs sb0 WHERE sb0.StudentId = s.StudentId AND sb0.isDeleted = 0)
+                    THEN (SELECT COUNT(1) FROM CMS.StudentBacklogs sb WHERE sb.StudentId = s.StudentId AND sb.Status IN ('Open','Registered') AND sb.isDeleted = 0)
+                ELSE COALESCE((SELECT TOP (1) r.BacklogCount FROM CMS.Results r WHERE r.StudentId = s.StudentId AND r.isDeleted = 0 ORDER BY r.ResultId DESC), 0)
+            END AS BacklogCount
     ) res;
 
     IF @PreviewOnly = 1
@@ -514,7 +526,7 @@ BEGIN
             @TenantId,
             e.StudentId,
             e.FromSemesterNo,
-            CASE WHEN @Outcome = 'Detained' THEN e.FromSemesterNo ELSE @ToSemesterNo END,
+            CASE WHEN @Outcome IN ('Detained','PassedOut') THEN e.FromSemesterNo ELSE @ToSemesterNo END,
             @ToYearId,
             @Outcome,
             @Remarks,
@@ -527,7 +539,7 @@ BEGIN
 
         DECLARE @AffectedCount INT = @@ROWCOUNT;
 
-        IF @Outcome <> 'Detained' AND @ToSectionId IS NOT NULL
+        IF @Outcome NOT IN ('Detained','PassedOut') AND @ToSectionId IS NOT NULL
         BEGIN
             DECLARE @IncomingSecCount INT = (
                 SELECT COUNT(1)
@@ -543,13 +555,13 @@ BEGIN
         END
 
         UPDATE s
-        SET s.CurrentSemesterNo = CASE WHEN @Outcome = 'Detained' THEN s.CurrentSemesterNo ELSE @ToSemesterNo END,
-            s.SectionId         = COALESCE(@ToSectionId, s.SectionId),
-            s.Status            = CASE WHEN @Outcome = 'Detained' THEN 'Detained' ELSE 'Active' END,
+        SET s.CurrentSemesterNo = CASE WHEN @Outcome IN ('Detained','PassedOut') THEN s.CurrentSemesterNo ELSE @ToSemesterNo END,
+            s.SectionId         = CASE WHEN @Outcome = 'PassedOut' THEN s.SectionId ELSE COALESCE(@ToSectionId, s.SectionId) END,
+            s.Status            = CASE WHEN @Outcome = 'Detained' THEN 'Detained' WHEN @Outcome = 'PassedOut' THEN 'PassedOut' ELSE 'Active' END,
             s.updatedBy         = @ActingUserName,
             s.updatedAt         = @Now,
             s.correlationId     = @CorrelationId,
-            s.logs              = COALESCE(@Remarks, CONCAT(N'Bulk ', @Outcome, N' to Sem ', @ToSemesterNo))
+            s.logs              = COALESCE(@Remarks, CASE WHEN @Outcome = 'PassedOut' THEN N'Program completed / Graduated' ELSE CONCAT(N'Bulk ', @Outcome, N' to Sem ', @ToSemesterNo) END)
         FROM CMS.Students s
         JOIN @Eval e ON e.StudentId = s.StudentId AND e.IsEligible = 1;
 
@@ -561,22 +573,25 @@ BEGIN
             JOIN @Eval e ON e.StudentId = se.StudentId AND e.IsEligible = 1
             WHERE se.AcademicYearId = @FromYearId AND se.SemesterNo = e.FromSemesterNo AND se.isDeleted = 0;
 
-            INSERT INTO CMS.StudentEnrollments (
-                TenantId,
-                StudentId, AcademicYearId, SemesterNo, SectionId, Status,
-                createdBy, createdAt, logs, correlationId
-            )
-        SELECT
-                @TenantId,
-                e.StudentId, @ToYearId, @ToSemesterNo, COALESCE(@ToSectionId, e.CurrentSectionId), 'Enrolled',
-                @ActingUserName, @Now, N'Promoted semester enrollment', @CorrelationId
-            FROM @Eval e
-            WHERE e.IsEligible = 1
-              AND COALESCE(@ToSectionId, e.CurrentSectionId) IS NOT NULL
-              AND NOT EXISTS (
-                  SELECT 1 FROM CMS.StudentEnrollments se
-                  WHERE se.StudentId = e.StudentId AND se.AcademicYearId = @ToYearId AND se.SemesterNo = @ToSemesterNo AND se.isDeleted = 0
-              );
+            IF @Outcome <> 'PassedOut'
+            BEGIN
+                INSERT INTO CMS.StudentEnrollments (
+                    TenantId,
+                    StudentId, AcademicYearId, SemesterNo, SectionId, Status,
+                    createdBy, createdAt, logs, correlationId
+                )
+                SELECT
+                    @TenantId,
+                    e.StudentId, @ToYearId, @ToSemesterNo, COALESCE(@ToSectionId, e.CurrentSectionId), 'Enrolled',
+                    @ActingUserName, @Now, N'Promoted semester enrollment', @CorrelationId
+                FROM @Eval e
+                WHERE e.IsEligible = 1
+                  AND COALESCE(@ToSectionId, e.CurrentSectionId) IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM CMS.StudentEnrollments se
+                      WHERE se.StudentId = e.StudentId AND se.AcademicYearId = @ToYearId AND se.SemesterNo = @ToSemesterNo AND se.isDeleted = 0
+                  );
+            END
         END
 
         INSERT INTO CMS.AuditLog (
@@ -846,6 +861,7 @@ CREATE OR ALTER PROCEDURE CMS.usp_STU_Student_UpsertAndStatus
     @CreatePortalLogin       BIT = 1,
     @PortalUserName          NVARCHAR(100) = NULL,
     @StudentTempPasswordHash NVARCHAR(255) = NULL,
+    @TempPasswordPlain       NVARCHAR(255) = NULL,
     @RowVer                  BINARY(8) = NULL,
     @RequestingUserId        INT,
     @ActingUserName          NVARCHAR(100) = N'anb',
@@ -952,14 +968,14 @@ BEGIN
                     THROW 50002, 'Portal username already exists in this college.', 1;
 
                 INSERT INTO CMS.Users (
-                    TenantId, UserName, Email, PasswordHash, MustChangePassword, IsActive,
+                    TenantId, UserName, Email, PasswordHash, IssuedTempPassword, MustChangePassword, IsActive,
                     LinkedEntityType, LinkedEntityId, createdBy, createdAt, logs, correlationId
                 )
                 VALUES (
                     @TenantId,
                     @EffectivePortalUser,
                     CASE WHEN EXISTS (SELECT 1 FROM CMS.Users WHERE Email = @Email AND TenantId = @TenantId AND isDeleted = 0) THEN NULL ELSE @Email END,
-                    @StudentTempPasswordHash, 1, 1,
+                    @StudentTempPasswordHash, NULLIF(@TempPasswordPlain, N''), 0, 1,
                     'Student', @StudentId, @ActingUserName, @Now, N'Student portal account auto-provisioned', @CorrelationId
                 );
                 DECLARE @NewStuUserId INT = SCOPE_IDENTITY();

@@ -11,12 +11,16 @@
     var students = (List<StudentListItemDto>)(ViewBag.Students ?? new List<StudentListItemDto>());
     int? selSection = ViewBag.SelectedSectionId as int?;
     int? selCourse = ViewBag.SelectedCourseId as int?;
+    long? selSession = ViewBag.SelectedSessionId as long?;
     int? yearId = ViewBag.ActiveYearId as int?;
+    var allAttendance = (PagedResult<AttendanceShortageRowDto>)(ViewBag.AllAttendance ?? new PagedResult<AttendanceShortageRowDto>());
+    var markedSessions = (PagedResult<AttendanceSessionListItemDto>)(ViewBag.MarkedSessions ?? new PagedResult<AttendanceSessionListItemDto>());
+    var sessionGrid = ViewBag.SessionGrid as AttendanceSessionGridDto;
     var canMark = User.IsInRole("SA") || User.IsInRole("HOD") || User.IsInRole("FAC");
     var teachingPeriods = periods.Where(x => !x.IsBreak).ToList();
 }
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Attendance Marking, Shortage (&lt; 75%) &amp; Edit Requests</h1>
+    <h1 class="text-2xl font-bold">Attendance Marking, Marked Register &amp; Percentage Summary</h1>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
     <form method="get" class="cms-card p-4 flex flex-wrap gap-3 items-end text-xs">
@@ -58,6 +62,9 @@
             <div class="flex flex-wrap gap-3 items-center justify-between">
                 <h2 class="text-base font-semibold">Mark Period Attendance (@students.Count students)</h2>
                 <div class="flex flex-wrap gap-2 items-center text-xs">
+                    <button type="button" onclick="cmsMarkAllAttendance('P')" class="cms-btn-secondary !h-8 !px-2.5">All P</button>
+                    <button type="button" onclick="cmsMarkAllAttendance('A')" class="cms-btn-secondary !h-8 !px-2.5">All A</button>
+                    <button type="button" onclick="cmsMarkAllAttendance('L')" class="cms-btn-secondary !h-8 !px-2.5">All L</button>
                     <select name="periodId" class="cms-select w-40" required>@foreach (var p in teachingPeriods) { <option value="@p.PeriodId">P@(p.PeriodNo) (@p.StartTime.ToString(@"hh\:mm"))</option> }</select>
                     <input name="sessionDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input w-36" required />
                     <button type="submit" class="cms-btn-primary">Save Attendance</button>
@@ -69,15 +76,152 @@
                     <div class="p-2 rounded border flex items-center justify-between gap-2" style="border-color: var(--cms-border);">
                         <div><span class="cms-mono font-semibold">@st.EnrolmentNo</span> @st.FirstName @st.LastName</div>
                         <input type="hidden" name="studentIds" value="@st.StudentId" />
-                        <select name="statuses" class="cms-select !h-7 !py-0 w-20"><option value="P">P</option><option value="A">A</option><option value="L">L</option><option value="OD">OD</option></select>
+                        <select name="statuses" class="cms-select cms-att-status !h-7 !py-0 w-24"><option value="P">P (Present)</option><option value="A">A (Absent)</option><option value="L">L (Leave)</option><option value="OD">OD (Duty)</option></select>
                     </div>
                 }
             </div>
         </form>
     }
 
+    @if (sessionGrid != null)
+    {
+        var gridNorm = sessionGrid.Details.Select(d => new { Item = d, Code = (d.Status ?? "P").Trim().ToUpperInvariant() }).ToList();
+        <div class="cms-card overflow-hidden">
+            <div class="px-5 py-3 border-b flex flex-wrap justify-between items-center gap-2 text-sm" style="border-color: var(--cms-border);">
+                <div>
+                    <span class="font-semibold">Session Attendance Sheet</span> ·
+                    <span class="cms-mono text-xs">@sessionGrid.SessionDate.ToString("dd-MMM-yyyy")</span> ·
+                    <span>@sessionGrid.CourseCode — @sessionGrid.CourseName · Sec @sessionGrid.SectionName · P@(sessionGrid.PeriodNo)</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="px-2 py-0.5 rounded font-semibold" style="background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.4);">P (Present): @gridNorm.Count(x => x.Code == "P")</span>
+                    <span class="px-2 py-0.5 rounded font-semibold" style="background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.4);">A (Absent): @gridNorm.Count(x => x.Code == "A")</span>
+                    <span class="px-2 py-0.5 rounded font-semibold" style="background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45);">L (Leave): @gridNorm.Count(x => x.Code == "L")</span>
+                    <span class="px-2 py-0.5 rounded font-semibold" style="background: rgba(59,130,246,0.18); color: #60a5fa; border: 1px solid rgba(59,130,246,0.45);">OD (Duty): @gridNorm.Count(x => x.Code == "OD")</span>
+                    <a href="@Url.Action("Export", new { sessionId = sessionGrid.SessionId, format = "xlsx" })" class="cms-btn-secondary !h-7 !px-2.5 !text-xs">Export .xlsx</a>
+                    <a href="@Url.Action("Export", new { sessionId = sessionGrid.SessionId, format = "csv" })" class="cms-btn-secondary !h-7 !px-2.5 !text-xs">Export .csv</a>
+                    <a href="@Url.Action("Index", new { sectionId = selSection, courseId = selCourse, page = markedSessions.Page, summaryPage = allAttendance.Page })" class="cms-btn-secondary !h-7 !px-2 !text-xs">Close</a>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 p-4 text-xs">
+                @foreach (var row in gridNorm)
+                {
+                    var d = row.Item;
+                    var stCode = row.Code;
+                    var badgeStyle = stCode switch
+                    {
+                        "A" => "background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.4);",
+                        "L" => "background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45);",
+                        "OD" => "background: rgba(59,130,246,0.18); color: #60a5fa; border: 1px solid rgba(59,130,246,0.45);",
+                        _ => "background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.4);"
+                    };
+                    var stText = stCode switch { "A" => "A · Absent", "L" => "L · Leave", "OD" => "OD · Duty", _ => "P · Present" };
+                    <div class="p-2 rounded border flex items-center justify-between gap-2" style="border-color: var(--cms-border);">
+                        <div><span class="cms-mono font-semibold">@d.EnrolmentNo</span> @d.StudentName</div>
+                        <span class="px-2 py-0.5 rounded font-bold whitespace-nowrap" style="@badgeStyle">@stText</span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
     <div class="cms-card overflow-hidden">
-        <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">Students Below 75% Threshold (@shortage.Count)</div>
+        <div class="px-5 py-3 border-b font-semibold text-sm flex flex-wrap justify-between items-center gap-2" style="border-color: var(--cms-border);">
+            <span>Saved Attendance Sessions Register (@markedSessions.TotalCount)</span>
+            <span class="text-xs font-normal text-[var(--cms-text-muted)]">Click "View Grid" to inspect or export a session's P / A / L / OD roster</span>
+        </div>
+        <table class="w-full text-left border-collapse text-sm">
+            <thead>
+                <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                    <th class="px-4 py-2">Date · Period</th><th class="px-4 py-2">Course · Section</th><th class="px-4 py-2">Marked By</th><th class="px-4 py-2 text-right">P / A / L / OD</th><th class="px-4 py-2 text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                @if (!markedSessions.Items.Any())
+                {
+                    <tr><td colspan="5" class="px-4 py-4 text-xs text-[var(--cms-text-muted)]">No attendance sessions recorded for this section &amp; course yet. Save above to create a session.</td></tr>
+                }
+                @foreach (var ms in markedSessions.Items)
+                {
+                    <tr class="@(selSession == ms.SessionId ? "bg-[var(--cms-surface-2)]" : "")">
+                        <td class="px-4 py-2.5 text-xs"><span class="cms-mono font-semibold">@ms.SessionDate.ToString("dd-MMM-yyyy")</span> · P@(ms.PeriodNo)</td>
+                        <td class="px-4 py-2.5 text-xs"><strong>@ms.CourseCode</strong> · Sec @ms.SectionName (Sem @ms.SemesterNo)</td>
+                        <td class="px-4 py-2.5 text-xs">@ms.MarkedByName</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-xs">
+                            <span style="color: #34d399;">@ms.PresentCount P</span> /
+                            <span style="color: #f87171;">@ms.AbsentCount A</span> /
+                            <span style="color: #fbbf24;">@ms.LateCount L</span> /
+                            <span style="color: #60a5fa;">@ms.OdCount OD</span>
+                            <span class="text-[var(--cms-text-muted)]">(@ms.TotalMarked)</span>
+                        </td>
+                        <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                            <a href="@Url.Action("Index", new { sectionId = selSection, courseId = selCourse, sessionId = ms.SessionId, page = markedSessions.Page, summaryPage = allAttendance.Page })" class="cms-btn-secondary !h-7 !px-2.5 !text-xs">View Grid</a>
+                            <a href="@Url.Action("Export", new { sessionId = ms.SessionId, format = "xlsx" })" class="cms-btn-secondary !h-7 !px-2 !text-xs">Excel</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @await Html.PartialAsync("_Pagination", (markedSessions.Page, markedSessions.PageSize, markedSessions.TotalCount, Url.Action("Index", new { sectionId = selSection, courseId = selCourse, sessionId = selSession, summaryPage = allAttendance.Page }) ?? "/Academic/Attendance"))
+    </div>
+
+    <div class="cms-card overflow-hidden">
+        <div class="px-5 py-3 border-b flex flex-wrap justify-between items-center gap-2 font-semibold text-sm" style="border-color: var(--cms-border);">
+            <div>
+                <span>All Students Attendance Percentage (@allAttendance.TotalCount)</span>
+                <span class="ml-2 text-xs font-normal text-[var(--cms-text-muted)]">P &amp; OD count as attended; A &amp; L (Leave) count as missed</span>
+            </div>
+            @if (selSection.HasValue)
+            {
+                <div class="flex items-center gap-1.5 text-xs font-normal">
+                    <a href="@Url.Action("Export", new { sectionId = selSection, courseId = selCourse, format = "xlsx" })" class="cms-btn-secondary !h-7 !px-2.5">Export Excel (.xlsx)</a>
+                    <a href="@Url.Action("Export", new { sectionId = selSection, courseId = selCourse, format = "csv" })" class="cms-btn-secondary !h-7 !px-2.5">Export CSV</a>
+                </div>
+            }
+        </div>
+        <table class="w-full text-left border-collapse text-sm">
+            <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-2">Enrolment</th><th class="px-4 py-2">Student</th><th class="px-4 py-2">Classes</th><th class="px-4 py-2">Status</th><th class="px-4 py-2 text-right">Effective %</th></tr></thead>
+            <tbody class="divide-y" style="border-color: var(--cms-border);">
+                @if (!allAttendance.Items.Any())
+                {
+                    <tr><td colspan="5" class="px-4 py-4 text-xs text-[var(--cms-text-muted)]">No attendance percentage records yet for the selected section/course.</td></tr>
+                }
+                @foreach (var s in allAttendance.Items)
+                {
+                    var isOk = s.EffectivePercent >= 75m;
+                    <tr>
+                        <td class="px-4 py-2.5 cms-mono text-xs">@s.EnrolmentNo</td>
+                        <td class="px-4 py-2.5 font-medium">@s.StudentName</td>
+                        <td class="px-4 py-2.5 tabular-nums text-xs">@s.AttendedClasses / @s.TotalClasses</td>
+                        <td class="px-4 py-2.5">
+                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: @(isOk ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(isOk ? "var(--cms-success)" : "var(--cms-error)");">@(isOk ? "Eligible ≥ 75%" : "Shortage < 75%")</span>
+                        </td>
+                        <td class="px-4 py-2.5 text-right tabular-nums font-bold" style="color: @(isOk ? "var(--cms-success)" : "var(--cms-error)");">@s.EffectivePercent.ToString("0.0")%</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (allAttendance.TotalCount > allAttendance.PageSize)
+        {
+            var sumTotalPages = Math.Max(1, (int)Math.Ceiling((double)allAttendance.TotalCount / allAttendance.PageSize));
+            <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t text-xs" style="border-color: var(--cms-border);">
+                <span class="text-[var(--cms-text-muted)]">Page @allAttendance.Page of @sumTotalPages (@allAttendance.TotalCount students)</span>
+                <div class="flex items-center gap-1.5">
+                    @if (allAttendance.Page > 1)
+                    {
+                        <a href="@Url.Action("Index", new { sectionId = selSection, courseId = selCourse, sessionId = selSession, page = markedSessions.Page, summaryPage = allAttendance.Page - 1 })" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Previous</a>
+                    }
+                    @if (allAttendance.Page < sumTotalPages)
+                    {
+                        <a href="@Url.Action("Index", new { sectionId = selSection, courseId = selCourse, sessionId = selSession, page = markedSessions.Page, summaryPage = allAttendance.Page + 1 })" class="cms-btn-secondary !h-8 !px-2.5 !text-xs">Next</a>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="cms-card overflow-hidden">
+        <div class="px-5 py-3 border-b font-semibold text-sm" style="border-color: var(--cms-border);">Students Below 75% Shortage Alert (@shortage.Count)</div>
         <table class="w-full text-left border-collapse text-sm">
             <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-2">Enrolment</th><th class="px-4 py-2">Student</th><th class="px-4 py-2">Classes</th><th class="px-4 py-2 text-right">Effective %</th></tr></thead>
             <tbody class="divide-y" style="border-color: var(--cms-border);">
@@ -111,3 +255,11 @@
         }
     </div>
 </div>
+<script>
+function cmsMarkAllAttendance(val) {
+    var els = document.querySelectorAll('.cms-att-status');
+    for (var i = 0; i < els.length; i++) {
+        els[i].value = val;
+    }
+}
+</script>

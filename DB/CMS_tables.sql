@@ -303,6 +303,8 @@ BEGIN
         SubscriptionStartsOn DATE NOT NULL,
         SubscriptionEndsOn   DATE NOT NULL,
         OnboardingRequestId  BIGINT NULL,
+        InitialAdminUserName     NVARCHAR(100) NULL,
+        InitialAdminTempPassword NVARCHAR(255) NULL,
         createdBy            NVARCHAR(100) NOT NULL CONSTRAINT DF_Tenants_createdBy DEFAULT N'anb',
         createdAt            DATETIME2(0) NOT NULL CONSTRAINT DF_Tenants_createdAt DEFAULT SYSUTCDATETIME(),
         updatedBy            NVARCHAR(100) NULL,
@@ -695,6 +697,7 @@ BEGIN
         UserName           NVARCHAR(100) NOT NULL,
         Email              NVARCHAR(200) NULL,
         PasswordHash       NVARCHAR(255) NOT NULL,
+        IssuedTempPassword NVARCHAR(255) NULL,
         MustChangePassword BIT NOT NULL CONSTRAINT DF_Users_MustChangePassword DEFAULT 1,
         FailedAttempts     INT NOT NULL CONSTRAINT DF_Users_FailedAttempts DEFAULT 0,
         LockoutUntil       DATETIME2(0) NULL,
@@ -3142,7 +3145,7 @@ BEGIN
         CONSTRAINT FK_Promotions_Tenants_TenantId FOREIGN KEY (TenantId) REFERENCES CMS.Tenants(TenantId),
         CONSTRAINT FK_Promotions_Students_StudentId FOREIGN KEY (StudentId) REFERENCES CMS.Students(StudentId),
         CONSTRAINT FK_Promotions_AcademicYears_AcademicYearId FOREIGN KEY (AcademicYearId) REFERENCES CMS.AcademicYears(AcademicYearId),
-        CONSTRAINT CK_Promotions_Outcome CHECK (Outcome IN ('Promoted','Detained','ReAdmitted'))
+        CONSTRAINT CK_Promotions_Outcome CHECK (Outcome IN ('Promoted','Detained','ReAdmitted','PassedOut'))
     );
 END
 GO
@@ -4469,6 +4472,63 @@ END
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Revaluations_MarkId' AND object_id = OBJECT_ID(N'CMS.Revaluations'))
     CREATE NONCLUSTERED INDEX IX_Revaluations_MarkId ON CMS.Revaluations(MarkId) WHERE isDeleted = 0;
+GO
+
+/* ============================================================================
+   1. Table Name  : CMS.StudentBacklogs
+      Purpose     : Tracks subject-level academic backlogs per student, odd/even
+                    next-to-next semester eligibility (FailedSem + 2), re-exam
+                    registrations, one-time clearance attempts, and clearance.
+   ============================================================================ */
+IF OBJECT_ID(N'CMS.StudentBacklogs', N'U') IS NULL
+BEGIN
+    CREATE TABLE CMS.StudentBacklogs (
+        BacklogId              BIGINT IDENTITY(1,1) NOT NULL,
+        TenantId               INT NOT NULL CONSTRAINT DF_StudentBacklogs_TenantId DEFAULT 1,
+        StudentId              INT NOT NULL,
+        ProgramId              INT NOT NULL,
+        CourseId               INT NOT NULL,
+        OriginExamId           INT NOT NULL,
+        OriginResultId         INT NULL,
+        FailedSemesterNo       TINYINT NOT NULL,
+        EligibleFromSemesterNo TINYINT NOT NULL,
+        AttemptCount           INT NOT NULL CONSTRAINT DF_StudentBacklogs_AttemptCount DEFAULT 1,
+        Status                 VARCHAR(20) NOT NULL CONSTRAINT DF_StudentBacklogs_Status DEFAULT 'Open',
+        RegisteredExamId       INT NULL,
+        ClearedExamId          INT NULL,
+        ClearedOn              DATETIME2(0) NULL,
+        IsOneTimeClearance     BIT NOT NULL CONSTRAINT DF_StudentBacklogs_OneTime DEFAULT 0,
+        createdBy              NVARCHAR(100) NOT NULL CONSTRAINT DF_StudentBacklogs_createdBy DEFAULT N'anb',
+        createdAt              DATETIME2(0) NOT NULL CONSTRAINT DF_StudentBacklogs_createdAt DEFAULT SYSUTCDATETIME(),
+        updatedBy              NVARCHAR(100) NULL,
+        updatedAt              DATETIME2(0) NULL,
+        active                 BIT NOT NULL CONSTRAINT DF_StudentBacklogs_active DEFAULT 1,
+        isDeleted              BIT NOT NULL CONSTRAINT DF_StudentBacklogs_isDeleted DEFAULT 0,
+        logs                   NVARCHAR(MAX) NULL,
+        correlationId          UNIQUEIDENTIFIER NULL,
+        rowVersion             ROWVERSION NOT NULL,
+        CONSTRAINT PK_StudentBacklogs PRIMARY KEY CLUSTERED (BacklogId),
+        CONSTRAINT FK_StudentBacklogs_Tenants_TenantId FOREIGN KEY (TenantId) REFERENCES CMS.Tenants(TenantId),
+        CONSTRAINT FK_StudentBacklogs_Students_StudentId FOREIGN KEY (StudentId) REFERENCES CMS.Students(StudentId),
+        CONSTRAINT FK_StudentBacklogs_Programs_ProgramId FOREIGN KEY (ProgramId) REFERENCES CMS.Programs(ProgramId),
+        CONSTRAINT FK_StudentBacklogs_Courses_CourseId FOREIGN KEY (CourseId) REFERENCES CMS.Courses(CourseId),
+        CONSTRAINT FK_StudentBacklogs_Exams_OriginExamId FOREIGN KEY (OriginExamId) REFERENCES CMS.Exams(ExamId),
+        CONSTRAINT FK_StudentBacklogs_Exams_RegisteredExamId FOREIGN KEY (RegisteredExamId) REFERENCES CMS.Exams(ExamId),
+        CONSTRAINT FK_StudentBacklogs_Exams_ClearedExamId FOREIGN KEY (ClearedExamId) REFERENCES CMS.Exams(ExamId),
+        CONSTRAINT CK_StudentBacklogs_Status CHECK (Status IN ('Open','Registered','Cleared'))
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_StudentBacklogs_Stu_Course' AND object_id = OBJECT_ID(N'CMS.StudentBacklogs'))
+    CREATE UNIQUE NONCLUSTERED INDEX UX_StudentBacklogs_Stu_Course ON CMS.StudentBacklogs(TenantId, StudentId, CourseId) WHERE isDeleted = 0;
+GO
+IF EXISTS (SELECT 1 FROM sys.security_policies WHERE name = N'TenantIsolationPolicy' AND schema_id = SCHEMA_ID(N'CMS'))
+   AND NOT EXISTS (SELECT 1 FROM sys.security_predicates WHERE target_object_id = OBJECT_ID(N'CMS.StudentBacklogs'))
+BEGIN
+    EXEC(N'ALTER SECURITY POLICY CMS.TenantIsolationPolicy
+        ADD FILTER PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.StudentBacklogs,
+        ADD BLOCK PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.StudentBacklogs;');
+END
 GO
 
 /* ============================================================================
@@ -6240,6 +6300,53 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_HostelAllocations_Roo
 GO
 
 /* ============================================================================
+   1. Table Name  : CMS.MessMenus
+      Purpose     : Stores hostel/college mess meal plans, weekly food menus,
+                    and standard monthly mess fee tariffs.
+   2. Fields      :
+      - MessMenuId     | INT IDENTITY(1,1) PK   | Surrogate primary key
+      - TenantId       | INT NOT NULL FK        | References CMS.Tenants(TenantId)
+      - HostelId       | INT NULL FK            | Optional CMS.Hostels (NULL=College-wide)
+      - MealPlanName   | NVARCHAR(60) NOT NULL  | Plan label (Standard Veg, Special, etc.)
+      - DayOfWeek      | VARCHAR(15) NOT NULL   | Daily / Monday..Sunday
+      - MealType       | VARCHAR(20) NOT NULL   | Breakfast / Lunch / Snacks / Dinner
+      - MenuItems      | NVARCHAR(500) NOT NULL | Food items list
+      - MonthlyFee     | DECIMAL(10,2) NOT NULL | Monthly mess tariff
+   ============================================================================ */
+IF OBJECT_ID(N'CMS.MessMenus', N'U') IS NULL
+BEGIN
+    CREATE TABLE CMS.MessMenus (
+        MessMenuId    INT IDENTITY(1,1) NOT NULL,
+        TenantId      INT NOT NULL CONSTRAINT DF_MessMenus_TenantId DEFAULT 1,
+        HostelId      INT NULL,
+        MealPlanName  NVARCHAR(60) NOT NULL,
+        [DayOfWeek]   VARCHAR(15) NOT NULL,
+        MealType      VARCHAR(20) NOT NULL,
+        MenuItems     NVARCHAR(500) NOT NULL,
+        MonthlyFee    DECIMAL(10,2) NOT NULL CONSTRAINT DF_MessMenus_MonthlyFee DEFAULT 2500,
+        createdBy     NVARCHAR(100) NOT NULL CONSTRAINT DF_MessMenus_createdBy DEFAULT N'anb',
+        createdAt     DATETIME2(0) NOT NULL CONSTRAINT DF_MessMenus_createdAt DEFAULT SYSUTCDATETIME(),
+        updatedBy     NVARCHAR(100) NULL,
+        updatedAt     DATETIME2(0) NULL,
+        active        BIT NOT NULL CONSTRAINT DF_MessMenus_active DEFAULT 1,
+        isDeleted     BIT NOT NULL CONSTRAINT DF_MessMenus_isDeleted DEFAULT 0,
+        logs          NVARCHAR(MAX) NULL,
+        correlationId UNIQUEIDENTIFIER NULL,
+        rowVersion    ROWVERSION NOT NULL,
+        CONSTRAINT PK_MessMenus PRIMARY KEY CLUSTERED (MessMenuId),
+        CONSTRAINT FK_MessMenus_Tenants_TenantId FOREIGN KEY (TenantId) REFERENCES CMS.Tenants(TenantId),
+        CONSTRAINT FK_MessMenus_Hostels_HostelId FOREIGN KEY (HostelId) REFERENCES CMS.Hostels(HostelId),
+        CONSTRAINT CK_MessMenus_DayOfWeek CHECK ([DayOfWeek] IN ('Daily','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday')),
+        CONSTRAINT CK_MessMenus_MealType CHECK (MealType IN ('Breakfast','Lunch','Snacks','Dinner')),
+        CONSTRAINT CK_MessMenus_MonthlyFee CHECK (MonthlyFee >= 0)
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_MessMenus_Composite' AND object_id = OBJECT_ID(N'CMS.MessMenus'))
+    CREATE UNIQUE NONCLUSTERED INDEX UX_MessMenus_Composite ON CMS.MessMenus(TenantId, HostelId, MealPlanName, [DayOfWeek], MealType) WHERE isDeleted = 0;
+GO
+
+/* ============================================================================
    1. Table Name  : CMS.Routes
       Purpose     : Master catalog of college bus transport routes and base fare.
    2. Fields      :
@@ -7867,6 +7974,8 @@ BEGIN
         ADD BLOCK PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.HostelRooms,
         ADD FILTER PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.HostelAllocations,
         ADD BLOCK PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.HostelAllocations,
+        ADD FILTER PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.MessMenus,
+        ADD BLOCK PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.MessMenus,
         ADD FILTER PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.Routes,
         ADD BLOCK PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.Routes,
         ADD FILTER PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.Stops,
@@ -7878,5 +7987,17 @@ BEGIN
         ADD FILTER PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.AuditLog,
         ADD BLOCK PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.AuditLog
     WITH (STATE = ON);
+END
+GO
+IF EXISTS (SELECT 1 FROM sys.security_policies WHERE name = N'TenantIsolationPolicy' AND schema_id = SCHEMA_ID(N'CMS'))
+   AND NOT EXISTS (
+       SELECT 1 FROM sys.security_predicates sp
+       WHERE sp.object_id = OBJECT_ID(N'CMS.TenantIsolationPolicy')
+         AND sp.target_object_id = OBJECT_ID(N'CMS.MessMenus')
+   )
+BEGIN
+    ALTER SECURITY POLICY CMS.TenantIsolationPolicy
+        ADD FILTER PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.MessMenus,
+        ADD BLOCK PREDICATE CMS.fn_TenantAccessPredicate(TenantId) ON CMS.MessMenus;
 END
 GO

@@ -22,7 +22,7 @@ public sealed class ApplicationsController : Controller
 
         PagedResult<ApplicationListItemDto>? res = null;
         try { res = await _api.GetAsync<PagedResult<ApplicationListItemDto>>(q, ct); }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
 
         ViewBag.Status = status ?? "";
         ViewBag.Search = search ?? "";
@@ -41,7 +41,7 @@ public sealed class ApplicationsController : Controller
                 ViewBag.Sections = (await _api.GetAsync<PagedResult<SectionDto>>($"masters/sections?programId={detail.Application.ProgramId}&pageSize=50", ct))?.Items ?? [];
             }
         }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View(detail);
     }
 
@@ -55,7 +55,7 @@ public sealed class ApplicationsController : Controller
             await _api.PatchAsync<object?>($"admissions/applications/{id}/status", new ApplicationTransitionRequest { ToStatus = toStatus, Remarks = remarks, RowVersion = rv }, ct);
             TempData["ToastSuccess"] = $"Application updated to {toStatus}.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Detail), new { id });
     }
 
@@ -69,7 +69,7 @@ public sealed class ApplicationsController : Controller
             var res = await _api.PostAsync<ConfirmAdmissionResponse>($"admissions/applications/{id}/confirm", new ConfirmAdmissionRequest { BatchId = batchId, SectionId = sectionId, TemporaryPassword = tempPassword }, ct);
             TempData["ToastSuccess"] = $"Admission confirmed! EnrolmentNo: {res?.EnrolmentNo}";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Detail), new { id });
     }
 }

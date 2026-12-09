@@ -1,88 +1,490 @@
+@using CMS.Models.Core
+@using CMS.Models.Faculty
+@using CMS.Models.HostelTransport
+@using CMS.Models.Students
 @model List<HostelDto>
 @{
-    ViewData["Title"] = "Hostels & Mess";
+    ViewData["Title"] = "Hostels, Beds & Mess";
     ViewData["Breadcrumb"] = "Campus / Hostels";
+    var tab = ViewBag.ActiveTab as string ?? "hostels";
+    int? selHostelId = ViewBag.SelectedHostelId as int?;
     var rooms = ViewBag.Rooms as List<HostelRoomDto> ?? [];
     var occupancy = ViewBag.Occupancy as List<HostelOccupancySummaryDto> ?? [];
+    var messMenus = ViewBag.MessMenus as List<MessMenuDto> ?? [];
     var allocations = ViewBag.Allocations as List<HostelAllocationDto> ?? [];
-    var students = ViewBag.Students as List<CMS.Models.Students.StudentListItemDto> ?? [];
-    var staff = ViewBag.Staff as List<CMS.Models.Faculty.EmployeeListItemDto> ?? [];
+    var students = ViewBag.Students as List<StudentListItemDto> ?? [];
+    var staff = ViewBag.Staff as List<EmployeeListItemDto> ?? [];
     var canWrite = User.IsInRole("SA") || User.IsInRole("WRD");
+    var bulkToken = ViewBag.HostelBulkToken as string;
+    var bulkResult = ViewBag.HostelBulkResult as EntityBulkImportResult;
+    int curPage = ViewBag.Page is int pg ? pg : 1;
+    int pageSize = ViewBag.PageSize is int ps ? ps : 25;
+    var pagedHostels = Model.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedRooms = rooms.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedMess = messMenus.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+    var pagedAllocations = allocations.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+
+    string TabCls(string t) => tab == t
+        ? "px-4 py-2 text-xs font-semibold rounded-lg"
+        : "px-4 py-2 text-xs font-medium rounded-lg text-[var(--cms-text-muted)] hover:text-[var(--cms-text)]";
+    string TabStyle(string t) => tab == t
+        ? "background: var(--cms-primary); color: #fff;"
+        : "background: var(--cms-surface-2);";
 }
+
 <div class="space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold">Hostels &amp; Mess Billing</h1>
-        @if (canWrite)
-        {
-            <form asp-action="SaveHostel" method="post" class="flex flex-wrap gap-2 items-center text-xs">
-                @Html.AntiForgeryToken()
-                <input name="name" placeholder="New Hostel Name" class="cms-input w-44" required />
-                <select name="gender" class="cms-select w-28"><option value="Male">Boys / Male</option><option value="Female">Girls / Female</option><option value="CoEd">Co-Ed</option></select>
-                <select name="wardenEmployeeId" class="cms-select w-44"><option value="">-- Warden (Optional) --</option>@foreach (var e in staff) { <option value="@e.EmployeeId">@e.EmployeeCode — @e.FirstName @e.LastName</option> }</select>
-                <button type="submit" class="cms-btn-primary !h-9">+ Add Hostel</button>
-            </form>
-        }
+        <div>
+            <h1 class="text-2xl font-bold">Hostels, Beds &amp; Mess Management</h1>
+            <p class="text-xs text-[var(--cms-text-muted)]">Manage hostels, rooms &amp; beds, weekly mess food plans, student allocations, and monthly billing.</p>
+        </div>
     </div>
+
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        @foreach (var h in Model)
-        {
-            <div class="cms-card p-5">
-                <div class="font-bold text-lg">@h.Name</div>
-                <div class="text-xs text-[var(--cms-text-muted)] mt-1">Gender: @h.Gender · Warden: @(h.WardenName ?? "Unassigned")</div>
-            </div>
-        }
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div class="cms-card p-4">
+            <div class="uppercase font-semibold text-[var(--cms-text-muted)]">Hostels</div>
+            <div class="text-2xl font-bold mt-1 tabular-nums">@Model.Count</div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="uppercase font-semibold text-[var(--cms-text-muted)]">Total Beds / Vacant</div>
+            <div class="text-2xl font-bold mt-1 tabular-nums">@occupancy.Sum(o => o.TotalBeds) / <span style="color: var(--cms-success);">@occupancy.Sum(o => o.VacantBeds)</span></div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="uppercase font-semibold text-[var(--cms-text-muted)]">Mess Food Entries</div>
+            <div class="text-2xl font-bold mt-1 tabular-nums">@messMenus.Count</div>
+        </div>
+        <div class="cms-card p-4">
+            <div class="uppercase font-semibold text-[var(--cms-text-muted)]">Active Residents</div>
+            <div class="text-2xl font-bold mt-1 tabular-nums">@allocations.Count</div>
+        </div>
     </div>
+
+    <div class="flex flex-wrap gap-2">
+        <a asp-action="Index" asp-route-tab="hostels" class="@TabCls("hostels")" style="@TabStyle("hostels")">Hostels (@Model.Count)</a>
+        <a asp-action="Index" asp-route-tab="rooms" asp-route-hostelId="@selHostelId" class="@TabCls("rooms")" style="@TabStyle("rooms")">Rooms &amp; Beds (@rooms.Count)</a>
+        <a asp-action="Index" asp-route-tab="mess" asp-route-hostelId="@selHostelId" class="@TabCls("mess")" style="@TabStyle("mess")">Mess &amp; Food Menu (@messMenus.Count)</a>
+        <a asp-action="Index" asp-route-tab="allocations" class="@TabCls("allocations")" style="@TabStyle("allocations")">Bed Allocations &amp; Mess Billing (@allocations.Count)</a>
+    </div>
+
+    @* ===================== TAB 1: HOSTELS ===================== *@
+    @if (tab == "hostels")
+    {
+        <div class="cms-card overflow-hidden">
+            @if (canWrite)
+            {
+                @await Html.PartialAsync("_EntityBulkUploadBar", (
+                    "Hostels",
+                    "hostels",
+                    "BulkImport",
+                    "DownloadBulkTemplate",
+                    "DownloadFailedImportCsv",
+                    "Name*, Gender* (Male|Female|CoEd), WardenEmployeeCode",
+                    bulkResult,
+                    bulkToken,
+                    new Dictionary<string, string> { ["tab"] = "hostels" }))
+
+                <form asp-action="SaveHostel" method="post" id="hst-hostel-form" class="p-4 border-b grid grid-cols-1 sm:grid-cols-5 gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="hostelId" id="hst-h-id" value="" />
+                    <input type="hidden" name="rowVersionBase64" id="hst-h-rv" value="" />
+                    <div class="sm:col-span-5 flex items-center justify-between">
+                        <span class="font-semibold" id="hst-h-title">Add / Edit Hostel</span>
+                        <button type="button" id="hst-h-reset" onclick="cmsResetHostelForm()" class="hidden underline text-[var(--cms-text-muted)]">Cancel Edit</button>
+                    </div>
+                    <input name="name" id="hst-h-name" placeholder="Hostel Name *" class="cms-input sm:col-span-2" required />
+                    <select name="gender" id="hst-h-gender" class="cms-select">
+                        <option value="Male">Boys / Male</option>
+                        <option value="Female">Girls / Female</option>
+                        <option value="CoEd">Co-Ed</option>
+                    </select>
+                    <select name="wardenEmployeeId" id="hst-h-warden" class="cms-select">
+                        <option value="">-- Warden (Optional) --</option>
+                        @foreach (var e in staff) { <option value="@e.EmployeeId">@e.EmployeeCode — @e.FirstName @e.LastName</option> }
+                    </select>
+                    <button type="submit" id="hst-h-submit" class="cms-btn-primary">Save Hostel</button>
+                </form>
+            }
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2.5">Hostel Name</th>
+                            <th class="px-4 py-2.5">Gender</th>
+                            <th class="px-4 py-2.5">Warden</th>
+                            <th class="px-4 py-2.5 text-right">Rooms / Occupied / Total Beds</th>
+                            @if (canWrite) { <th class="px-4 py-2.5 text-right">Actions</th> }
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (Model.Count == 0)
+                        {
+                            <tr><td colspan="5" class="px-4 py-5 text-xs text-[var(--cms-text-muted)]">No hostels configured yet. Upload an Excel sheet or add manually above.</td></tr>
+                        }
+                        @foreach (var h in pagedHostels)
+                        {
+                            var occ = occupancy.FirstOrDefault(o => o.HostelId == h.HostelId);
+                            var hRv = h.RowVersion is not null ? Convert.ToBase64String(h.RowVersion) : "";
+                            <tr>
+                                <td class="px-4 py-2.5 font-semibold">@h.Name</td>
+                                <td class="px-4 py-2.5 text-xs">@h.Gender</td>
+                                <td class="px-4 py-2.5 text-xs text-[var(--cms-text-muted)]">@(string.IsNullOrWhiteSpace(h.WardenName?.Trim()) ? "Unassigned" : h.WardenName)</td>
+                                <td class="px-4 py-2.5 text-right text-xs tabular-nums">
+                                    @(occ?.TotalRooms ?? 0) rooms · @(occ?.OccupiedBeds ?? 0) / @(occ?.TotalBeds ?? 0) beds
+                                </td>
+                                @if (canWrite)
+                                {
+                                    <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+                                        <a asp-action="Index" asp-route-tab="rooms" asp-route-hostelId="@h.HostelId" class="cms-btn-secondary !h-7 !px-2 !text-xs inline-flex items-center">Rooms</a>
+                                        <button type="button"
+                                                class="cms-btn-secondary !h-7 !px-2 !text-xs"
+                                                data-id="@h.HostelId"
+                                                data-name="@h.Name"
+                                                data-gender="@h.Gender"
+                                                data-warden="@(h.WardenEmployeeId?.ToString() ?? "")"
+                                                data-rv="@hRv"
+                                                onclick="cmsEditHostel(this)">Edit</button>
+                                        <form asp-action="DeleteHostel" method="post" class="inline" onsubmit="return confirm('Delete hostel @h.Name?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@h.HostelId" />
+                                            <button type="submit" class="cms-btn-secondary !h-7 !px-2 !text-xs">Delete</button>
+                                        </form>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, Model.Count, Url.Action("Index", new { tab = "hostels", hostelId = selHostelId }) ?? "/Campus/Hostel?tab=hostels"))
+        </div>
+    }
+
+    @* ===================== TAB 2: ROOMS & BEDS ===================== *@
+    @if (tab == "rooms")
+    {
+        <div class="cms-card overflow-hidden">
+            @if (canWrite)
+            {
+                @await Html.PartialAsync("_EntityBulkUploadBar", (
+                    "Hostel Rooms & Beds",
+                    "rooms",
+                    "BulkImport",
+                    "DownloadBulkTemplate",
+                    "DownloadFailedImportCsv",
+                    "HostelName*, Block, RoomNo*, BedCapacity*, MonthlyFee",
+                    bulkResult,
+                    bulkToken,
+                    new Dictionary<string, string> { ["tab"] = "rooms" }))
+
+                @if (Model.Any())
+                {
+                    <form asp-action="SaveRoom" method="post" id="hst-room-form" class="p-4 border-b grid grid-cols-2 sm:grid-cols-6 gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="roomId" id="hst-r-id" value="" />
+                        <input type="hidden" name="rowVersionBase64" id="hst-r-rv" value="" />
+                        <div class="col-span-2 sm:col-span-6 flex items-center justify-between">
+                            <span class="font-semibold" id="hst-r-title">Add / Edit Hostel Room &amp; Beds</span>
+                            <button type="button" id="hst-r-reset" onclick="cmsResetRoomForm()" class="hidden underline text-[var(--cms-text-muted)]">Cancel Edit</button>
+                        </div>
+                        <select name="hostelId" id="hst-r-hostel" class="cms-select" required>@foreach (var h in Model) { <option value="@h.HostelId" selected="@(selHostelId == h.HostelId)">@h.Name</option> }</select>
+                        <input name="block" id="hst-r-block" value="A" placeholder="Block *" class="cms-input" required />
+                        <input name="roomNo" id="hst-r-no" placeholder="Room No *" class="cms-input" required />
+                        <input name="bedCapacity" id="hst-r-beds" type="number" min="1" max="255" value="2" placeholder="Beds *" class="cms-input" required />
+                        <input name="monthlyFee" id="hst-r-fee" type="number" min="0" step="0.01" value="4000" placeholder="Monthly Fee" class="cms-input" required />
+                        <button type="submit" id="hst-r-submit" class="cms-btn-primary">Save Room</button>
+                    </form>
+                }
+            }
+            <div class="px-4 py-2.5 border-b flex flex-wrap justify-between items-center gap-2 text-xs" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
+                <span class="font-semibold">Rooms &amp; Bed Inventory (@rooms.Count)</span>
+                <form method="get" class="flex items-center gap-2">
+                    <input type="hidden" name="tab" value="rooms" />
+                    <select name="hostelId" class="cms-select !h-7 !text-xs">
+                        <option value="">All Hostels</option>
+                        @foreach (var h in pagedHostels) { <option value="@h.HostelId" selected="@(selHostelId == h.HostelId)">@h.Name</option> }
+                    </select>
+                    <button type="submit" class="cms-btn-secondary !h-7 !px-2.5">Filter</button>
+                </form>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2">Hostel</th>
+                            <th class="px-4 py-2">Block / Room</th>
+                            <th class="px-4 py-2 text-right">Beds (Occupied / Capacity)</th>
+                            <th class="px-4 py-2 text-right">Monthly Tariff</th>
+                            @if (canWrite) { <th class="px-4 py-2 text-right">Actions</th> }
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (rooms.Count == 0)
+                        {
+                            <tr><td colspan="5" class="px-4 py-5 text-xs text-[var(--cms-text-muted)]">No hostel rooms configured yet.</td></tr>
+                        }
+                        @foreach (var r in pagedRooms)
+                        {
+                            var rRv = r.RowVersion is not null ? Convert.ToBase64String(r.RowVersion) : "";
+                            <tr>
+                                <td class="px-4 py-2 font-medium">@r.HostelName</td>
+                                <td class="px-4 py-2 cms-mono text-xs">@r.Block-@r.RoomNo</td>
+                                <td class="px-4 py-2 text-right tabular-nums text-xs">@r.OccupiedBeds / @r.BedCapacity (@Math.Max(0, r.BedCapacity - r.OccupiedBeds) vacant)</td>
+                                <td class="px-4 py-2 text-right tabular-nums text-xs">₹@r.MonthlyFee.ToString("N2")</td>
+                                @if (canWrite)
+                                {
+                                    <td class="px-4 py-2 text-right space-x-1 whitespace-nowrap">
+                                        <button type="button"
+                                                class="cms-btn-secondary !h-7 !px-2 !text-xs"
+                                                data-id="@r.RoomId"
+                                                data-hostel="@r.HostelId"
+                                                data-block="@r.Block"
+                                                data-no="@r.RoomNo"
+                                                data-beds="@r.BedCapacity"
+                                                data-fee="@r.MonthlyFee.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-rv="@rRv"
+                                                onclick="cmsEditRoom(this)">Edit</button>
+                                        <form asp-action="DeleteRoom" method="post" class="inline" onsubmit="return confirm('Delete room @r.Block-@r.RoomNo?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@r.RoomId" />
+                                            <input type="hidden" name="hostelId" value="@selHostelId" />
+                                            <button type="submit" class="cms-btn-secondary !h-7 !px-2 !text-xs">Delete</button>
+                                        </form>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, rooms.Count, Url.Action("Index", new { tab = "rooms", hostelId = selHostelId }) ?? "/Campus/Hostel?tab=rooms"))
+        </div>
+    }
+
+    @* ===================== TAB 3: MESS & FOOD MENU ===================== *@
+    @if (tab == "mess")
+    {
+        <div class="cms-card overflow-hidden">
+            @if (canWrite)
+            {
+                @await Html.PartialAsync("_EntityBulkUploadBar", (
+                    "Mess Food Menus & Plans",
+                    "mess",
+                    "BulkImport",
+                    "DownloadBulkTemplate",
+                    "DownloadFailedImportCsv",
+                    "HostelName (blank=All), MealPlanName*, DayOfWeek* (Daily|Monday..Sunday), MealType* (Breakfast|Lunch|Snacks|Dinner), MenuItems*, MonthlyFee",
+                    bulkResult,
+                    bulkToken,
+                    new Dictionary<string, string> { ["tab"] = "mess" }))
+
+                <form asp-action="SaveMessMenu" method="post" id="hst-mess-form" class="p-4 border-b grid grid-cols-2 sm:grid-cols-6 gap-2 items-end text-xs" style="border-color: var(--cms-border);">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="messMenuId" id="hst-m-id" value="" />
+                    <input type="hidden" name="rowVersionBase64" id="hst-m-rv" value="" />
+                    <div class="col-span-2 sm:col-span-6 flex items-center justify-between">
+                        <span class="font-semibold" id="hst-m-title">Add / Edit Mess Food Menu Slot</span>
+                        <button type="button" id="hst-m-reset" onclick="cmsResetMessForm()" class="hidden underline text-[var(--cms-text-muted)]">Cancel Edit</button>
+                    </div>
+                    <select name="hostelId" id="hst-m-hostel" class="cms-select">
+                        <option value="">All Hostels (Common Mess)</option>
+                        @foreach (var h in pagedHostels) { <option value="@h.HostelId" selected="@(selHostelId == h.HostelId)">@h.Name</option> }
+                    </select>
+                    <input name="mealPlanName" id="hst-m-plan" value="Standard Veg" placeholder="Meal Plan *" class="cms-input" required />
+                    <select name="dayOfWeek" id="hst-m-day" class="cms-select">
+                        <option value="Daily">Daily</option>
+                        <option value="Monday">Monday</option>
+                        <option value="Tuesday">Tuesday</option>
+                        <option value="Wednesday">Wednesday</option>
+                        <option value="Thursday">Thursday</option>
+                        <option value="Friday">Friday</option>
+                        <option value="Saturday">Saturday</option>
+                        <option value="Sunday">Sunday</option>
+                    </select>
+                    <select name="mealType" id="hst-m-meal" class="cms-select">
+                        <option value="Breakfast">Breakfast</option>
+                        <option value="Lunch">Lunch</option>
+                        <option value="Snacks">Snacks</option>
+                        <option value="Dinner">Dinner</option>
+                    </select>
+                    <input name="monthlyFee" id="hst-m-fee" type="number" min="0" step="0.01" value="2500" placeholder="Monthly Fee" class="cms-input" required />
+                    <button type="submit" id="hst-m-submit" class="cms-btn-primary">Save Menu</button>
+                    <div class="col-span-2 sm:col-span-6">
+                        <input name="menuItems" id="hst-m-items" placeholder="Food Items (e.g. Idli Sambar, Chutney, Poha, Tea/Coffee) *" class="cms-input w-full" required />
+                    </div>
+                </form>
+            }
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                            <th class="px-4 py-2">Hostel / Scope</th>
+                            <th class="px-4 py-2">Meal Plan</th>
+                            <th class="px-4 py-2">Day &amp; Meal</th>
+                            <th class="px-4 py-2">Food Items</th>
+                            <th class="px-4 py-2 text-right">Monthly Tariff</th>
+                            @if (canWrite) { <th class="px-4 py-2 text-right">Actions</th> }
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--cms-border);">
+                        @if (messMenus.Count == 0)
+                        {
+                            <tr><td colspan="6" class="px-4 py-5 text-xs text-[var(--cms-text-muted)]">No mess food menus configured yet.</td></tr>
+                        }
+                        @foreach (var m in pagedMess)
+                        {
+                            var mRv = m.RowVersion is not null ? Convert.ToBase64String(m.RowVersion) : "";
+                            <tr>
+                                <td class="px-4 py-2 text-xs">@m.HostelName</td>
+                                <td class="px-4 py-2 font-medium text-xs">@m.MealPlanName</td>
+                                <td class="px-4 py-2 text-xs"><strong>@m.DayOfWeek</strong> · @m.MealType</td>
+                                <td class="px-4 py-2 text-xs">@m.MenuItems</td>
+                                <td class="px-4 py-2 text-right tabular-nums text-xs">₹@m.MonthlyFee.ToString("N2")</td>
+                                @if (canWrite)
+                                {
+                                    <td class="px-4 py-2 text-right space-x-1 whitespace-nowrap">
+                                        <button type="button"
+                                                class="cms-btn-secondary !h-7 !px-2 !text-xs"
+                                                data-id="@m.MessMenuId"
+                                                data-hostel="@(m.HostelId?.ToString() ?? "")"
+                                                data-plan="@m.MealPlanName"
+                                                data-day="@m.DayOfWeek"
+                                                data-meal="@m.MealType"
+                                                data-items="@m.MenuItems"
+                                                data-fee="@m.MonthlyFee.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-rv="@mRv"
+                                                onclick="cmsEditMess(this)">Edit</button>
+                                        <form asp-action="DeleteMessMenu" method="post" class="inline" onsubmit="return confirm('Delete this mess menu item?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@m.MessMenuId" />
+                                            <input type="hidden" name="hostelId" value="@selHostelId" />
+                                            <button type="submit" class="cms-btn-secondary !h-7 !px-2 !text-xs">Delete</button>
+                                        </form>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, messMenus.Count, Url.Action("Index", new { tab = "mess", hostelId = selHostelId }) ?? "/Campus/Hostel?tab=mess"))
+        </div>
+    }
+
+    @* ===================== TAB 4: BED ALLOCATIONS & MESS BILLING ===================== *@
+    @if (tab == "allocations")
+    {
+        <div class="cms-card p-5 space-y-4 text-xs">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+                <h2 class="text-base font-semibold">Active Bed Allocations (@allocations.Count)</h2>
+                <form asp-action="PostMessCharges" method="post" class="inline-flex items-center gap-1.5">
+                    @Html.AntiForgeryToken()
+                    <input name="billingMonth" value="@DateTime.Today.ToString("yyyy-MM")" class="cms-input !h-8 !w-28" />
+                    <button class="cms-btn-secondary !h-8 !px-3 whitespace-nowrap">Post Monthly Mess Charges</button>
+                </form>
+            </div>
+            @if (canWrite && students.Any() && rooms.Any())
+            {
+                <form asp-action="Allocate" method="post" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                    @Html.AntiForgeryToken()
+                    <select name="studentId" class="cms-select" required>@foreach (var s in students) { <option value="@s.StudentId">@s.EnrolmentNo — @s.FirstName @s.LastName (@s.ProgramCode)</option> }</select>
+                    <select name="roomId" class="cms-select" required>@foreach (var r in rooms) { <option value="@r.RoomId">@r.HostelName · @r.Block-@r.RoomNo (@r.OccupiedBeds/@r.BedCapacity)</option> }</select>
+                    <input name="fromDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" required />
+                    <input name="messCharge" type="number" min="0" step="0.01" value="2500" placeholder="Monthly Mess ₹" class="cms-input" required />
+                    <button type="submit" class="cms-btn-primary">Allocate Bed</button>
+                </form>
+            }
+            else if (canWrite)
+            {
+                <div class="text-[var(--cms-text-muted)]">Add at least one hostel, room, and active student to allocate beds.</div>
+            }
+            @foreach (var a in pagedAllocations)
+            {
+                <div class="flex justify-between items-center py-2 border-b" style="border-color: var(--cms-border);">
+                    <span><strong>@a.StudentName</strong> (@a.EnrolmentNo) · @a.HostelName @a.Block-@a.RoomNo · Room ₹@a.MonthlyFee.ToString("N0") + Mess ₹@a.MessCharge.ToString("N0")/mo</span>
+                    @if (canWrite)
+                    {
+                        <form asp-action="Vacate" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@a.AllocationId" /><button class="cms-btn-secondary !h-7 !px-2.5">Vacate</button></form>
+                    }
+                </div>
+            }
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, allocations.Count, Url.Action("Index", new { tab = "allocations", hostelId = selHostelId }) ?? "/Campus/Hostel?tab=allocations"))
+        </div>
+    }
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
-    <div class="cms-card p-5 space-y-3 text-xs">
-        <h2 class="text-base font-semibold">Rooms (@rooms.Count) &amp; Occupancy</h2>
-        @if (canWrite && Model.Any())
-        {
-            <form asp-action="SaveRoom" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                @Html.AntiForgeryToken()
-                <select name="hostelId" class="cms-select">@foreach (var h in Model) { <option value="@h.HostelId">@h.Name</option> }</select>
-                <input name="block" value="A" placeholder="Block" class="cms-input" required />
-                <input name="roomNo" placeholder="Room" class="cms-input" required />
-                <input name="bedCapacity" type="number" min="1" value="2" class="cms-input" required />
-                <input name="monthlyFee" type="number" min="0" value="4000" class="cms-input" required />
-                <button type="submit" class="cms-btn-primary sm:col-span-5">Add / Update Room</button>
-            </form>
-        }
-        @foreach (var o in occupancy)
-        {
-            <div class="flex justify-between py-1 border-b" style="border-color: var(--cms-border);"><span>@o.HostelName</span><strong>@o.OccupiedBeds / @o.TotalBeds beds</strong></div>
-        }
-    </div>
-    <div class="cms-card p-5 space-y-3 text-xs">
-        <div class="flex justify-between items-center">
-            <h2 class="text-base font-semibold">Active Bed Allocations (@allocations.Count)</h2>
-            <form asp-action="PostMessCharges" method="post" class="inline-flex items-center gap-1.5">@Html.AntiForgeryToken()<input name="billingMonth" value="@DateTime.Today.ToString("yyyy-MM")" class="cms-input !h-7 !w-24" /><button class="cms-btn-secondary !h-7 !px-2.5 whitespace-nowrap">Bill Mess</button></form>
-        </div>
-        @if (canWrite && students.Any() && rooms.Any())
-        {
-            <form asp-action="Allocate" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                @Html.AntiForgeryToken()
-                <select name="studentId" class="cms-select" required>@foreach (var s in students) { <option value="@s.StudentId">@s.EnrolmentNo — @s.FirstName @s.LastName (@s.ProgramCode)</option> }</select>
-                <select name="roomId" class="cms-select" required>@foreach (var r in rooms) { <option value="@r.RoomId">@r.HostelName · @r.Block-@r.RoomNo (@r.OccupiedBeds/@r.BedCapacity)</option> }</select>
-                <input name="fromDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" required />
-                <button type="submit" class="cms-btn-primary">Allocate</button>
-            </form>
-        }
-        else if (canWrite)
-        {
-            <div class="text-[var(--cms-text-muted)]">Add at least one hostel, room, and active student to allocate beds.</div>
-        }
-        @foreach (var a in allocations)
-        {
-            <div class="flex justify-between items-center py-1 border-b" style="border-color: var(--cms-border);">
-                <span>@a.StudentName (@a.HostelName @a.Block-@a.RoomNo)</span>
-                @if (canWrite)
-                {
-                    <form asp-action="Vacate" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@a.AllocationId" /><button class="cms-btn-secondary !h-6 !px-2">Vacate</button></form>
-                }
-            </div>
-        }
-    </div>
-</div>
+<script>
+    function cmsEditHostel(btn) {
+        document.getElementById('hst-h-id').value = btn.dataset.id || '';
+        document.getElementById('hst-h-name').value = btn.dataset.name || '';
+        document.getElementById('hst-h-gender').value = btn.dataset.gender || 'Male';
+        document.getElementById('hst-h-warden').value = btn.dataset.warden || '';
+        document.getElementById('hst-h-rv').value = btn.dataset.rv || '';
+        document.getElementById('hst-h-title').textContent = 'Edit Hostel #' + (btn.dataset.id || '');
+        document.getElementById('hst-h-submit').textContent = 'Update Hostel';
+        document.getElementById('hst-h-reset').classList.remove('hidden');
+        document.getElementById('hst-hostel-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function cmsResetHostelForm() {
+        document.getElementById('hst-h-id').value = '';
+        document.getElementById('hst-h-name').value = '';
+        document.getElementById('hst-h-gender').value = 'Male';
+        document.getElementById('hst-h-warden').value = '';
+        document.getElementById('hst-h-rv').value = '';
+        document.getElementById('hst-h-title').textContent = 'Add / Edit Hostel';
+        document.getElementById('hst-h-submit').textContent = 'Save Hostel';
+        document.getElementById('hst-h-reset').classList.add('hidden');
+    }
+    function cmsEditRoom(btn) {
+        document.getElementById('hst-r-id').value = btn.dataset.id || '';
+        document.getElementById('hst-r-hostel').value = btn.dataset.hostel || '';
+        document.getElementById('hst-r-block').value = btn.dataset.block || 'A';
+        document.getElementById('hst-r-no').value = btn.dataset.no || '';
+        document.getElementById('hst-r-beds').value = btn.dataset.beds || '2';
+        document.getElementById('hst-r-fee').value = btn.dataset.fee || '4000';
+        document.getElementById('hst-r-rv').value = btn.dataset.rv || '';
+        document.getElementById('hst-r-title').textContent = 'Edit Room #' + (btn.dataset.id || '');
+        document.getElementById('hst-r-submit').textContent = 'Update Room';
+        document.getElementById('hst-r-reset').classList.remove('hidden');
+        document.getElementById('hst-room-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function cmsResetRoomForm() {
+        document.getElementById('hst-r-id').value = '';
+        document.getElementById('hst-r-block').value = 'A';
+        document.getElementById('hst-r-no').value = '';
+        document.getElementById('hst-r-beds').value = '2';
+        document.getElementById('hst-r-fee').value = '4000';
+        document.getElementById('hst-r-rv').value = '';
+        document.getElementById('hst-r-title').textContent = 'Add / Edit Hostel Room & Beds';
+        document.getElementById('hst-r-submit').textContent = 'Save Room';
+        document.getElementById('hst-r-reset').classList.add('hidden');
+    }
+    function cmsEditMess(btn) {
+        document.getElementById('hst-m-id').value = btn.dataset.id || '';
+        document.getElementById('hst-m-hostel').value = btn.dataset.hostel || '';
+        document.getElementById('hst-m-plan').value = btn.dataset.plan || 'Standard Veg';
+        document.getElementById('hst-m-day').value = btn.dataset.day || 'Daily';
+        document.getElementById('hst-m-meal').value = btn.dataset.meal || 'Breakfast';
+        document.getElementById('hst-m-items').value = btn.dataset.items || '';
+        document.getElementById('hst-m-fee').value = btn.dataset.fee || '2500';
+        document.getElementById('hst-m-rv').value = btn.dataset.rv || '';
+        document.getElementById('hst-m-title').textContent = 'Edit Mess Menu #' + (btn.dataset.id || '');
+        document.getElementById('hst-m-submit').textContent = 'Update Menu';
+        document.getElementById('hst-m-reset').classList.remove('hidden');
+        document.getElementById('hst-mess-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function cmsResetMessForm() {
+        document.getElementById('hst-m-id').value = '';
+        document.getElementById('hst-m-hostel').value = '';
+        document.getElementById('hst-m-plan').value = 'Standard Veg';
+        document.getElementById('hst-m-day').value = 'Daily';
+        document.getElementById('hst-m-meal').value = 'Breakfast';
+        document.getElementById('hst-m-items').value = '';
+        document.getElementById('hst-m-fee').value = '2500';
+        document.getElementById('hst-m-rv').value = '';
+        document.getElementById('hst-m-title').textContent = 'Add / Edit Mess Food Menu Slot';
+        document.getElementById('hst-m-submit').textContent = 'Save Menu';
+        document.getElementById('hst-m-reset').classList.add('hidden');
+    }
+</script>

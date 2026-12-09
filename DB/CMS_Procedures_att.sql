@@ -169,15 +169,15 @@ BEGIN
         INSERT INTO @LowStudents (StudentId, Pct)
         SELECT
             ad.StudentId,
-            CAST(ROUND(100.0 * SUM(CASE WHEN ad.Status IN ('P','L','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(1), 0), 2) AS DECIMAL(5,2))
+            CAST(ROUND(100.0 * SUM(CASE WHEN RTRIM(ad.Status) IN ('P','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(1), 0), 2) AS DECIMAL(5,2))
         FROM CMS.AttendanceDetails ad
         JOIN CMS.AttendanceSessions s ON s.SessionId = ad.SessionId
         WHERE s.AcademicYearId = @AcademicYearId
           AND s.CourseId = @CourseId
           AND s.isDeleted = 0 AND ad.isDeleted = 0
-          AND ad.StudentId IN (SELECT StudentId FROM @Details WHERE Status = 'A')
+          AND ad.StudentId IN (SELECT StudentId FROM @Details WHERE RTRIM(Status) IN ('A','L'))
         GROUP BY ad.StudentId
-        HAVING CAST(ROUND(100.0 * SUM(CASE WHEN ad.Status IN ('P','L','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(1), 0), 2) AS DECIMAL(5,2)) < @ThresholdPercent;
+        HAVING CAST(ROUND(100.0 * SUM(CASE WHEN RTRIM(ad.Status) IN ('P','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(1), 0), 2) AS DECIMAL(5,2)) < @ThresholdPercent;
 
         INSERT INTO CMS.AttendanceAlerts (
             TenantId,
@@ -314,8 +314,8 @@ BEGIN
             st.RollNo,
             CONCAT(st.FirstName, N' ', st.LastName) AS StudentName,
             COUNT(ad.SessionId) AS TotalClasses,
-            SUM(CASE WHEN ad.Status IN ('P','L','OD') THEN 1 ELSE 0 END) AS AttendedClasses,
-            CAST(ROUND(100.0 * SUM(CASE WHEN ad.Status IN ('P','L','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(ad.SessionId), 0), 2) AS DECIMAL(5,2)) AS ActualPercent
+            SUM(CASE WHEN RTRIM(ad.Status) IN ('P','OD') THEN 1 ELSE 0 END) AS AttendedClasses,
+            CAST(ROUND(100.0 * SUM(CASE WHEN RTRIM(ad.Status) IN ('P','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(ad.SessionId), 0), 2) AS DECIMAL(5,2)) AS ActualPercent
         FROM CMS.Students st
         JOIN CMS.AttendanceDetails ad ON ad.StudentId = st.StudentId AND ad.isDeleted = 0
         JOIN CMS.AttendanceSessions s ON s.SessionId = ad.SessionId AND s.isDeleted = 0
@@ -603,7 +603,12 @@ CREATE OR ALTER PROCEDURE CMS.usp_ATT_Session_GetAndEdit
     @RequestingRole   VARCHAR(10) = 'FAC',
     @ActingUserName   NVARCHAR(100) = N'anb',
     @CorrelationId    UNIQUEIDENTIFIER = NULL,
-    @TenantId INT = NULL
+    @TenantId INT = NULL,
+    @SectionId        INT = NULL,
+    @CourseId         INT = NULL,
+    @PageNo           INT = 1,
+    @PageSize         INT = 20,
+    @TotalCount       INT = 0 OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -615,6 +620,58 @@ BEGIN
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
     DECLARE @LinkedEmpId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+
+    IF @Action = 'ListSessions'
+    BEGIN
+        IF @PageNo < 1 SET @PageNo = 1;
+        IF @PageSize < 1 OR @PageSize > 100 SET @PageSize = 20;
+
+        SELECT @TotalCount = COUNT(1)
+        FROM CMS.AttendanceSessions s
+        WHERE s.isDeleted = 0
+          AND (@SectionId IS NULL OR s.SectionId = @SectionId)
+          AND (@CourseId IS NULL OR s.CourseId = @CourseId)
+          AND (@SessionDate IS NULL OR s.SessionDate = @SessionDate);
+
+        SELECT
+            s.SessionId,
+            s.SessionDate,
+            s.SectionId,
+            sec.Name AS SectionName,
+            p.Code AS ProgramCode,
+            sec.SemesterNo,
+            s.CourseId,
+            c.Code AS CourseCode,
+            c.Name AS CourseName,
+            s.PeriodId,
+            per.PeriodNo,
+            per.StartTime,
+            per.EndTime,
+            s.IsLocked,
+            CONCAT(COALESCE(e.FirstName, N''), N' ', COALESCE(e.LastName, N'')) AS MarkedByName,
+            COALESCE(SUM(CASE WHEN RTRIM(ad.Status) = 'P' THEN 1 ELSE 0 END), 0) AS PresentCount,
+            COALESCE(SUM(CASE WHEN RTRIM(ad.Status) = 'A' THEN 1 ELSE 0 END), 0) AS AbsentCount,
+            COALESCE(SUM(CASE WHEN RTRIM(ad.Status) = 'L' THEN 1 ELSE 0 END), 0) AS LateCount,
+            COALESCE(SUM(CASE WHEN RTRIM(ad.Status) = 'OD' THEN 1 ELSE 0 END), 0) AS OdCount,
+            COUNT(ad.StudentId) AS TotalMarked
+        FROM CMS.AttendanceSessions s
+        JOIN CMS.Sections sec ON sec.SectionId = s.SectionId
+        JOIN CMS.Programs p ON p.ProgramId = sec.ProgramId
+        JOIN CMS.Courses c ON c.CourseId = s.CourseId
+        JOIN CMS.Periods per ON per.PeriodId = s.PeriodId
+        LEFT JOIN CMS.Employees e ON e.EmployeeId = s.EmployeeId
+        LEFT JOIN CMS.AttendanceDetails ad ON ad.SessionId = s.SessionId AND ad.isDeleted = 0
+        WHERE s.isDeleted = 0
+          AND (@SectionId IS NULL OR s.SectionId = @SectionId)
+          AND (@CourseId IS NULL OR s.CourseId = @CourseId)
+          AND (@SessionDate IS NULL OR s.SessionDate = @SessionDate)
+        GROUP BY s.SessionId, s.SessionDate, s.SectionId, sec.Name, p.Code, sec.SemesterNo,
+                 s.CourseId, c.Code, c.Name, s.PeriodId, per.PeriodNo, per.StartTime, per.EndTime,
+                 s.IsLocked, e.FirstName, e.LastName
+        ORDER BY s.SessionDate DESC, per.PeriodNo DESC, s.SessionId DESC
+        OFFSET (@PageNo - 1) * @PageSize ROWS FETCH NEXT @PageSize ROWS ONLY;
+        RETURN;
+    END
 
     IF @Action = 'GetMySessions'
     BEGIN
@@ -667,7 +724,7 @@ BEGIN
 
         SELECT
             ad.StudentId, st.EnrolmentNo, st.RollNo, CONCAT(st.FirstName, N' ', st.LastName) AS StudentName,
-            ad.Status, ad.Remarks
+            RTRIM(ad.Status) AS Status, ad.Remarks
         FROM CMS.AttendanceDetails ad
         JOIN CMS.Students st ON st.StudentId = ad.StudentId
         WHERE ad.SessionId = @SessionId AND ad.isDeleted = 0
@@ -944,10 +1001,10 @@ BEGIN
         SELECT
             c.CourseId, c.Code AS CourseCode, c.Name AS CourseName,
             COUNT(ad.SessionId) AS TotalClasses,
-            SUM(CASE WHEN ad.Status IN ('P','L','OD') THEN 1 ELSE 0 END) AS AttendedClasses,
-            CAST(ROUND(100.0 * SUM(CASE WHEN ad.Status IN ('P','L','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(ad.SessionId), 0), 2) AS DECIMAL(5,2)) AS ActualPercent,
+            SUM(CASE WHEN RTRIM(ad.Status) IN ('P','OD') THEN 1 ELSE 0 END) AS AttendedClasses,
+            CAST(ROUND(100.0 * SUM(CASE WHEN RTRIM(ad.Status) IN ('P','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(ad.SessionId), 0), 2) AS DECIMAL(5,2)) AS ActualPercent,
             cond.CondonedPercent,
-            COALESCE(cond.CondonedPercent, CAST(ROUND(100.0 * SUM(CASE WHEN ad.Status IN ('P','L','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(ad.SessionId), 0), 2) AS DECIMAL(5,2))) AS EffectivePercent
+            COALESCE(cond.CondonedPercent, CAST(ROUND(100.0 * SUM(CASE WHEN RTRIM(ad.Status) IN ('P','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(ad.SessionId), 0), 2) AS DECIMAL(5,2))) AS EffectivePercent
         FROM CMS.AttendanceDetails ad
         JOIN CMS.AttendanceSessions s ON s.SessionId = ad.SessionId
         JOIN CMS.Courses c ON c.CourseId = s.CourseId
@@ -1208,9 +1265,9 @@ BEGIN
             st.StudentId, st.EnrolmentNo, st.RollNo, CONCAT(st.FirstName, N' ', st.LastName) AS StudentName,
             c.Code AS CourseCode,
             COUNT(ad.SessionId) AS TotalSessions,
-            SUM(CASE WHEN ad.Status IN ('P','L','OD') THEN 1 ELSE 0 END) AS PresentCount,
-            SUM(CASE WHEN ad.Status = 'A' THEN 1 ELSE 0 END) AS AbsentCount,
-            CAST(ROUND(100.0 * SUM(CASE WHEN ad.Status IN ('P','L','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(ad.SessionId), 0), 2) AS DECIMAL(5,2)) AS AttendancePercent
+            SUM(CASE WHEN RTRIM(ad.Status) IN ('P','OD') THEN 1 ELSE 0 END) AS PresentCount,
+            SUM(CASE WHEN RTRIM(ad.Status) IN ('A','L') THEN 1 ELSE 0 END) AS AbsentCount,
+            CAST(ROUND(100.0 * SUM(CASE WHEN RTRIM(ad.Status) IN ('P','OD') THEN 1 ELSE 0 END) / NULLIF(COUNT(ad.SessionId), 0), 2) AS DECIMAL(5,2)) AS AttendancePercent
         FROM CMS.AttendanceDetails ad
         JOIN CMS.AttendanceSessions s ON s.SessionId = ad.SessionId
         JOIN CMS.Students st ON st.StudentId = ad.StudentId

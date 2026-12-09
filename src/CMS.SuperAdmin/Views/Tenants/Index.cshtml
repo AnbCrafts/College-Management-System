@@ -37,14 +37,32 @@
     <div class="cms-card overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);"><th class="px-4 py-3">College</th><th class="px-4 py-3">Plan · Ends</th><th class="px-4 py-3 text-right">Usage / Fee</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Lifecycle Action</th></tr></thead>
+                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border); color: var(--cms-text-muted);"><th class="px-4 py-3">College</th><th class="px-4 py-3">Plan · Ends</th><th class="px-4 py-3">Initial Admin / Temp Pass</th><th class="px-4 py-3 text-right">Usage / Fee</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Lifecycle Action</th></tr></thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
                     @foreach (var t in Model.Items)
                     {
                         var rv = t.RowVersion != null ? Convert.ToBase64String(t.RowVersion) : "";
+                        var adminJs = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.AdminTempPassword ?? "");
                         <tr>
                             <td class="px-4 py-3 font-medium">@t.Name <div class="cms-mono text-xs text-[var(--cms-text-muted)]">@(t.Slug).academixone.com · @t.CollegeCode</div></td>
                             <td class="px-4 py-3 text-xs">@t.PlanName <div class="tabular-nums text-[var(--cms-text-muted)]">Ends @t.SubscriptionEndsOn.ToString("dd-MMM-yyyy")</div></td>
+                            <td class="px-4 py-3 text-xs">
+                                <div class="font-medium cms-mono">@(string.IsNullOrWhiteSpace(t.AdminUserName) ? "admin" : t.AdminUserName)</div>
+                                @if (!string.IsNullOrWhiteSpace(t.AdminTempPassword))
+                                {
+                                    <div class="mt-1 flex items-center gap-1.5 flex-wrap">
+                                        <code class="cms-mono px-1.5 py-0.5 rounded font-semibold select-all" style="background: var(--cms-surface-2); color: var(--cms-text);">@t.AdminTempPassword</code>
+                                        <button type="button" onclick="copyTenantPwd(this, '@Html.Raw(adminJs)')" class="cms-btn-secondary !h-6 !px-2 !text-[11px]">Copy</button>
+                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background: @(t.AdminMustChangePassword ? "rgba(245,158,11,0.16)" : "var(--cms-success-soft)"); color: @(t.AdminMustChangePassword ? "#f59e0b" : "var(--cms-success)");">
+                                            @(t.AdminMustChangePassword ? "1st Login Pending" : "Password Updated")
+                                        </span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-[var(--cms-text-muted)]">@(t.AdminMustChangePassword ? "Temp password pending" : "Custom password set")</span>
+                                }
+                            </td>
                             <td class="px-4 py-3 text-right text-xs tabular-nums">
                                 <div class="inline-flex flex-wrap justify-end gap-1.5">
                                     <span class="px-2 py-0.5 rounded font-medium" style="background: var(--cms-surface-2);">@t.ActiveStudents / @t.MaxStudents stu</span>
@@ -105,6 +123,14 @@
     </div>
 </div>
 <script>
+function copyTenantPwd(btn, pwd) {
+  if (!navigator.clipboard) return;
+  navigator.clipboard.writeText(pwd || '').then(function () {
+    var orig = btn.textContent;
+    btn.textContent = 'Copied';
+    setTimeout(function () { btn.textContent = orig; }, 1200);
+  });
+}
 function openPlanModal(id, name, endsOn, rv) {
   document.getElementById('plan-modal').classList.remove('hidden');
   document.getElementById('plan-modal-title').textContent = `Change Plan & Expiry — ${name}`;

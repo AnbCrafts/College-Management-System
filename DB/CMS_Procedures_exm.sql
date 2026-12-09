@@ -670,6 +670,45 @@ BEGIN
         FROM @CourseAgg ca
         JOIN CMS.Results r ON r.ExamId = @ExamId AND r.StudentId = ca.StudentId AND r.isDeleted = 0;
 
+        -- Sync CMS.StudentBacklogs: mark newly failed courses Open (eligible Sem + 2, odd->odd / even->even) & clear passed backlog courses
+        UPDATE sb
+        SET sb.Status           = CASE WHEN ca.IsPass = 1 THEN 'Cleared' ELSE 'Open' END,
+            sb.AttemptCount     = CASE WHEN ca.IsPass = 0 AND sb.OriginExamId <> @ExamId THEN sb.AttemptCount + 1 ELSE sb.AttemptCount END,
+            sb.RegisteredExamId = CASE WHEN ca.IsPass = 1 THEN sb.RegisteredExamId ELSE NULL END,
+            sb.ClearedExamId    = CASE WHEN ca.IsPass = 1 THEN @ExamId ELSE NULL END,
+            sb.ClearedOn        = CASE WHEN ca.IsPass = 1 THEN @Now ELSE NULL END,
+            sb.updatedBy        = @ActingUserName,
+            sb.updatedAt        = @Now,
+            sb.correlationId    = @CorrelationId,
+            sb.logs             = CASE WHEN ca.IsPass = 1 THEN CONCAT(N'Cleared in ExamId ', @ExamId) ELSE CONCAT(N'Failed re-attempt in ExamId ', @ExamId) END
+        FROM CMS.StudentBacklogs sb
+        JOIN @CourseAgg ca ON ca.StudentId = sb.StudentId AND ca.CourseId = sb.CourseId
+        WHERE sb.isDeleted = 0
+          AND (ca.IsPass = 1 OR sb.OriginExamId <> @ExamId OR sb.Status = 'Registered');
+
+        INSERT INTO CMS.StudentBacklogs (
+            TenantId, StudentId, ProgramId, CourseId, OriginExamId, OriginResultId,
+            FailedSemesterNo, EligibleFromSemesterNo, AttemptCount, Status,
+            createdBy, createdAt, logs, correlationId
+        )
+        SELECT
+            @TenantId, ca.StudentId, @ProgramId, ca.CourseId, @ExamId, r.ResultId,
+            COALESCE(c.SemesterNo, @Semester),
+            CAST(COALESCE(c.SemesterNo, @Semester) + 2 AS TINYINT),
+            1,
+            'Open',
+            @ActingUserName, @Now,
+            CONCAT(N'Backlog recorded from ExamId ', @ExamId, N' (Eligible from Sem ', COALESCE(c.SemesterNo, @Semester) + 2, N')'),
+            @CorrelationId
+        FROM @CourseAgg ca
+        JOIN CMS.Courses c ON c.CourseId = ca.CourseId
+        JOIN CMS.Results r ON r.ExamId = @ExamId AND r.StudentId = ca.StudentId AND r.isDeleted = 0
+        WHERE ca.IsPass = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM CMS.StudentBacklogs sb
+              WHERE sb.TenantId = @TenantId AND sb.StudentId = ca.StudentId AND sb.CourseId = ca.CourseId AND sb.isDeleted = 0
+          );
+
         SELECT @ProcessedCount = COUNT(1) FROM @StuSummary;
 
         UPDATE CMS.Exams
@@ -1160,10 +1199,18 @@ BEGIN
         LEFT JOIN CMS.Marks mk
           ON mk.ExamId = @ExamId AND mk.CourseId = @CourseId AND mk.ExamTypeId = @ExamTypeId
          AND mk.StudentId = st.StudentId AND mk.isDeleted = 0
-        WHERE st.ProgramId = @ProgramId
-          AND st.CurrentSemesterNo = @SemesterNo
-          AND (@SectionId IS NULL OR st.SectionId = @SectionId)
-          AND st.Status = 'Active' AND st.isDeleted = 0
+        WHERE (
+            (st.ProgramId = @ProgramId AND st.CurrentSemesterNo = @SemesterNo AND (@SectionId IS NULL OR st.SectionId = @SectionId))
+            OR EXISTS (
+                SELECT 1 FROM CMS.StudentBacklogs sb
+                WHERE sb.StudentId = st.StudentId
+                  AND sb.CourseId = @CourseId
+                  AND sb.RegisteredExamId = @ExamId
+                  AND sb.Status = 'Registered'
+                  AND sb.isDeleted = 0
+            )
+        )
+          AND st.Status IN ('Active','PassedOut') AND st.isDeleted = 0
         ORDER BY st.RollNo, st.EnrolmentNo;
         RETURN;
     END;
@@ -1748,5 +1795,220 @@ BEGIN
     JOIN CMS.Students s ON s.StudentId = r.StudentId
     WHERE r.ExamId = @ExamId AND r.ResultStatus = 'Pass' AND r.isDeleted = 0
     ORDER BY r.Sgpa DESC, r.TotalMarks DESC;
+END;
+GO
+
+/* ============================================================================
+   1. Procedure Name : CMS.usp_EXM_Backlogs_Manage
+      Purpose        : Manages student academic backlogs, odd/even next-to-next
+                       semester eligibility (FailedSem + 2, same parity),
+                       one-time clearance registration, and legacy seeding.
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE CMS.usp_EXM_Backlogs_Manage
+    @Action               VARCHAR(25),
+    @ProgramId            INT = NULL,
+    @StudentId            INT = NULL,
+    @StatusFilter         VARCHAR(20) = NULL,
+    @TargetExamId         INT = NULL,
+    @AllowOneTimeClearance BIT = 0,
+    @BacklogIdsJson       NVARCHAR(MAX) = NULL,
+    @RequestingUserId     INT = 1,
+    @ActingUserName       NVARCHAR(100) = N'anb',
+    @CorrelationId        UNIQUEIDENTIFIER = NULL,
+    @TenantId             INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    SET @TenantId = COALESCE(@TenantId, TRY_CAST(SESSION_CONTEXT(N'TenantId') AS INT), 1);
+    EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
+    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
+    DECLARE @Now DATETIME2(0) = SYSUTCDATETIME();
+
+    IF @Action = 'SeedFromResults'
+    BEGIN
+        INSERT INTO CMS.StudentBacklogs (
+            TenantId, StudentId, ProgramId, CourseId, OriginExamId, OriginResultId,
+            FailedSemesterNo, EligibleFromSemesterNo, AttemptCount, Status,
+            createdBy, createdAt, logs, correlationId
+        )
+        SELECT DISTINCT
+            @TenantId,
+            r.StudentId,
+            e.ProgramId,
+            rd.CourseId,
+            r.ExamId,
+            r.ResultId,
+            COALESCE(c.SemesterNo, e.SemesterNo),
+            CAST(COALESCE(c.SemesterNo, e.SemesterNo) + 2 AS TINYINT),
+            1,
+            'Open',
+            @ActingUserName,
+            @Now,
+            N'Seeded from historical ResultDetails fail',
+            @CorrelationId
+        FROM CMS.ResultDetails rd
+        JOIN CMS.Results r ON r.ResultId = rd.ResultId AND r.isDeleted = 0
+        JOIN CMS.Exams e ON e.ExamId = r.ExamId AND e.isDeleted = 0
+        JOIN CMS.Courses c ON c.CourseId = rd.CourseId
+        WHERE rd.isDeleted = 0
+          AND rd.IsPass = 0
+          AND (@ProgramId IS NULL OR e.ProgramId = @ProgramId)
+          AND NOT EXISTS (
+              SELECT 1 FROM CMS.StudentBacklogs sb
+              WHERE sb.TenantId = @TenantId AND sb.StudentId = r.StudentId AND sb.CourseId = rd.CourseId AND sb.isDeleted = 0
+          );
+
+        SELECT @@ROWCOUNT AS SeededCount;
+        RETURN;
+    END
+
+    IF @Action = 'List'
+    BEGIN
+        DECLARE @TargetSem TINYINT = NULL;
+        IF @TargetExamId IS NOT NULL
+            SELECT @TargetSem = SemesterNo FROM CMS.Exams WHERE ExamId = @TargetExamId AND isDeleted = 0;
+
+        SELECT
+            sb.BacklogId,
+            sb.StudentId,
+            st.EnrolmentNo,
+            CONCAT(st.FirstName, N' ', st.LastName) AS StudentName,
+            st.CurrentSemesterNo,
+            st.Status AS StudentStatus,
+            sb.ProgramId,
+            p.Code AS ProgramCode,
+            p.DurationSemesters,
+            sb.CourseId,
+            c.Code AS CourseCode,
+            c.Name AS CourseName,
+            sb.OriginExamId,
+            oe.Name AS OriginExamName,
+            sb.FailedSemesterNo,
+            sb.EligibleFromSemesterNo,
+            sb.AttemptCount,
+            sb.Status,
+            sb.RegisteredExamId,
+            re.Name AS RegisteredExamName,
+            sb.ClearedExamId,
+            ce.Name AS ClearedExamName,
+            sb.ClearedOn,
+            sb.IsOneTimeClearance,
+            CAST(CASE
+                WHEN sb.Status = 'Cleared' THEN 0
+                WHEN @AllowOneTimeClearance = 1 THEN 1
+                WHEN COALESCE(@TargetSem, st.CurrentSemesterNo) >= p.DurationSemesters THEN 1
+                WHEN COALESCE(@TargetSem, st.CurrentSemesterNo) >= sb.EligibleFromSemesterNo
+                     AND ((COALESCE(@TargetSem, st.CurrentSemesterNo) - sb.FailedSemesterNo) % 2) = 0 THEN 1
+                ELSE 0
+            END AS BIT) AS IsEligibleForTarget,
+            CASE
+                WHEN sb.Status = 'Cleared' THEN CONCAT(N'Cleared on ', CONVERT(VARCHAR(10), sb.ClearedOn, 120))
+                WHEN @AllowOneTimeClearance = 1 THEN N'One-Time Clearance Mode Enabled'
+                WHEN COALESCE(@TargetSem, st.CurrentSemesterNo) >= p.DurationSemesters THEN N'Final-Year / Supplementary Eligible'
+                WHEN COALESCE(@TargetSem, st.CurrentSemesterNo) < sb.EligibleFromSemesterNo
+                    THEN CONCAT(N'Eligible from Sem ', sb.EligibleFromSemesterNo, N' (next-to-next ', CASE WHEN sb.FailedSemesterNo % 2 = 1 THEN N'Odd' ELSE N'Even' END, N' cycle)')
+                WHEN ((COALESCE(@TargetSem, st.CurrentSemesterNo) - sb.FailedSemesterNo) % 2) <> 0
+                    THEN CONCAT(N'Requires ', CASE WHEN sb.FailedSemesterNo % 2 = 1 THEN N'Odd' ELSE N'Even' END, N' semester exam (failed Sem ', sb.FailedSemesterNo, N')')
+                ELSE CONCAT(N'Eligible in Sem ', COALESCE(@TargetSem, st.CurrentSemesterNo), N' (', CASE WHEN sb.FailedSemesterNo % 2 = 1 THEN N'Odd' ELSE N'Even' END, N'-to-', CASE WHEN sb.FailedSemesterNo % 2 = 1 THEN N'Odd' ELSE N'Even' END, N')')
+            END AS EligibilityNote
+        FROM CMS.StudentBacklogs sb
+        JOIN CMS.Students st ON st.StudentId = sb.StudentId AND st.isDeleted = 0
+        JOIN CMS.Programs p ON p.ProgramId = sb.ProgramId
+        JOIN CMS.Courses c ON c.CourseId = sb.CourseId
+        JOIN CMS.Exams oe ON oe.ExamId = sb.OriginExamId
+        LEFT JOIN CMS.Exams re ON re.ExamId = sb.RegisteredExamId
+        LEFT JOIN CMS.Exams ce ON ce.ExamId = sb.ClearedExamId
+        WHERE sb.isDeleted = 0
+          AND (@ProgramId IS NULL OR sb.ProgramId = @ProgramId)
+          AND (@StudentId IS NULL OR sb.StudentId = @StudentId)
+          AND (@StatusFilter IS NULL OR @StatusFilter = '' OR sb.Status = @StatusFilter)
+        ORDER BY CASE sb.Status WHEN 'Open' THEN 0 WHEN 'Registered' THEN 1 ELSE 2 END, sb.FailedSemesterNo ASC, st.EnrolmentNo ASC;
+        RETURN;
+    END
+
+    IF @Action = 'Register'
+    BEGIN
+        IF @TargetExamId IS NULL
+            THROW 50004, 'TargetExamId is required to register backlog students.', 1;
+
+        DECLARE @RegExamSem TINYINT;
+        DECLARE @RegExamStatus VARCHAR(20);
+        SELECT @RegExamSem = SemesterNo, @RegExamStatus = Status FROM CMS.Exams WHERE ExamId = @TargetExamId AND isDeleted = 0;
+        IF @RegExamSem IS NULL
+            THROW 50001, 'Target exam cycle not found.', 1;
+        IF @RegExamStatus = 'Published'
+            THROW 50004, 'Cannot register backlogs to an already published exam.', 1;
+
+        DECLARE @Ids TABLE (Id BIGINT PRIMARY KEY);
+        INSERT INTO @Ids (Id)
+        SELECT DISTINCT TRY_CAST([value] AS BIGINT)
+        FROM OPENJSON(COALESCE(@BacklogIdsJson, N'[]'))
+        WHERE TRY_CAST([value] AS BIGINT) IS NOT NULL;
+
+        IF NOT EXISTS (SELECT 1 FROM @Ids)
+            THROW 50004, 'Select at least one open backlog to register.', 1;
+
+        DECLARE @IneligibleMsg NVARCHAR(400);
+        SELECT TOP (1)
+            @IneligibleMsg = CONCAT(st.EnrolmentNo, N' / ', c.Code, N': Failed Sem ', sb.FailedSemesterNo,
+                N' is eligible from Sem ', sb.EligibleFromSemesterNo, N' in matching ',
+                CASE WHEN sb.FailedSemesterNo % 2 = 1 THEN N'Odd' ELSE N'Even' END,
+                N' semesters (selected exam is Sem ', @RegExamSem, N'). Enable One-Time Clearance if overriding.')
+        FROM @Ids i
+        JOIN CMS.StudentBacklogs sb ON sb.BacklogId = i.Id AND sb.isDeleted = 0
+        JOIN CMS.Students st ON st.StudentId = sb.StudentId
+        JOIN CMS.Programs p ON p.ProgramId = sb.ProgramId
+        JOIN CMS.Courses c ON c.CourseId = sb.CourseId
+        WHERE @AllowOneTimeClearance = 0
+          AND st.CurrentSemesterNo < p.DurationSemesters
+          AND @RegExamSem < p.DurationSemesters
+          AND (@RegExamSem < sb.EligibleFromSemesterNo OR ((@RegExamSem - sb.FailedSemesterNo) % 2) <> 0);
+
+        IF @IneligibleMsg IS NOT NULL
+            THROW 50004, @IneligibleMsg, 1;
+
+        UPDATE sb
+        SET sb.Status             = 'Registered',
+            sb.RegisteredExamId   = @TargetExamId,
+            sb.IsOneTimeClearance = @AllowOneTimeClearance,
+            sb.updatedBy          = @ActingUserName,
+            sb.updatedAt          = @Now,
+            sb.correlationId      = @CorrelationId,
+            sb.logs               = CONCAT(N'Registered for ExamId ', @TargetExamId, CASE WHEN @AllowOneTimeClearance = 1 THEN N' (One-Time Clearance)' ELSE N'' END)
+        FROM CMS.StudentBacklogs sb
+        JOIN @Ids i ON i.Id = sb.BacklogId
+        WHERE sb.isDeleted = 0 AND sb.Status IN ('Open','Registered');
+
+        SELECT @@ROWCOUNT AS RegisteredCount;
+        RETURN;
+    END
+
+    IF @Action = 'DropRegistration'
+    BEGIN
+        DECLARE @DropIds TABLE (Id BIGINT PRIMARY KEY);
+        INSERT INTO @DropIds (Id)
+        SELECT DISTINCT TRY_CAST([value] AS BIGINT)
+        FROM OPENJSON(COALESCE(@BacklogIdsJson, N'[]'))
+        WHERE TRY_CAST([value] AS BIGINT) IS NOT NULL;
+
+        UPDATE sb
+        SET sb.Status             = 'Open',
+            sb.RegisteredExamId   = NULL,
+            sb.IsOneTimeClearance = 0,
+            sb.updatedBy          = @ActingUserName,
+            sb.updatedAt          = @Now,
+            sb.correlationId      = @CorrelationId,
+            sb.logs               = N'Backlog registration dropped'
+        FROM CMS.StudentBacklogs sb
+        JOIN @DropIds i ON i.Id = sb.BacklogId
+        WHERE sb.isDeleted = 0 AND sb.Status = 'Registered';
+
+        SELECT @@ROWCOUNT AS DroppedCount;
+        RETURN;
+    END
+
+    ;THROW 50004, 'Unsupported Backlogs action.', 1;
 END;
 GO

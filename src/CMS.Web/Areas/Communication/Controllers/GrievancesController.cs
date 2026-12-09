@@ -41,9 +41,12 @@ public sealed class GrievancesController : Controller
                     || (g.Description ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)
                     || (g.Category ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
             }
-            res = new PagedResult<GrievanceDto> { Items = list, Page = 1, PageSize = Math.Max(1, list.Count), TotalCount = list.Count };
+            const int pageSize = 20;
+            var curPage = Math.Max(1, page);
+            var slice = list.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
+            res = new PagedResult<GrievanceDto> { Items = slice, Page = curPage, PageSize = pageSize, TotalCount = list.Count };
         }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         ViewBag.Search = search ?? "";
         ViewBag.Status = status ?? "";
         ViewBag.Category = category ?? "";
@@ -72,7 +75,7 @@ public sealed class GrievancesController : Controller
             }, ct);
             TempData["ToastSuccess"] = "Grievance ticket submitted.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 
@@ -85,7 +88,7 @@ public sealed class GrievancesController : Controller
             await _api.PostAsync<object?>($"communication/grievances/{id}/comments", new { commentText, isInternalNote }, ct);
             TempData["ToastSuccess"] = "Comment added.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 
@@ -109,7 +112,7 @@ public sealed class GrievancesController : Controller
             }, ct);
             TempData["ToastSuccess"] = $"Ticket #{id} marked {status}.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 

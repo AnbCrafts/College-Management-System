@@ -117,6 +117,8 @@ public sealed class UserListItemDto
     public int UserId { get; set; }
     public string UserName { get; set; } = string.Empty;
     public string? Email { get; set; }
+    public string? FullName { get; set; }
+    public string? IssuedTempPassword { get; set; }
     public bool IsActive { get; set; }
     public bool TwoFactorEnabled { get; set; }
     public bool MustChangePassword { get; set; }
@@ -132,6 +134,7 @@ public sealed class UserListItemDto
 public sealed class UserSearchFilter : Core.PagedRequest
 {
     public int? RoleId { get; set; }
+    public string? RoleCode { get; set; }
     public bool? IsActive { get; set; }
     public bool? IsLocked { get; set; }
 }
@@ -151,7 +154,7 @@ public sealed class UserUpsertRequest
 
 public sealed class UserAdminActionRequest
 {
-    public string Action { get; set; } = string.Empty; // Activate | Deactivate | Unlock | ForceReset
+    public string Action { get; set; } = string.Empty; // Activate | Deactivate | Unlock | ForceReset | ResetTempPassword
     public string? NewTemporaryPassword { get; set; }
     public byte[]? RowVersion { get; set; }
 }

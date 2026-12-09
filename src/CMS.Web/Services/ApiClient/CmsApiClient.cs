@@ -43,6 +43,22 @@ public interface ICmsApiClient
     Task<T?> PatchAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default);
     Task<T?> DeleteAsync<T>(string relativeUrl, CancellationToken ct = default);
     Task<byte[]> GetBytesAsync(string relativeUrl, CancellationToken ct = default);
+
+    async Task<List<T>> GetAllPagesAsync<T>(string relativeUrlWithoutPaging, int maxPages = 25, CancellationToken ct = default)
+    {
+        var all = new List<T>();
+        var sep = relativeUrlWithoutPaging.Contains('?') ? "&" : "?";
+        for (var p = 1; p <= maxPages; p++)
+        {
+            var res = await GetAsync<PagedResult<T>>($"{relativeUrlWithoutPaging}{sep}page={p}&pageSize=100", ct);
+            if (res == null || res.Items.Count == 0)
+                break;
+            all.AddRange(res.Items);
+            if (res.Items.Count < 100 || (res.TotalCount > 0 && all.Count >= res.TotalCount))
+                break;
+        }
+        return all;
+    }
 }
 
 public sealed class CmsApiClient : ICmsApiClient
@@ -85,31 +101,25 @@ public sealed class CmsApiClient : ICmsApiClient
         }, ct, allowAnonymous);
     }
 
-    public async Task<T?> PostMultipartAsync<T>(string relativeUrl, Func<MultipartFormDataContent> buildContent, CancellationToken ct = default, bool allowAnonymous = false)
-    {
-        var skipAuth = allowAnonymous || !_session.IsAuthenticated || IsPublicOrAnonymousAuthRoute(relativeUrl);
-        if (!skipAuth)
-            await EnsureFreshTokenAsync(ct);
-
-        var usedAccessToken = skipAuth ? null : _session.GetAccessToken();
-        using var req = BuildRequest(HttpMethod.Post, relativeUrl, null, null, includeBearer: !skipAuth);
-        req.Content = buildContent();
-        using var res = await _http.SendAsync(req, ct);
-
-        if (!skipAuth && res.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
-        {
-            var refreshed = await TryRefreshAsync(usedAccessToken, ct);
-            if (refreshed)
+    public Task<T?> PostMultipartAsync<T>(string relativeUrl, Func<MultipartFormDataContent> buildContent, CancellationToken ct = default, bool allowAnonymous = false) =>
+        SendCoreAsync<T?>(
+            relativeUrl,
+            allowAnonymous,
+            () =>
             {
-                using var retryReq = BuildRequest(HttpMethod.Post, relativeUrl, null, null, includeBearer: true);
-                retryReq.Content = buildContent();
-                using var retryRes = await _http.SendAsync(retryReq, ct);
-                return await HandleResponseAsync<T>(retryRes, ct);
-            }
-        }
-
-        return await HandleResponseAsync<T>(res, ct);
-    }
+                var r = BuildRequest(HttpMethod.Post, relativeUrl, null, null, includeBearer: true);
+                r.Content = buildContent();
+                return r;
+            },
+            () =>
+            {
+                var r = BuildRequest(HttpMethod.Post, relativeUrl, null, null, includeBearer: false);
+                r.Content = buildContent();
+                return r;
+            },
+            (res, token) => HandleResponseAsync<T>(res, token),
+            default,
+            ct);
 
     public Task<T?> PutAsync<T>(string relativeUrl, object? body = null, CancellationToken ct = default)
         => SendAsync<T>(HttpMethod.Put, relativeUrl, body, ct);
@@ -122,36 +132,23 @@ public sealed class CmsApiClient : ICmsApiClient
 
     public async Task<byte[]> GetBytesAsync(string relativeUrl, CancellationToken ct = default)
     {
-        var skipAuth = !_session.IsAuthenticated || IsPublicOrAnonymousAuthRoute(relativeUrl);
-        if (!skipAuth)
-            await EnsureFreshTokenAsync(ct);
-
-        var usedAccessToken = skipAuth ? null : _session.GetAccessToken();
-        using var req = BuildRequest(HttpMethod.Get, relativeUrl, null, null, includeBearer: !skipAuth);
-        using var res = await _http.SendAsync(req, ct);
-
-        if (!skipAuth && res.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
-        {
-            var refreshed = await TryRefreshAsync(usedAccessToken, ct);
-            if (refreshed)
+        var bytes = await SendCoreAsync(
+            relativeUrl,
+            allowAnonymous: false,
+            () => BuildRequest(HttpMethod.Get, relativeUrl, null, null, includeBearer: true),
+            () => BuildRequest(HttpMethod.Get, relativeUrl, null, null, includeBearer: false),
+            async (res, token) =>
             {
-                using var retryReq = BuildRequest(HttpMethod.Get, relativeUrl, null, null, includeBearer: true);
-                using var retryRes = await _http.SendAsync(retryReq, ct);
-                if (!retryRes.IsSuccessStatusCode)
+                if (!res.IsSuccessStatusCode)
                 {
-                    var retryRaw = await retryRes.Content.ReadAsStringAsync(ct);
-                    throw ParseError(retryRes.StatusCode, retryRaw);
+                    var raw = await res.Content.ReadAsStringAsync(token);
+                    throw ParseError(res.StatusCode, raw);
                 }
-                return await retryRes.Content.ReadAsByteArrayAsync(ct);
-            }
-        }
-
-        if (!res.IsSuccessStatusCode)
-        {
-            var raw = await res.Content.ReadAsStringAsync(ct);
-            throw ParseError(res.StatusCode, raw);
-        }
-        return await res.Content.ReadAsByteArrayAsync(ct);
+                return await res.Content.ReadAsByteArrayAsync(token);
+            },
+            Array.Empty<byte>(),
+            ct);
+        return bytes ?? Array.Empty<byte>();
     }
 
     private static bool IsPublicOrAnonymousAuthRoute(string relativeUrl)
@@ -167,28 +164,57 @@ public sealed class CmsApiClient : ICmsApiClient
             || path.Equals("auth/reset-password", StringComparison.OrdinalIgnoreCase);
     }
 
-    private async Task<T?> SendAsync<T>(HttpMethod method, string relativeUrl, object? body, CancellationToken ct, string? idempotencyKey = null, bool allowAnonymous = false)
+    private Task<T?> SendAsync<T>(HttpMethod method, string relativeUrl, object? body, CancellationToken ct, string? idempotencyKey = null, bool allowAnonymous = false) =>
+        SendCoreAsync<T?>(
+            relativeUrl,
+            allowAnonymous,
+            () => BuildRequest(method, relativeUrl, body, idempotencyKey, includeBearer: true),
+            () => BuildRequest(method, relativeUrl, body, idempotencyKey, includeBearer: false),
+            (res, token) => HandleResponseAsync<T>(res, token),
+            default,
+            ct);
+
+    private async Task<TResult?> SendCoreAsync<TResult>(
+        string relativeUrl,
+        bool allowAnonymous,
+        Func<HttpRequestMessage> buildBearerRequest,
+        Func<HttpRequestMessage> buildAnonymousRequest,
+        Func<HttpResponseMessage, CancellationToken, Task<TResult?>> readResponse,
+        TResult? abortedFallback,
+        CancellationToken ct)
     {
         var skipAuth = allowAnonymous || !_session.IsAuthenticated || IsPublicOrAnonymousAuthRoute(relativeUrl);
-        if (!skipAuth)
-            await EnsureFreshTokenAsync(ct);
-
-        var usedAccessToken = skipAuth ? null : _session.GetAccessToken();
-        using var req = BuildRequest(method, relativeUrl, body, idempotencyKey, includeBearer: !skipAuth);
-        using var res = await _http.SendAsync(req, ct);
-
-        if (!skipAuth && res.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
+        try
         {
-            var refreshed = await TryRefreshAsync(usedAccessToken, ct);
-            if (refreshed)
-            {
-                using var retryReq = BuildRequest(method, relativeUrl, body, idempotencyKey, includeBearer: true);
-                using var retryRes = await _http.SendAsync(retryReq, ct);
-                return await HandleResponseAsync<T>(retryRes, ct);
-            }
-        }
+            if (!skipAuth)
+                await EnsureFreshTokenAsync(ct);
 
-        return await HandleResponseAsync<T>(res, ct);
+            var usedAccessToken = skipAuth ? null : _session.GetAccessToken();
+            using var req = skipAuth ? buildAnonymousRequest() : buildBearerRequest();
+            using var res = await _http.SendAsync(req, ct);
+
+            if (!skipAuth && res.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrWhiteSpace(_session.GetRefreshToken()))
+            {
+                var refreshed = await TryRefreshAsync(usedAccessToken, ct);
+                if (refreshed)
+                {
+                    using var retryReq = buildBearerRequest();
+                    using var retryRes = await _http.SendAsync(retryReq, ct);
+                    return await readResponse(retryRes, ct);
+                }
+            }
+
+            return await readResponse(res, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Browser navigated away or superseded an in-flight AJAX request via AbortController.
+            return abortedFallback;
+        }
+        catch (OperationCanceledException)
+        {
+            throw new ApiClientException(HttpStatusCode.GatewayTimeout, "The API request timed out. Please try again.");
+        }
     }
 
     private HttpRequestMessage BuildRequest(HttpMethod method, string relativeUrl, object? body, string? idempotencyKey, bool includeBearer = true)
@@ -260,7 +286,10 @@ public sealed class CmsApiClient : ICmsApiClient
                 req.Headers.TryAddWithoutValidation("X-Tenant-Slug", slug);
 
             req.Content = new StringContent(JsonSerializer.Serialize(new RefreshTokenRequest { RefreshToken = rt }, JsonOpts), Encoding.UTF8, "application/json");
-            using var res = await _http.SendAsync(req, ct);
+            // Never let a browser-aborted navigation cancel an in-flight refresh once sent,
+            // otherwise the API rotates rt1->rt2 while the browser keeps stale rt1 and triggers reuse lock.
+            using var refreshCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var res = await _http.SendAsync(req, refreshCts.Token);
             if (!res.IsSuccessStatusCode)
             {
                 if (res.StatusCode == HttpStatusCode.Unauthorized)
@@ -268,7 +297,7 @@ public sealed class CmsApiClient : ICmsApiClient
                 return false;
             }
 
-            var raw = await res.Content.ReadAsStringAsync(ct);
+            var raw = await res.Content.ReadAsStringAsync(refreshCts.Token);
             var env = JsonSerializer.Deserialize<ApiResponse<TokenPairDto>>(raw, JsonOpts);
             if (env?.Success == true && env.Data != null && !string.IsNullOrWhiteSpace(env.Data.AccessToken))
             {

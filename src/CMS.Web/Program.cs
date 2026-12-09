@@ -15,7 +15,7 @@ builder.Services.AddScoped<ITenantContextAccessor, TenantContextAccessor>();
 builder.Services.AddScoped<IAuthSessionStore, AuthSessionStore>();
 
 var apiBaseUrl = builder.Configuration["CMS:Api:BaseUrl"] ?? "https://localhost:7101/api/v1/";
-var timeoutSeconds = int.TryParse(builder.Configuration["CMS:Api:TimeoutSeconds"], out var sec) ? sec : 20;
+var timeoutSeconds = int.TryParse(builder.Configuration["CMS:Api:TimeoutSeconds"], out var sec) ? sec : 180;
 
 builder.Services.AddHttpClient<ICmsApiClient, CmsApiClient>(client =>
 {

@@ -20,7 +20,11 @@ public sealed class PlatformExceptionFilter : IAsyncExceptionFilter
     public async Task OnExceptionAsync(ExceptionContext context)
     {
         if (context.Exception is OperationCanceledException && context.HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            context.ExceptionHandled = true;
+            context.Result = new StatusCodeResult(499);
             return;
+        }
 
         if (context.Exception is PlatformApiException ex)
         {

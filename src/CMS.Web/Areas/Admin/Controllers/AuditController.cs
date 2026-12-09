@@ -27,7 +27,7 @@ public sealed class AuditController : Controller
             ViewBag.AttendanceCompliance = await _api.GetAsync<List<AttendanceComplianceRow>>("reports/attendance-compliance", ct) ?? [];
             ViewBag.ExamPerformance = await _api.GetAsync<List<ExamPerformanceReportRow>>("reports/exam-performance", ct) ?? [];
         }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
 
         ViewBag.Entity = entity ?? "";
         return View(res ?? new PagedResult<AuditLogItemDto>());

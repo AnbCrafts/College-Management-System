@@ -90,6 +90,32 @@ public sealed class GenerateMessChargesRequest
     public int? AcademicYearId { get; set; }
 }
 
+public sealed class MessMenuDto
+{
+    public int MessMenuId { get; set; }
+    public int? HostelId { get; set; }
+    public string HostelName { get; set; } = string.Empty;
+    public string MealPlanName { get; set; } = string.Empty;
+    public string DayOfWeek { get; set; } = "Daily";
+    public string MealType { get; set; } = "Breakfast";
+    public string MenuItems { get; set; } = string.Empty;
+    public decimal MonthlyFee { get; set; }
+    public bool Active { get; set; }
+    public byte[]? RowVersion { get; set; }
+}
+
+public sealed class MessMenuUpsertRequest
+{
+    public int? MessMenuId { get; set; }
+    public int? HostelId { get; set; }
+    public string MealPlanName { get; set; } = "Standard Veg";
+    public string DayOfWeek { get; set; } = "Daily";
+    public string MealType { get; set; } = "Breakfast";
+    public string MenuItems { get; set; } = string.Empty;
+    public decimal MonthlyFee { get; set; } = 2500m;
+    public byte[]? RowVersion { get; set; }
+}
+
 public sealed class TransportRouteDto
 {
     public int RouteId { get; set; }
@@ -107,6 +133,7 @@ public sealed class TransportRouteUpsertRequest
     public int? RouteId { get; set; }
     public string Name { get; set; } = string.Empty;
     public decimal Fare { get; set; }
+    public byte[]? RowVersion { get; set; }
 }
 
 public sealed class TransportStopDto
@@ -127,6 +154,7 @@ public sealed class TransportStopUpsertRequest
     public string Name { get; set; } = string.Empty;
     public short Sequence { get; set; } = 1;
     public decimal Fare { get; set; } = 1500m;
+    public byte[]? RowVersion { get; set; }
 }
 
 public sealed class TransportVehicleDto
@@ -150,6 +178,7 @@ public sealed class TransportVehicleUpsertRequest
     public string DriverName { get; set; } = string.Empty;
     public string DriverMobile { get; set; } = string.Empty;
     public int? RouteId { get; set; }
+    public byte[]? RowVersion { get; set; }
 }
 
 public sealed class TransportAllocationDto

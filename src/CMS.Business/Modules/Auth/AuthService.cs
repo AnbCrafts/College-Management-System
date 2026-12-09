@@ -429,6 +429,7 @@ public sealed class AuthService : IAuthService
         {
             var tempPwd = string.IsNullOrWhiteSpace(request.TemporaryPassword) ? "Cms@12345" : request.TemporaryPassword;
             ValidatePasswordComplexity(tempPwd);
+            request.TemporaryPassword = tempPwd;
             passwordHash = _hasher.HashPassword(tempPwd);
         }
         else if (!string.IsNullOrWhiteSpace(request.TemporaryPassword))
@@ -448,14 +449,16 @@ public sealed class AuthService : IAuthService
         string actingUserName, Guid? correlationId, CancellationToken ct = default)
     {
         string? tempHash = null;
-        if (string.Equals(request.Action, "ForceReset", StringComparison.OrdinalIgnoreCase))
+        string? tempPwd = null;
+        if (string.Equals(request.Action, "ForceReset", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(request.Action, "ResetTempPassword", StringComparison.OrdinalIgnoreCase))
         {
-            var tempPwd = string.IsNullOrWhiteSpace(request.NewTemporaryPassword) ? "Cms@12345" : request.NewTemporaryPassword;
+            tempPwd = string.IsNullOrWhiteSpace(request.NewTemporaryPassword) ? "Cms@12345" : request.NewTemporaryPassword.Trim();
             ValidatePasswordComplexity(tempPwd);
             tempHash = _hasher.HashPassword(tempPwd);
         }
 
-        await _authRepo.AdminActionAsync(targetUserId, request.Action, tempHash, request.RowVersion, requestingUserId, actingUserName, correlationId, ct);
+        await _authRepo.AdminActionAsync(targetUserId, request.Action, tempHash, request.RowVersion, requestingUserId, actingUserName, correlationId, tempPwd, ct);
         InvalidateUserStampCache(targetUserId);
     }
 

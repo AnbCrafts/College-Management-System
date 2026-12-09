@@ -26,7 +26,7 @@ public sealed class NoticesController : Controller
             if (User.IsInRole("SA") || User.IsInRole("RG") || User.IsInRole("MG"))
                 ViewBag.Templates = await _api.GetAsync<List<MessageTemplateDto>>("communication/templates", ct) ?? [];
         }
-        catch (ApiClientException ex) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         return View();
     }
 
@@ -52,7 +52,7 @@ public sealed class NoticesController : Controller
             }, ct);
             TempData["ToastSuccess"] = "Notice published.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 
@@ -66,7 +66,7 @@ public sealed class NoticesController : Controller
             if (string.IsNullOrWhiteSpace(redirectUrl))
                 TempData["ToastSuccess"] = "Notification marked as read.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         if (!string.IsNullOrWhiteSpace(redirectUrl) && Url.IsLocalUrl(redirectUrl))
             return Redirect(redirectUrl);
         return RedirectToAction(nameof(Index));
@@ -81,7 +81,7 @@ public sealed class NoticesController : Controller
             await _api.PostAsync<object?>("communication/notifications/read-all", new { }, ct);
             TempData["ToastSuccess"] = "All notifications marked as read.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 
@@ -95,7 +95,7 @@ public sealed class NoticesController : Controller
             await _api.PostAsync<object?>("communication/templates", new { code, channel, subject, body, dltTemplateId }, ct);
             TempData["ToastSuccess"] = $"Template '{code}' saved.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 

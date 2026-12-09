@@ -117,8 +117,8 @@
             {
                 var slug = Model.ProvisionedSlug ?? Model.DesiredSlug;
                 var portalUrl = $"https://{slug}.academixone.com/Account/Login";
-                var adminUser = TempData["ProvisionedAdminUser"] as string ?? "admin";
-                var tempPwd = TempData["ProvisionedTempPassword"] as string;
+                var adminUser = TempData["ProvisionedAdminUser"] as string ?? Model.AdminUserName ?? "admin";
+                var tempPwd = TempData["ProvisionedTempPassword"] as string ?? Model.AdminTempPassword;
                 <div class="p-5 rounded-lg border space-y-4" style="background: var(--cms-success-soft); border-color: var(--cms-success);">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h3 class="font-semibold text-sm" style="color: var(--cms-success);">Provisioned College Credential Handoff</h3>

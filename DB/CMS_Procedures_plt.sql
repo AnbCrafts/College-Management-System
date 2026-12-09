@@ -452,7 +452,9 @@ BEGIN
             r.PlanId, p.Code AS PlanCode, p.Name AS PlanName, r.BillingCycle, r.QuotedAmountInr,
             r.PaymentReference, r.PaymentProofPath, r.StripeSessionId, r.PaymentCheckoutUrl, r.PaidOn,
             r.[Status], r.ReviewedByPlatformUserId, r.ReviewedOn, r.ReviewRemarks,
-            r.ProvisionedTenantId, t.Slug AS ProvisionedSlug, r.createdAt, r.rowVersion
+            r.ProvisionedTenantId, t.Slug AS ProvisionedSlug,
+            t.InitialAdminUserName AS AdminUserName, t.InitialAdminTempPassword AS AdminTempPassword,
+            r.createdAt, r.rowVersion
         FROM CMS.TenantOnboardingRequests r
         JOIN CMS.Plans p ON p.PlanId = r.PlanId
         LEFT JOIN CMS.Tenants t ON t.TenantId = r.ProvisionedTenantId
@@ -477,9 +479,12 @@ BEGIN
         r.OnboardingRequestId, r.RequestNo, r.CollegeName, r.DesiredSlug, r.DesiredCollegeCode,
         r.OfficialEmail, r.ContactName, r.ContactPhone, r.PlanId, p.Code AS PlanCode, p.Name AS PlanName,
         r.BillingCycle, r.QuotedAmountInr, r.PaymentReference, r.StripeSessionId, r.PaymentCheckoutUrl, r.PaidOn,
-        r.[Status], r.ReviewedOn, r.ProvisionedTenantId, r.createdAt, r.rowVersion
+        r.[Status], r.ReviewedOn, r.ProvisionedTenantId, t.Slug AS ProvisionedSlug,
+        t.InitialAdminUserName AS AdminUserName, t.InitialAdminTempPassword AS AdminTempPassword,
+        r.createdAt, r.rowVersion
     FROM CMS.TenantOnboardingRequests r
     JOIN CMS.Plans p ON p.PlanId = r.PlanId
+    LEFT JOIN CMS.Tenants t ON t.TenantId = r.ProvisionedTenantId
     WHERE r.isDeleted = 0
       AND (@Status IS NULL OR r.[Status] = @Status)
       AND (@Search IS NULL OR r.CollegeName LIKE N'%' + @Search + N'%'
@@ -576,7 +581,8 @@ CREATE OR ALTER PROCEDURE CMS.usp_PLT_Onboarding_ApproveAndProvision
     @ProvisionedTenantId INT OUTPUT,
     @PaidPaymentRef      NVARCHAR(120) = NULL,
     @PaidStripeSessionId NVARCHAR(200) = NULL,
-    @OutInvoiceNo        NVARCHAR(40) = NULL OUTPUT
+    @OutInvoiceNo        NVARCHAR(40) = NULL OUTPUT,
+    @AdminTempPassword   NVARCHAR(255) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -642,11 +648,13 @@ BEGIN
         -- 1. Create Tenant
         INSERT INTO CMS.Tenants (
             Slug, CollegeCode, Name, PlanId, [Status], SubscriptionStartsOn, SubscriptionEndsOn,
-            OnboardingRequestId, createdBy, correlationId, logs
+            OnboardingRequestId, InitialAdminUserName, InitialAdminTempPassword,
+            createdBy, correlationId, logs
         )
         VALUES (
             @Slug, @CollegeCode, @CollegeName, @PlanId, 'Active', @StartsOn, @EndsOn,
-            @OnboardingRequestId, @ActingUserName, @CorrelationId, N'Provisioned from onboarding approval'
+            @OnboardingRequestId, LTRIM(RTRIM(@AdminUserName)), NULLIF(@AdminTempPassword, N''),
+            @ActingUserName, @CorrelationId, N'Provisioned from onboarding approval'
         );
         SET @ProvisionedTenantId = SCOPE_IDENTITY();
 
@@ -845,12 +853,12 @@ BEGIN
 
         -- 7. Create College Admin User
         INSERT INTO CMS.Users (
-            TenantId, UserName, Email, PasswordHash, MustChangePassword, IsActive, TwoFactorEnabled,
+            TenantId, UserName, Email, PasswordHash, IssuedTempPassword, MustChangePassword, IsActive, TwoFactorEnabled,
             createdBy, correlationId, logs
         )
         VALUES (
             @ProvisionedTenantId, LTRIM(RTRIM(@AdminUserName)), LTRIM(RTRIM(@AdminEmail)),
-            @AdminPasswordHash, 1, 1, 0, @ActingUserName, @CorrelationId, N'Provisioned College Admin account'
+            @AdminPasswordHash, NULLIF(@AdminTempPassword, N''), 1, 1, 0, @ActingUserName, @CorrelationId, N'Provisioned College Admin account'
         );
         SET @AdminUserId = SCOPE_IDENTITY();
 
@@ -914,7 +922,8 @@ CREATE OR ALTER PROCEDURE CMS.usp_PLT_Onboarding_CompletePaymentAndProvision
     @CorrelationId       UNIQUEIDENTIFIER = NULL,
     @ProvisionedTenantId INT OUTPUT,
     @InvoiceNo           NVARCHAR(40) OUTPUT,
-    @AlreadyProvisioned  BIT OUTPUT
+    @AlreadyProvisioned  BIT OUTPUT,
+    @AdminTempPassword   NVARCHAR(255) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -969,7 +978,8 @@ BEGIN
             @ProvisionedTenantId = @ProvisionedTenantId OUTPUT,
             @PaidPaymentRef      = @PaymentRef,
             @PaidStripeSessionId = @StripeSessionId,
-            @OutInvoiceNo        = @InvoiceNo OUTPUT;
+            @OutInvoiceNo        = @InvoiceNo OUTPUT,
+            @AdminTempPassword   = @AdminTempPassword;
 
         COMMIT TRANSACTION;
     END TRY
@@ -1085,6 +1095,9 @@ BEGIN
         (SELECT COUNT(1) FROM CMS.Users u WHERE u.TenantId = t.TenantId AND u.IsActive = 1 AND u.isDeleted = 0) AS ActiveUsers,
         (SELECT COALESCE(SUM(py.TotalAmount), 0) FROM CMS.Payments py WHERE py.TenantId = t.TenantId AND py.Status = 'Success' AND py.isDeleted = 0) AS CollegeFeeCollectedInr,
         (SELECT MAX(u.LastLoginOn) FROM CMS.Users u WHERE u.TenantId = t.TenantId AND u.isDeleted = 0) AS LastUserActivityUtc,
+        t.InitialAdminUserName AS AdminUserName,
+        t.InitialAdminTempPassword AS AdminTempPassword,
+        CAST(COALESCE((SELECT TOP (1) u.MustChangePassword FROM CMS.Users u WHERE u.TenantId = t.TenantId AND u.UserName = COALESCE(t.InitialAdminUserName, N'admin') AND u.isDeleted = 0), 0) AS BIT) AS AdminMustChangePassword,
         t.createdAt, t.rowVersion
     FROM CMS.Tenants t
     JOIN CMS.Plans p ON p.PlanId = t.PlanId

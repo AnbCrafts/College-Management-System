@@ -21,6 +21,8 @@ public interface IPlatformRepository
     Task<OnboardingRequestDto?> GetOnboardingByIdAsync(long onboardingRequestId, CancellationToken ct = default);
     Task VerifyOnboardingForPaymentAsync(long onboardingRequestId, string stripeSessionId, string checkoutUrl, string? reviewRemarks, byte[]? rowVersion, int platformUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<(int TenantId, string InvoiceNo, bool AlreadyProvisioned)> CompletePaymentAndProvisionAsync(long onboardingRequestId, string stripeSessionId, string paymentRef, string adminUserName, string adminEmail, string adminPasswordHash, Guid? correlationId, CancellationToken ct = default);
+    Task<(int TenantId, string InvoiceNo, bool AlreadyProvisioned)> CompletePaymentAndProvisionAsync(long onboardingRequestId, string stripeSessionId, string paymentRef, string adminUserName, string adminEmail, string adminPasswordHash, string? adminTempPassword, Guid? correlationId, CancellationToken ct = default) =>
+        CompletePaymentAndProvisionAsync(onboardingRequestId, stripeSessionId, paymentRef, adminUserName, adminEmail, adminPasswordHash, correlationId, ct);
     Task<int> ApproveAndProvisionOnboardingAsync(long onboardingRequestId, OnboardingApproveRequest request, string adminPasswordHash, int platformUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task RejectOnboardingAsync(long onboardingRequestId, OnboardingRejectRequest request, int platformUserId, string actingUserName, Guid? correlationId, CancellationToken ct = default);
     Task<PagedResult<TenantSummaryDto>> ListTenantsAsync(string? search, string? status, int? planId, int pageNo, int pageSize, CancellationToken ct = default);
@@ -332,6 +334,17 @@ public sealed class PlatformRepository : IPlatformRepository
             ],
             ct);
 
+    public Task<(int TenantId, string InvoiceNo, bool AlreadyProvisioned)> CompletePaymentAndProvisionAsync(
+        long onboardingRequestId,
+        string stripeSessionId,
+        string paymentRef,
+        string adminUserName,
+        string adminEmail,
+        string adminPasswordHash,
+        Guid? correlationId,
+        CancellationToken ct = default) =>
+        CompletePaymentAndProvisionAsync(onboardingRequestId, stripeSessionId, paymentRef, adminUserName, adminEmail, adminPasswordHash, null, correlationId, ct);
+
     public async Task<(int TenantId, string InvoiceNo, bool AlreadyProvisioned)> CompletePaymentAndProvisionAsync(
         long onboardingRequestId,
         string stripeSessionId,
@@ -339,6 +352,7 @@ public sealed class PlatformRepository : IPlatformRepository
         string adminUserName,
         string adminEmail,
         string adminPasswordHash,
+        string? adminTempPassword,
         Guid? correlationId,
         CancellationToken ct = default)
     {
@@ -355,6 +369,7 @@ public sealed class PlatformRepository : IPlatformRepository
                 SqlHelper.Param("@AdminUserName", SqlDbType.NVarChar, adminUserName),
                 SqlHelper.Param("@AdminEmail", SqlDbType.NVarChar, adminEmail),
                 SqlHelper.Param("@AdminPasswordHash", SqlDbType.NVarChar, adminPasswordHash),
+                SqlHelper.Param("@AdminTempPassword", SqlDbType.NVarChar, adminTempPassword),
                 SqlHelper.Param("@CorrelationId", SqlDbType.UniqueIdentifier, correlationId),
                 outTenantId,
                 outInvoiceNo,
@@ -387,6 +402,7 @@ public sealed class PlatformRepository : IPlatformRepository
                 SqlHelper.Param("@AdminUserName", SqlDbType.NVarChar, request.AdminUserName),
                 SqlHelper.Param("@AdminEmail", SqlDbType.NVarChar, request.AdminEmail),
                 SqlHelper.Param("@AdminPasswordHash", SqlDbType.NVarChar, adminPasswordHash),
+                SqlHelper.Param("@AdminTempPassword", SqlDbType.NVarChar, request.AdminTempPassword),
                 SqlHelper.Param("@ReviewRemarks", SqlDbType.NVarChar, request.ReviewRemarks),
                 SqlHelper.Param("@RowVer", SqlDbType.Binary, request.RowVersion),
                 SqlHelper.Param("@PlatformUserId", SqlDbType.Int, platformUserId),
@@ -462,6 +478,9 @@ public sealed class PlatformRepository : IPlatformRepository
                         ActiveUsers = reader.GetInt32("ActiveUsers"),
                         CollegeFeeCollectedInr = reader.GetDecimal("CollegeFeeCollectedInr"),
                         LastUserActivityUtc = reader.GetNullableDateTime("LastUserActivityUtc"),
+                        AdminUserName = reader.HasColumn("AdminUserName") ? reader.GetNullableString("AdminUserName") : null,
+                        AdminTempPassword = reader.HasColumn("AdminTempPassword") ? reader.GetNullableString("AdminTempPassword") : null,
+                        AdminMustChangePassword = reader.HasColumn("AdminMustChangePassword") && reader.GetBoolean("AdminMustChangePassword"),
                         CreatedAt = reader.GetDateTime("createdAt"),
                         RowVersion = reader.GetNullableBytes("rowVersion")
                     });
@@ -644,6 +663,8 @@ public sealed class PlatformRepository : IPlatformRepository
         ReviewRemarks = reader.HasColumn("ReviewRemarks") ? reader.GetNullableString("ReviewRemarks") : null,
         ProvisionedTenantId = reader.GetNullableInt32("ProvisionedTenantId"),
         ProvisionedSlug = reader.HasColumn("ProvisionedSlug") ? reader.GetNullableString("ProvisionedSlug") : null,
+        AdminUserName = reader.HasColumn("AdminUserName") ? reader.GetNullableString("AdminUserName") : null,
+        AdminTempPassword = reader.HasColumn("AdminTempPassword") ? reader.GetNullableString("AdminTempPassword") : null,
         CreatedAt = reader.GetDateTime("createdAt"),
         RowVersion = reader.GetNullableBytes("rowVersion")
     };

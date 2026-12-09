@@ -22,23 +22,42 @@ public sealed class ExamsController : Controller
         catch (FormatException) { return null; }
     }
 
-    public async Task<IActionResult> Index(int? examId = null, int? courseId = null, int? examTypeId = null, int? sectionId = null, int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(
+        int? examId = null,
+        int? courseId = null,
+        int? examTypeId = null,
+        int? sectionId = null,
+        int? backlogProgramId = null,
+        string? backlogStatus = null,
+        bool allowOneTimeClearance = false,
+        int backlogPage = 1,
+        int page = 1,
+        CancellationToken ct = default)
     {
         PagedResult<ExamDto>? exams = null;
         try
         {
             var examList = await _api.GetAsync<List<ExamDto>>("exams", ct) ?? [];
-            exams = new PagedResult<ExamDto> { Items = examList, Page = 1, PageSize = Math.Max(1, examList.Count), TotalCount = examList.Count };
+            const int examPageSize = 20;
+            var curExamPage = Math.Max(1, page);
+            exams = new PagedResult<ExamDto>
+            {
+                Items = examList.Skip((curExamPage - 1) * examPageSize).Take(examPageSize).ToList(),
+                Page = curExamPage,
+                PageSize = examPageSize,
+                TotalCount = examList.Count
+            };
+            ViewBag.AllExams = examList;
             ViewBag.Revaluations = (User.IsInRole("SA") || User.IsInRole("EXC") || User.IsInRole("HOD") || User.IsInRole("STU"))
                 ? await _api.GetAsync<List<RevaluationDto>>("exams/revaluations", ct) ?? []
                 : [];
             ViewBag.ExamTypes = await _api.GetAsync<List<ExamTypeDto>>("exams/types", ct) ?? [];
-            ViewBag.Courses = (await _api.GetAsync<PagedResult<CourseDto>>("masters/courses?pageSize=200", ct))?.Items ?? [];
-            ViewBag.Programs = (await _api.GetAsync<PagedResult<ProgramDto>>("masters/programs?pageSize=100", ct))?.Items ?? [];
-            ViewBag.Years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
-            try { ViewBag.Sections = (await _api.GetAsync<PagedResult<SectionDto>>("masters/sections?pageSize=200", ct))?.Items ?? []; }
+            ViewBag.Courses = await _api.GetAllPagesAsync<CourseDto>("masters/courses", ct: ct);
+            ViewBag.Programs = await _api.GetAllPagesAsync<ProgramDto>("masters/programs", ct: ct);
+            ViewBag.Years = await _api.GetAllPagesAsync<AcademicYearDto>("masters/academic-years", ct: ct);
+            try { ViewBag.Sections = await _api.GetAllPagesAsync<SectionDto>("masters/sections", ct: ct); }
             catch { ViewBag.Sections = new List<SectionDto>(); }
-            try { ViewBag.Employees = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=200", ct))?.Items ?? []; }
+            try { ViewBag.Employees = await _api.GetAllPagesAsync<EmployeeListItemDto>("faculty/employees", ct: ct); }
             catch { ViewBag.Employees = new List<EmployeeListItemDto>(); }
             try { ViewBag.Rooms = await _api.GetAsync<List<CMS.Models.Timetable.Rooms>>("timetable/rooms", ct) ?? []; }
             catch { ViewBag.Rooms = new List<CMS.Models.Timetable.Rooms>(); }
@@ -69,8 +88,24 @@ public sealed class ExamsController : Controller
                     + (sectionId.HasValue ? $"&sectionId={sectionId.Value}" : "");
                 ViewBag.MarksGrid = await _api.GetAsync<List<MarksGridRowDto>>(gridUrl, ct) ?? [];
             }
+
+            if (User.IsInRole("SA") || User.IsInRole("EXC") || User.IsInRole("HOD") || User.IsInRole("MG") || User.IsInRole("RG"))
+            {
+                var bQuery = new List<string>();
+                if (backlogProgramId.HasValue) bQuery.Add($"programId={backlogProgramId.Value}");
+                if (!string.IsNullOrWhiteSpace(backlogStatus)) bQuery.Add($"status={Uri.EscapeDataString(backlogStatus)}");
+                if (targetExamId.HasValue) bQuery.Add($"targetExamId={targetExamId.Value}");
+                if (allowOneTimeClearance) bQuery.Add("allowOneTimeClearance=true");
+                var bUrl = bQuery.Count > 0 ? $"exams/backlogs?{string.Join("&", bQuery)}" : "exams/backlogs";
+                try { ViewBag.Backlogs = await _api.GetAsync<List<StudentBacklogDto>>(bUrl, ct) ?? []; }
+                catch { ViewBag.Backlogs = new List<StudentBacklogDto>(); }
+            }
+            ViewBag.BacklogProgramId = backlogProgramId;
+            ViewBag.BacklogStatus = backlogStatus ?? "";
+            ViewBag.AllowOneTimeClearance = allowOneTimeClearance;
+            ViewBag.BacklogPage = Math.Max(1, backlogPage);
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             ViewBag.ErrorMsg = ex.Message;
             ViewBag.TraceId = ex.TraceId;
@@ -115,7 +150,7 @@ public sealed class ExamsController : Controller
             TempData["ToastSuccess"] = examId.HasValue ? $"Exam '{name}' updated." : $"Exam '{name}' created.";
             return RedirectToAction(nameof(Index), new { examId = savedExamId });
         }
-        catch (ApiClientException ex)
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized)
         {
             TempData["ToastError"] = ex.Message;
             return RedirectToAction(nameof(Index), new { examId });
@@ -132,7 +167,7 @@ public sealed class ExamsController : Controller
             await _api.DeleteAsync<object?>($"exams/{id}", ct);
             TempData["ToastSuccess"] = "Exam deleted.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 
@@ -159,7 +194,7 @@ public sealed class ExamsController : Controller
             }, ct);
             TempData["ToastSuccess"] = examTypeId.HasValue ? $"Exam type '{name}' updated." : $"Exam type '{name}' saved.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 
@@ -198,7 +233,7 @@ public sealed class ExamsController : Controller
             }, ct);
             TempData["ToastSuccess"] = $"Marks saved for Student #{studentId}.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId, courseId, examTypeId, sectionId });
     }
 
@@ -259,7 +294,7 @@ public sealed class ExamsController : Controller
             }, ct);
             TempData["ToastSuccess"] = $"Saved marks for {entries.Count} student(s).";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId, courseId, examTypeId, sectionId });
     }
 
@@ -272,7 +307,7 @@ public sealed class ExamsController : Controller
             await _api.PostAsync<object?>("exams/marks/lock", new MarksLockActionRequest { ExamId = examId, CourseId = courseId, ExamTypeId = examTypeId, SectionId = sectionId }, ct);
             TempData["ToastSuccess"] = "Marks locked.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId, courseId, examTypeId, sectionId });
     }
 
@@ -285,7 +320,7 @@ public sealed class ExamsController : Controller
             await _api.PostAsync<object?>("exams/marks/approve", new MarksLockActionRequest { ExamId = examId, CourseId = courseId, ExamTypeId = examTypeId, SectionId = sectionId }, ct);
             TempData["ToastSuccess"] = "Marks approved for result processing.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId, courseId, examTypeId, sectionId });
     }
 
@@ -298,7 +333,7 @@ public sealed class ExamsController : Controller
             await _api.PostAsync<object?>($"exams/{examId}/results/process", new { }, ct);
             TempData["ToastSuccess"] = $"Results processed for Exam #{examId}.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId });
     }
 
@@ -311,7 +346,7 @@ public sealed class ExamsController : Controller
             await _api.PostAsync<object?>($"exams/{examId}/results/publish", new { }, ct);
             TempData["ToastSuccess"] = $"Results published for Exam #{examId}.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId });
     }
 
@@ -325,7 +360,7 @@ public sealed class ExamsController : Controller
             await _api.PostAsync<object?>("exams/marks/unlock", new MarksLockActionRequest { ExamId = examId, CourseId = courseId, ExamTypeId = examTypeId, SectionId = sectionId }, ct);
             TempData["ToastSuccess"] = "Marks unlocked.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId, courseId, examTypeId, sectionId });
     }
 
@@ -340,7 +375,7 @@ public sealed class ExamsController : Controller
                 new HallTicketGenerateRequest { ProgramId = programId, RequireClearDues = requireClearDues, RequireMinAttendance = requireMinAttendance }, ct);
             TempData["ToastSuccess"] = $"Hall tickets generated: {res?.EligibleCount ?? 0} eligible, {res?.WithheldCount ?? 0} withheld.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId });
     }
 
@@ -379,7 +414,7 @@ public sealed class ExamsController : Controller
             }, ct);
             TempData["ToastSuccess"] = scheduleId.HasValue ? "Exam schedule updated." : "Exam schedule saved.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId });
     }
 
@@ -393,7 +428,7 @@ public sealed class ExamsController : Controller
             await _api.DeleteAsync<object?>($"exams/schedules/{scheduleId}", ct);
             TempData["ToastSuccess"] = "Exam schedule deleted.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId });
     }
 
@@ -407,7 +442,7 @@ public sealed class ExamsController : Controller
             await _api.DeleteAsync<object?>($"exams/types/{id}", ct);
             TempData["ToastSuccess"] = "Exam type deleted.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index));
     }
 
@@ -434,7 +469,61 @@ public sealed class ExamsController : Controller
             }, ct);
             TempData["ToastSuccess"] = $"Revaluation #{id} {decision}.";
         }
-        catch (ApiClientException ex) { TempData["ToastError"] = ex.Message; }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
         return RedirectToAction(nameof(Index), new { examId });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SeedBacklogs(int? programId = null, int? examId = null, CancellationToken ct = default)
+    {
+        try
+        {
+            var url = programId.HasValue ? $"exams/backlogs/seed?programId={programId.Value}" : "exams/backlogs/seed";
+            var res = await _api.PostAsync<BacklogActionResult>(url, new { }, ct);
+            TempData["ToastSuccess"] = $"Synced {res?.AffectedCount ?? 0} failed course record(s) into Backlog Tracker.";
+        }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index), new { examId, backlogProgramId = programId });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC,RG")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RegisterBacklogs(
+        int targetExamId,
+        bool allowOneTimeClearance = false,
+        List<long>? backlogIds = null,
+        int? backlogProgramId = null,
+        string? backlogStatus = null,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            var res = await _api.PostAsync<BacklogActionResult>("exams/backlogs/register", new BacklogRegisterRequest
+            {
+                TargetExamId = targetExamId,
+                AllowOneTimeClearance = allowOneTimeClearance,
+                BacklogIds = backlogIds ?? []
+            }, ct);
+            TempData["ToastSuccess"] = $"Registered {res?.AffectedCount ?? 0} backlog paper(s) for re-exam.";
+        }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index), new { examId = targetExamId, backlogProgramId, backlogStatus, allowOneTimeClearance });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "SA,EXC,RG")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DropBacklogs(List<long>? backlogIds, int? examId = null, int? backlogProgramId = null, CancellationToken ct = default)
+    {
+        try
+        {
+            var res = await _api.PostAsync<BacklogActionResult>("exams/backlogs/drop", backlogIds ?? [], ct);
+            TempData["ToastSuccess"] = $"Dropped {res?.AffectedCount ?? 0} backlog registration(s).";
+        }
+        catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { TempData["ToastError"] = ex.Message; }
+        return RedirectToAction(nameof(Index), new { examId, backlogProgramId });
     }
 }

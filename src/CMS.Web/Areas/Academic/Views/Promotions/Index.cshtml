@@ -4,29 +4,84 @@
     ViewData["Breadcrumb"] = "Academics / Promotions";
     var progs = (List<ProgramDto>)(ViewBag.Programs ?? new List<ProgramDto>());
     int? pid = ViewBag.ProgramId as int?;
+    var selectedProgram = ViewBag.SelectedProgram as ProgramDto;
+    byte maxSem = selectedProgram?.DurationSemesters ?? 8;
+    double durationYears = Math.Round(maxSem / 2.0, 1);
     byte fromSem = ViewBag.FromSemester ?? 1;
+    string actionMode = ViewBag.ActionMode as string ?? "auto";
+    bool isFinalSem = ViewBag.IsFinalSemester is bool bf && bf;
+    bool reqDues = ViewBag.RequireClearDues is bool bd ? bd : true;
+    int maxBacklogs = ViewBag.MaxAllowedBacklogs is int mb ? mb : 4;
+    int curPage = ViewBag.Page is int p ? p : 1;
+    const int pageSize = 25;
+    var pagedRows = Model.Skip((curPage - 1) * pageSize).Take(pageSize).ToList();
     int? activeYearId = ViewBag.ActiveYearId as int?;
 }
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Bulk Semester Promotion</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold">Bulk Semester Promotion &amp; Program Completion</h1>
+            <p class="text-xs text-[var(--cms-text-muted)]">Adapts automatically to any program duration (2-Yr MBA / 4 sems, 3-Yr BCA / 6 sems, 4-Yr B.Tech / 8 sems, 5-Yr LLB / 10 sems).</p>
+        </div>
+        @if (selectedProgram != null)
+        {
+            <div class="flex items-center gap-2 text-xs">
+                <span class="px-2.5 py-1 rounded border font-semibold" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                    @selectedProgram.Code · @durationYears Yr@(durationYears == 1 ? "" : "s") (@maxSem Semesters)
+                </span>
+                <a href="@Url.Action("Index", new { programId = pid, fromSemester = maxSem, actionMode = "auto", requireClearDues = reqDues, maxAllowedBacklogs = 0 })" class="cms-btn-secondary !h-8 !px-3">Jump to Final Sem (@maxSem)</a>
+            </div>
+        }
+    </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, (string?)null)) }
 
-    <form method="get" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-        <div>
-            <label class="block text-xs font-semibold mb-1">Program</label>
-            <select name="programId" class="cms-select">
+    <form method="get" class="cms-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+        <div class="lg:col-span-2">
+            <label class="block text-xs font-semibold mb-1">Program (Duration Loaded Dynamically)</label>
+            <select name="programId" class="cms-select" onchange="this.form.submit()">
                 @if (!progs.Any()) { <option value="">-- No Programs Configured --</option> }
-                @foreach (var p in progs) { <option value="@p.ProgramId" selected="@(p.ProgramId == pid)">@p.Code — @p.Name</option> }
+                @foreach (var p in progs) { <option value="@p.ProgramId" selected="@(p.ProgramId == pid)">@p.Code — @p.Name (@p.DurationSemesters Sems / @(Math.Round(p.DurationSemesters / 2.0, 1)) Yrs)</option> }
             </select>
         </div>
         <div>
-            <label class="block text-xs font-semibold mb-1">From Semester</label>
-            <select name="fromSemester" class="cms-select">
-                @for (byte s = 1; s <= 11; s++) { <option value="@s" selected="@(s == fromSem)">Semester @s → @(s + 1)</option> }
+            <label class="block text-xs font-semibold mb-1">From Semester (1..@maxSem)</label>
+            <select name="fromSemester" class="cms-select" onchange="this.form.submit()">
+                @for (byte s = 1; s <= maxSem; s++)
+                {
+                    var label = s >= maxSem ? $"Semester {s} → Final (Graduate)" : $"Semester {s} → {s + 1}";
+                    <option value="@s" selected="@(s == fromSem)">@label</option>
+                }
             </select>
         </div>
-        <button type="submit" class="cms-btn-secondary">Preview Eligibility</button>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Batch Action Mode</label>
+            <select name="actionMode" class="cms-select">
+                <option value="auto" selected="@(actionMode == "auto")">Auto (Graduate on Sem @maxSem)</option>
+                <option value="promote" selected="@(actionMode == "promote")">Promote to Next Sem</option>
+                <option value="complete" selected="@(actionMode == "complete")">Complete Course &amp; Graduate</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-semibold mb-1">Fee Clearance Rule</label>
+            <select name="requireClearDues" class="cms-select">
+                <option value="true" selected="@reqDues">Require Zero Unpaid Dues</option>
+                <option value="false" selected="@(!reqDues)">Allow Unpaid Dues</option>
+            </select>
+        </div>
+        <div class="flex gap-2 items-end">
+            <div class="w-20">
+                <label class="block text-xs font-semibold mb-1">Max Backlogs</label>
+                <input name="maxAllowedBacklogs" type="number" min="0" max="12" value="@(isFinalSem ? 0 : maxBacklogs)" class="cms-input" @(isFinalSem ? "readonly" : null) />
+            </div>
+            <button type="submit" class="cms-btn-secondary flex-1">Preview</button>
+        </div>
     </form>
+
+    <div class="cms-card p-3 text-xs text-[var(--cms-text-muted)]">
+        <strong>Eligibility Rules:</strong>
+        Promotion checks: (1) Active student status, (2) Unpaid fee dues = ₹0 (when enabled), and (3) Open backlogs in <code>StudentBacklogs</code> ≤ Max Allowed Backlogs.
+        On a program's final semester (<strong>Sem @maxSem</strong>) or when <strong>Complete Course &amp; Graduate</strong> is selected, eligible students with 0 open backlogs are marked <strong>PassedOut (Course Completed)</strong>. Configure program durations (4 sems = 2 yrs, 6 sems = 3 yrs, 8 sems = 4 yrs, 10 sems = 5 yrs) under Admin → Master Data.
+    </div>
 
     @if (!progs.Any() || !activeYearId.HasValue)
     {
@@ -43,14 +98,24 @@
     else if (pid.HasValue)
     {
         <div class="cms-card overflow-hidden">
+            <div class="px-4 py-3 border-b text-xs font-semibold flex justify-between items-center" style="border-color: var(--cms-border);">
+                <span>Mode: <strong>@(isFinalSem ? "Course Completion / Graduate (PassedOut)" : $"Promote Sem {fromSem} → Sem {fromSem + 1}")</strong> · Evaluated: @Model.Count · Eligible: @Model.Count(x => x.IsEligible) · Held: @Model.Count(x => !x.IsEligible)</span>
+            </div>
             <table class="w-full text-left border-collapse text-sm">
-                <thead><tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);"><th class="px-4 py-3">Enrolment</th><th class="px-4 py-3">Student</th><th class="px-4 py-3">Eligibility</th></tr></thead>
+                <thead>
+                    <tr class="border-b text-xs uppercase" style="background: var(--cms-surface-2); border-color: var(--cms-border);">
+                        <th class="px-4 py-3">Enrolment</th><th class="px-4 py-3">Student</th><th class="px-4 py-3">Sem</th><th class="px-4 py-3 text-right">Unpaid Dues</th><th class="px-4 py-3 text-right">Open Backlogs</th><th class="px-4 py-3">Eligibility</th>
+                    </tr>
+                </thead>
                 <tbody class="divide-y" style="border-color: var(--cms-border);">
-                    @foreach (var r in Model)
+                    @foreach (var r in pagedRows)
                     {
                         <tr>
                             <td class="px-4 py-3 cms-mono text-xs">@r.EnrolmentNo</td>
                             <td class="px-4 py-3 font-medium">@r.FullName</td>
+                            <td class="px-4 py-3 text-xs tabular-nums">Sem @r.FromSemesterNo</td>
+                            <td class="px-4 py-3 text-right tabular-nums text-xs">₹@r.OutstandingDues.ToString("N2")</td>
+                            <td class="px-4 py-3 text-right tabular-nums text-xs">@r.LatestBacklogs</td>
                             <td class="px-4 py-3">
                                 <span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: @(r.IsEligible ? "var(--cms-success-soft)" : "var(--cms-error-soft)"); color: @(r.IsEligible ? "var(--cms-success)" : "var(--cms-error)");">
                                     @(r.IsEligible ? "Eligible ✓" : $"Hold: {r.HoldReason}")
@@ -60,14 +125,31 @@
                     }
                 </tbody>
             </table>
-            <div class="p-4 border-t flex justify-end" style="border-color: var(--cms-border);">
+            @await Html.PartialAsync("_Pagination", (curPage, pageSize, Model.Count, Url.Action("Index", new { programId = pid.Value, fromSemester = fromSem, actionMode, requireClearDues = reqDues, maxAllowedBacklogs = maxBacklogs }) ?? "/Academic/Promotions"))
+            <div class="p-4 border-t flex flex-wrap justify-end gap-2" style="border-color: var(--cms-border);">
                 <form asp-action="Execute" method="post">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="programId" value="@pid.Value" />
                     <input type="hidden" name="fromSemesterNo" value="@fromSem" />
                     <input type="hidden" name="academicYearId" value="@activeYearId.Value" />
-                    <button type="submit" class="cms-btn-primary">Execute Promotion</button>
+                    <input type="hidden" name="actionMode" value="@actionMode" />
+                    <input type="hidden" name="requireClearDues" value="@(reqDues ? "true" : "false")" />
+                    <input type="hidden" name="maxAllowedBacklogs" value="@(isFinalSem ? 0 : maxBacklogs)" />
+                    <button type="submit" class="cms-btn-primary">@(isFinalSem ? "Complete Course & Graduate Batch (PassedOut)" : $"Execute Promotion (Sem {fromSem} → {fromSem + 1})")</button>
                 </form>
+                @if (!isFinalSem)
+                {
+                    <form asp-action="Execute" method="post" onsubmit="return confirm('Mark eligible students in Semester @fromSem as PassedOut (Course Completed)?');">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="programId" value="@pid.Value" />
+                        <input type="hidden" name="fromSemesterNo" value="@fromSem" />
+                        <input type="hidden" name="academicYearId" value="@activeYearId.Value" />
+                        <input type="hidden" name="actionMode" value="complete" />
+                        <input type="hidden" name="requireClearDues" value="@(reqDues ? "true" : "false")" />
+                        <input type="hidden" name="maxAllowedBacklogs" value="0" />
+                        <button type="submit" class="cms-btn-secondary">Mark Sem @fromSem Completed (Graduate)</button>
+                    </form>
+                }
             </div>
         </div>
     }
