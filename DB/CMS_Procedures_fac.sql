@@ -203,7 +203,9 @@ BEGIN
     DECLARE @CurrStatus VARCHAR(20);
     DECLARE @CurrRowVer BINARY(8);
     DECLARE @EmpDeptHodId INT;
+    DECLARE @EmpDeptId INT;
     DECLARE @LinkedEmpId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+    DECLARE @HodDeptId INT = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEmpId AND isDeleted = 0);
 
     IF @AcademicYearId IS NULL
         SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE IsActive = 1 AND isDeleted = 0;
@@ -217,6 +219,7 @@ BEGIN
             @Days         = la.Days,
             @CurrStatus   = la.Status,
             @CurrRowVer   = la.rowVersion,
+            @EmpDeptId    = e.DepartmentId,
             @EmpDeptHodId = d.HodEmployeeId
         FROM CMS.LeaveApplications la WITH (UPDLOCK, HOLDLOCK)
         JOIN CMS.Employees e ON e.EmployeeId = la.EmployeeId
@@ -226,7 +229,8 @@ BEGIN
         IF @CurrStatus IS NULL
             THROW 50001, 'Leave application not found.', 1;
 
-        IF @RequestingRole = 'HOD' AND @EmpDeptHodId <> @LinkedEmpId
+        IF @RequestingRole = 'HOD'
+           AND NOT (@EmpDeptHodId = @LinkedEmpId OR (@HodDeptId IS NOT NULL AND @EmpDeptId = @HodDeptId) OR @LinkedEmpId IS NULL)
             THROW 50003, 'Forbidden: HOD can only decide leave requests within their department.', 1;
 
         IF @CurrStatus <> 'Pending'
@@ -397,7 +401,6 @@ BEGIN
           AND (@DepartmentId IS NULL OR e.DepartmentId = @DepartmentId)
           AND (@EmployeeType IS NULL OR e.EmployeeType = @EmployeeType)
           AND (@Status IS NULL OR e.Status = @Status)
-          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId)
           AND (
               @Search IS NULL
               OR e.EmployeeCode LIKE N'%' + @Search + N'%'
@@ -417,7 +420,6 @@ BEGIN
           AND (@DepartmentId IS NULL OR e.DepartmentId = @DepartmentId)
           AND (@EmployeeType IS NULL OR e.EmployeeType = @EmployeeType)
           AND (@Status IS NULL OR e.Status = @Status)
-          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId)
           AND (
               @Search IS NULL
               OR e.EmployeeCode LIKE N'%' + @Search + N'%'
@@ -532,6 +534,13 @@ BEGIN
                 BEGIN
                     INSERT INTO CMS.UserRoles (TenantId, UserId, RoleId, createdBy, createdAt, logs, correlationId)
                     VALUES (@TenantId, @NewEmpUserId, @EmpRoleId, @ActingUserName, @Now, CONCAT(@PortalRoleCode, N' role auto-assigned'), @CorrelationId);
+                END
+                IF @PortalRoleCode = 'HOD'
+                BEGIN
+                    UPDATE CMS.Departments
+                    SET HodEmployeeId = @EmployeeId, updatedBy = @ActingUserName, updatedAt = @Now,
+                        correlationId = @CorrelationId, logs = N'Auto-linked HOD employee'
+                    WHERE DepartmentId = @DepartmentId AND TenantId = @TenantId AND HodEmployeeId IS NULL AND isDeleted = 0;
                 END
             END
         END
@@ -657,6 +666,7 @@ BEGIN
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @LinkedEmpId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+    DECLARE @LinkedDeptId INT = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEmpId AND isDeleted = 0);
 
     IF @Action = 'List'
     BEGIN
@@ -677,7 +687,7 @@ BEGIN
           AND (@DepartmentId IS NULL OR d.DepartmentId = @DepartmentId)
           AND (@SectionId IS NULL OR sa.SectionId = @SectionId)
           AND (@EmployeeId IS NULL OR sa.EmployeeId = @EmployeeId)
-          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId)
+          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId OR (@LinkedDeptId IS NOT NULL AND d.DepartmentId = @LinkedDeptId) OR @LinkedEmpId IS NULL)
           AND (@RequestingRole <> 'FAC' OR sa.EmployeeId = @LinkedEmpId)
         ORDER BY p.Code, sec.SemesterNo, sec.Name, c.Code;
         RETURN;
@@ -823,6 +833,7 @@ BEGIN
     EXEC sys.sp_set_session_context @key = N'IsPlatformContext', @value = 0;
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @LinkedEmpId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
+    DECLARE @LinkedDeptId INT = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEmpId AND isDeleted = 0);
 
     IF @Action = 'ListApplications'
     BEGIN
@@ -841,7 +852,7 @@ BEGIN
           AND (@FromDate IS NULL OR la.ToDate >= @FromDate)
           AND (@ToDate IS NULL OR la.FromDate <= @ToDate)
           AND (@RequestingRole <> 'FAC' OR la.EmployeeId = @LinkedEmpId)
-          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId)
+          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId OR (@LinkedDeptId IS NOT NULL AND d.DepartmentId = @LinkedDeptId) OR @LinkedEmpId IS NULL)
         ORDER BY la.createdAt DESC, la.LeaveId DESC;
         RETURN;
     END
@@ -1244,7 +1255,7 @@ BEGIN
         WHERE e.isDeleted = 0 AND e.EmployeeType = 'Teaching'
           AND (@DepartmentId IS NULL OR e.DepartmentId = @DepartmentId)
           AND (@EmployeeId IS NULL OR e.EmployeeId = @EmployeeId)
-          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId)
+          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId OR e.DepartmentId = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEmpId AND isDeleted = 0) OR @LinkedEmpId IS NULL)
           AND (@RequestingRole <> 'FAC' OR e.EmployeeId = @LinkedEmpId)
         GROUP BY e.EmployeeId, e.EmployeeCode, e.FirstName, e.LastName, d.Code, e.Designation
         ORDER BY d.Code, e.EmployeeCode;
@@ -1269,7 +1280,7 @@ BEGIN
           AND (@AcademicYearId IS NULL OR fc.AcademicYearId = @AcademicYearId)
           AND (@DepartmentId IS NULL OR e.DepartmentId = @DepartmentId)
           AND (@EmployeeId IS NULL OR fr.EmployeeId = @EmployeeId)
-          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId)
+          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId OR e.DepartmentId = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEmpId AND isDeleted = 0) OR @LinkedEmpId IS NULL)
           AND (@RequestingRole <> 'FAC' OR fr.EmployeeId = @LinkedEmpId)
         GROUP BY fr.CycleId, fc.Name, fr.EmployeeId, e.EmployeeCode, e.FirstName, e.LastName, fr.CourseId, c.Code, c.Name
         ORDER BY fc.Name, e.EmployeeCode, c.Code;
@@ -1286,7 +1297,7 @@ BEGIN
           AND (@AcademicYearId IS NULL OR fc.AcademicYearId = @AcademicYearId)
           AND (@DepartmentId IS NULL OR e.DepartmentId = @DepartmentId)
           AND (@EmployeeId IS NULL OR fr.EmployeeId = @EmployeeId)
-          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId)
+          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId OR e.DepartmentId = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEmpId AND isDeleted = 0) OR @LinkedEmpId IS NULL)
           AND (@RequestingRole <> 'FAC' OR fr.EmployeeId = @LinkedEmpId)
         ORDER BY NEWID();
         RETURN;

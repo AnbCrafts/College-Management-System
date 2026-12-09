@@ -6,6 +6,7 @@
     var leaveTypes = (List<LeaveTypes>)(ViewBag.LeaveTypes ?? new List<LeaveTypes>());
     var employees = (List<EmployeeListItemDto>)(ViewBag.Employees ?? new List<EmployeeListItemDto>());
     var canApply = User.IsInRole("SA") || User.IsInRole("HOD") || User.IsInRole("FAC");
+    var canDecide = User.IsInRole("SA") || User.IsInRole("MG") || User.IsInRole("HOD");
 }
 <div class="space-y-5">
     <h1 class="text-2xl font-bold">Faculty Leave Applications</h1>
@@ -70,7 +71,7 @@
                             <td class="px-4 py-3 text-xs">@l.Reason</td>
                             <td class="px-4 py-3 font-semibold text-xs">@l.Status</td>
                             <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
-                                @if (l.Status == "Pending")
+                                @if (canDecide && l.Status == "Pending")
                                 {
                                     <form asp-action="Decide" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@l.LeaveId" /><input type="hidden" name="status" value="Approved" /><button class="cms-btn-primary !h-8 !px-2.5 !text-xs">Approve</button></form>
                                     <form asp-action="Decide" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@l.LeaveId" /><input type="hidden" name="status" value="Rejected" /><button class="cms-btn-danger !h-8 !px-2.5 !text-xs">Reject</button></form>

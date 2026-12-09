@@ -31,8 +31,16 @@ public sealed class LeavesController : Controller
                     || l.LeaveTypeName.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
             }
             ViewBag.LeaveTypes = await _api.GetAsync<List<LeaveTypes>>("faculty/leave-types", ct) ?? [];
-            ViewBag.Employees = (await _api.GetAsync<PagedResult<EmployeeListItemDto>>("faculty/employees?pageSize=100", ct))?.Items ?? [];
-            res = new PagedResult<LeaveApplicationViewDto> { Items = list, Page = 1, PageSize = Math.Max(1, list.Count), TotalCount = list.Count };
+            ViewBag.Employees = await _api.GetAllPagesAsync<EmployeeListItemDto>("faculty/employees", ct: ct);
+            const int pageSize = 20;
+            var curPage = Math.Max(1, page);
+            res = new PagedResult<LeaveApplicationViewDto>
+            {
+                Items = list.Skip((curPage - 1) * pageSize).Take(pageSize).ToList(),
+                Page = curPage,
+                PageSize = pageSize,
+                TotalCount = list.Count
+            };
         }
         catch (ApiClientException ex) when (ex.StatusCode != System.Net.HttpStatusCode.Unauthorized) { ViewBag.ErrorMsg = ex.Message; ViewBag.TraceId = ex.TraceId; }
         ViewBag.Search = search ?? "";
@@ -55,6 +63,7 @@ public sealed class LeavesController : Controller
     }
 
     [HttpPost]
+    [Authorize(Roles = "SA,MG,HOD")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Decide(int id, string status, CancellationToken ct)
     {

@@ -259,7 +259,7 @@
                                         <i data-lucide="check-square" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Attendance</span>
                                     </a>
                                 }
-                                @if (HasRole("SA", "MG", "HOD", "FAC", "EXC") && HasMod("EXM"))
+                                @if (HasRole("SA", "MG", "RG", "HOD", "FAC", "EXC") && HasMod("EXM"))
                                 {
                                     <a asp-area="Academic" asp-controller="Exams" asp-action="Index" class="@NavCls("Academic", "Exams")" style="@NavSty("Academic", "Exams")">
                                         <i data-lucide="file-check-2" class="w-4 h-4 shrink-0"></i><span class="cms-nav-label">Exams &amp; Results</span>
@@ -269,7 +269,7 @@
                         </div>
                     }
 
-                    @if (HasRole("SA", "MG", "ACC") && HasMod("FEE"))
+                    @if (HasRole("SA", "MG", "ACC", "RG") && HasMod("FEE"))
                     {
                         <div>
                             <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider cms-nav-label" style="color: var(--cms-text-muted);">Finance</div>

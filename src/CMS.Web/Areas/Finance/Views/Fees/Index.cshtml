@@ -22,11 +22,14 @@
     var years = ViewBag.Years as List<CMS.Models.Masters.AcademicYearDto> ?? [];
     var activeYearId = years.FirstOrDefault(y => y.IsActive)?.AcademicYearId ?? years.FirstOrDefault()?.AcademicYearId;
     var selectedStudent = selectedStudentId.HasValue ? feeStudents.FirstOrDefault(s => s.StudentId == selectedStudentId.Value) : null;
+    var canFinanceWrite = User.IsInRole("SA") || User.IsInRole("ACC");
+    var canDecideConcession = User.IsInRole("SA") || User.IsInRole("MG") || User.IsInRole("RG");
+    var canDecideRefund = User.IsInRole("SA") || User.IsInRole("MG") || User.IsInRole("ACC");
 }
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold">Fees, Counter POS &amp; Tally</h1>
-        <a asp-action="DownloadPayrollCsv" class="cms-btn-secondary">Download Payroll CSV</a>
+        <a asp-action="DownloadPayrollCsv" class="cms-btn-secondary @(canFinanceWrite || User.IsInRole("MG") ? "" : "hidden")">Download Payroll CSV</a>
     </div>
     @if (ViewBag.ErrorMsg is string err) { @await Html.PartialAsync("_ErrorAlert", (err, ViewBag.TraceId as string, Url.Action("Index"))) }
 
@@ -68,7 +71,7 @@
                 </span>
             </div>
 
-            @if (dues != null && dues.Items.Any(x => x.BalanceDue > 0))
+            @if (canFinanceWrite && dues != null && dues.Items.Any(x => x.BalanceDue > 0))
             {
                 <div class="space-y-2">
                     <div class="text-xs font-semibold uppercase tracking-wide text-[var(--cms-text-muted)]">Collect Counter Payment (Pending Demands)</div>
@@ -89,7 +92,7 @@
                 </div>
             }
 
-            @if (heads.Any() && activeYearId.HasValue)
+            @if (canFinanceWrite && heads.Any() && activeYearId.HasValue)
             {
                 <div class="p-4 rounded border space-y-2" style="border-color: var(--cms-border); background: var(--cms-surface-2);">
                     <div class="text-xs font-semibold uppercase tracking-wide">Add Individual Fee Demand for This Student</div>
@@ -242,62 +245,85 @@
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-6">
     <div class="cms-card p-5 space-y-3 text-xs">
         <h2 class="text-base font-semibold">Fee Heads (@heads.Count) &amp; Structures (@structures.Count)</h2>
-        <form asp-action="SaveHead" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            @Html.AntiForgeryToken()
-            <input name="code" placeholder="Code (e.g. TUITION)" class="cms-input uppercase cms-mono" required />
-            <input name="name" placeholder="Fee Head Name" class="cms-input sm:col-span-2" required />
-            <button type="submit" class="cms-btn-primary">Add Head</button>
-        </form>
-        @if (activeYearId.HasValue && progs.Any())
+        @if (canFinanceWrite)
         {
-            <form asp-action="SaveStructure" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <form asp-action="SaveHead" method="post" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
                 @Html.AntiForgeryToken()
-                <input type="hidden" name="academicYearId" value="@activeYearId.Value" />
-                <select name="programId" class="cms-select" required>@foreach (var pr in progs) { <option value="@pr.ProgramId">@pr.Code — @pr.Name</option> }</select>
-                <select name="yearNo" class="cms-select">@for (byte yno = 1; yno <= 4; yno++) { <option value="@yno">Year @yno</option> }</select>
-                <input name="name" placeholder="Structure Name (e.g. B.Tech Year 1)" class="cms-input sm:col-span-2" required />
-                <button type="submit" class="cms-btn-secondary">Add Structure</button>
+                <input name="code" placeholder="Code (e.g. TUITION)" class="cms-input uppercase cms-mono" required />
+                <input name="name" placeholder="Fee Head Name" class="cms-input sm:col-span-2" required />
+                <button type="submit" class="cms-btn-primary">Add Head</button>
+            </form>
+            @if (activeYearId.HasValue && progs.Any())
+            {
+                <form asp-action="SaveStructure" method="post" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="academicYearId" value="@activeYearId.Value" />
+                    <select name="programId" class="cms-select" required>@foreach (var pr in progs) { <option value="@pr.ProgramId">@pr.Code — @pr.Name</option> }</select>
+                    <select name="yearNo" class="cms-select">@for (byte yno = 1; yno <= 4; yno++) { <option value="@yno">Year @yno</option> }</select>
+                    <input name="name" placeholder="Structure Name (e.g. B.Tech Year 1)" class="cms-input sm:col-span-2" required />
+                    <button type="submit" class="cms-btn-secondary">Add Structure</button>
+                </form>
+            }
+            @if (structures.Any() && heads.Any())
+            {
+                <form asp-action="SaveStructureDetail" method="post" class="grid grid-cols-2 sm:grid-cols-6 gap-2">
+                    @Html.AntiForgeryToken()
+                    <select name="feeStructureId" class="cms-select" required>@foreach (var st in structures) { <option value="@st.FeeStructureId" selected="@(detail?.Header.FeeStructureId == st.FeeStructureId)">@st.Name</option> }</select>
+                    <select name="feeHeadId" class="cms-select" required>@foreach (var h in heads) { <option value="@h.FeeHeadId">@h.Code — @h.Name</option> }</select>
+                    <select name="term" class="cms-select">@for (byte t = 1; t <= 8; t++) { <option value="@t">Term @t</option> }</select>
+                    <input name="amount" type="number" step="0.01" min="1" placeholder="Amount" class="cms-input" required />
+                    <input name="dueDate" type="date" value="@DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")" class="cms-input" required />
+                    <button type="submit" class="cms-btn-secondary">Add Fee Line</button>
+                </form>
+            }
+            @if (activeYearId.HasValue && progs.Any())
+            {
+                <form asp-action="GenerateDemands" method="post" class="flex flex-wrap gap-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="academicYearId" value="@activeYearId.Value" />
+                    <select name="programId" class="cms-select flex-1">@foreach (var pr in progs) { <option value="@pr.ProgramId">@pr.Code — @pr.Name</option> }</select>
+                    <select name="term" class="cms-select w-28">@for (byte t = 1; t <= 8; t++) { <option value="@t">Term @t</option> }</select>
+                    <button type="submit" class="cms-btn-secondary">Generate Batch Demands</button>
+                </form>
+            }
+            <form asp-action="ExportTally" method="post" class="flex gap-2">
+                @Html.AntiForgeryToken()
+                <input name="fromDate" type="date" value="@DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd")" class="cms-input" />
+                <input name="toDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" />
+                <button type="submit" class="cms-btn-secondary">Export Tally XML</button>
             </form>
         }
-        @if (structures.Any() && heads.Any())
+        else
         {
-            <form asp-action="SaveStructureDetail" method="post" class="grid grid-cols-2 sm:grid-cols-6 gap-2">
-                @Html.AntiForgeryToken()
-                <select name="feeStructureId" class="cms-select" required>@foreach (var st in structures) { <option value="@st.FeeStructureId" selected="@(detail?.Header.FeeStructureId == st.FeeStructureId)">@st.Name</option> }</select>
-                <select name="feeHeadId" class="cms-select" required>@foreach (var h in heads) { <option value="@h.FeeHeadId">@h.Code — @h.Name</option> }</select>
-                <select name="term" class="cms-select">@for (byte t = 1; t <= 8; t++) { <option value="@t">Term @t</option> }</select>
-                <input name="amount" type="number" step="0.01" min="1" placeholder="Amount" class="cms-input" required />
-                <input name="dueDate" type="date" value="@DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")" class="cms-input" required />
-                <button type="submit" class="cms-btn-secondary">Add Fee Line</button>
-            </form>
+            <div class="text-[var(--cms-text-muted)]">View-only / Concession Approval mode. Finance Officers (ACC) or Super Admin (SA) manage fee heads, POS collection, and demand generation.</div>
         }
-        @if (activeYearId.HasValue && progs.Any())
-        {
-            <form asp-action="GenerateDemands" method="post" class="flex flex-wrap gap-2">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="academicYearId" value="@activeYearId.Value" />
-                <select name="programId" class="cms-select flex-1">@foreach (var pr in progs) { <option value="@pr.ProgramId">@pr.Code — @pr.Name</option> }</select>
-                <select name="term" class="cms-select w-28">@for (byte t = 1; t <= 8; t++) { <option value="@t">Term @t</option> }</select>
-                <button type="submit" class="cms-btn-secondary">Generate Batch Demands</button>
-            </form>
-        }
-        <form asp-action="ExportTally" method="post" class="flex gap-2">
-            @Html.AntiForgeryToken()
-            <input name="fromDate" type="date" value="@DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd")" class="cms-input" />
-            <input name="toDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="cms-input" />
-            <button type="submit" class="cms-btn-secondary">Export Tally XML</button>
-        </form>
     </div>
 
     <div class="cms-card p-5 space-y-2 text-xs">
         <h2 class="text-base font-semibold">Finance Summary (Demands: @demandsPage.TotalCount · Concessions: @concessions.Count · Defaulters: @defaulters.Count)</h2>
         <div>Daily Collection Rows: <strong>@daily.Count</strong> · Head-Wise Rows: <strong>@headWise.Count</strong> · Late Rules: <strong>@lateRules.Count</strong></div>
-        @foreach (var r in refunds.Where(x => x.Status == "Pending"))
+        @if (canDecideRefund)
         {
-            <div class="flex justify-between items-center py-1 border-b" style="border-color: var(--cms-border);">
-                <span>Refund #@r.RefundId (@r.ReceiptNo) — ₹@r.Amount</span>
-                <form asp-action="DecideRefund" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.RefundId" /><input type="hidden" name="decision" value="Approved" /><button class="cms-btn-primary !h-7 !px-2 !text-xs">Approve</button></form>
-            </div>
+            @foreach (var r in refunds.Where(x => x.Status == "Pending"))
+            {
+                <div class="flex justify-between items-center py-1 border-b" style="border-color: var(--cms-border);">
+                    <span>Refund #@r.RefundId (@r.ReceiptNo) — ₹@r.Amount</span>
+                    <form asp-action="DecideRefund" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.RefundId" /><input type="hidden" name="decision" value="Approved" /><button class="cms-btn-primary !h-7 !px-2 !text-xs">Approve</button></form>
+                </div>
+            }
+        }
+        @if (canDecideConcession)
+        {
+            @foreach (var c in concessions.Where(x => x.Status == "Pending"))
+            {
+                <div class="flex justify-between items-center py-1 border-b" style="border-color: var(--cms-border);">
+                    <span>Concession #@c.ConcessionId · Student #@c.StudentId — @c.Reason</span>
+                    <div class="flex gap-1">
+                        <form asp-action="DecideConcession" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.ConcessionId" /><input type="hidden" name="decision" value="Approved" /><button class="cms-btn-primary !h-7 !px-2 !text-xs">Approve</button></form>
+                        <form asp-action="DecideConcession" method="post" class="inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.ConcessionId" /><input type="hidden" name="decision" value="Rejected" /><button class="cms-btn-danger !h-7 !px-2 !text-xs">Reject</button></form>
+                    </div>
+                </div>
+            }
         }
     </div>
 </div>

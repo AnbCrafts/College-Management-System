@@ -77,8 +77,11 @@ BEGIN
 
     DECLARE @LinkedEmpId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
     DECLARE @HodDeptId INT = NULL;
-    IF @RequestingRole = 'HOD'
-        SELECT TOP (1) @HodDeptId = DepartmentId FROM CMS.Departments WHERE HodEmployeeId = @LinkedEmpId AND isDeleted = 0;
+    IF @RequestingRole = 'HOD' AND @LinkedEmpId IS NOT NULL
+        SELECT @HodDeptId = COALESCE(
+            (SELECT TOP (1) DepartmentId FROM CMS.Departments WHERE HodEmployeeId = @LinkedEmpId AND isDeleted = 0),
+            (SELECT TOP (1) DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEmpId AND isDeleted = 0)
+        );
 
     -- Include all non-deleted applications when the default active academic year has none yet
     DECLARE @FilterAppYear BIT = CASE
@@ -229,8 +232,11 @@ BEGIN
         SELECT TOP (1) @AcademicYearId = AcademicYearId FROM CMS.AcademicYears WHERE IsActive = 1 AND isDeleted = 0;
 
     DECLARE @LinkedEmpId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
-    IF @RequestingRole = 'HOD' AND @DepartmentId IS NULL
-        SELECT TOP (1) @DepartmentId = DepartmentId FROM CMS.Departments WHERE HodEmployeeId = @LinkedEmpId AND isDeleted = 0;
+    IF @RequestingRole = 'HOD' AND @DepartmentId IS NULL AND @LinkedEmpId IS NOT NULL
+        SELECT @DepartmentId = COALESCE(
+            (SELECT TOP (1) DepartmentId FROM CMS.Departments WHERE HodEmployeeId = @LinkedEmpId AND isDeleted = 0),
+            (SELECT TOP (1) DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEmpId AND isDeleted = 0)
+        );
 
     IF @ReportCode = 'StudentStrength'
     BEGIN

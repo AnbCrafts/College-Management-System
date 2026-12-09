@@ -317,6 +317,9 @@ BEGIN
         IF NOT EXISTS (
             SELECT 1 FROM CMS.SubjectAllocations sa
             WHERE sa.EmployeeId = @LinkedEmpId AND sa.CourseId = @CourseId AND sa.AcademicYearId = @AcademicYearId AND sa.isDeleted = 0
+        ) AND NOT EXISTS (
+            SELECT 1 FROM CMS.TimetableEntries tt
+            WHERE tt.EmployeeId = @LinkedEmpId AND tt.CourseId = @CourseId AND tt.AcademicYearId = @AcademicYearId AND tt.isDeleted = 0
         )
             THROW 50003, 'Forbidden: faculty is not allocated to this course.', 1;
     END
@@ -1084,7 +1087,7 @@ BEGIN
         WHERE ht.ExamId = @ExamId
           AND ht.IsEligible = 0
           AND ht.isDeleted = 0
-          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEntityId)
+          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEntityId OR d.DepartmentId = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEntityId AND isDeleted = 0) OR @LinkedEntityId IS NULL)
         ORDER BY s.EnrolmentNo;
         RETURN;
     END;
@@ -1232,7 +1235,7 @@ BEGIN
           ON mk.ExamId = es.ExamId AND mk.CourseId = es.CourseId AND mk.ExamTypeId = es.ExamTypeId AND mk.isDeleted = 0
         WHERE es.ExamId = @ExamId AND es.isDeleted = 0
           AND (@DepartmentId IS NULL OR d.DepartmentId = @DepartmentId)
-          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId)
+          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId OR d.DepartmentId = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEmpId AND isDeleted = 0) OR @LinkedEmpId IS NULL)
         GROUP BY es.CourseId, c.Code, c.Name, es.ExamTypeId, et.Name
         ORDER BY c.Code, et.Name;
         RETURN;

@@ -31,7 +31,18 @@ public sealed class AttendanceController : Controller
             var periods = await _api.GetAsync<List<Periods>>("timetable/periods", ct) ?? [];
             var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
 
-            var targetSection = sectionId ?? sections.FirstOrDefault()?.SectionId;
+            var targetSection = sectionId;
+            if (!targetSection.HasValue && (User.IsInRole("FAC") || User.IsInRole("HOD")))
+            {
+                try
+                {
+                    var allocs = await _api.GetAsync<List<CMS.Models.Faculty.SubjectAllocationViewDto>>("faculty/allocations", ct) ?? [];
+                    if (allocs.Count > 0)
+                        targetSection = allocs[0].SectionId;
+                }
+                catch { }
+            }
+            targetSection ??= sections.FirstOrDefault()?.SectionId;
             var secObj = targetSection.HasValue ? sections.FirstOrDefault(s => s.SectionId == targetSection.Value) : null;
             var targetCourse = courseId
                 ?? (secObj != null

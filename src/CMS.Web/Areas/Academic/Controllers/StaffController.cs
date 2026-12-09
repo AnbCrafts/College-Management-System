@@ -18,7 +18,7 @@ public sealed class StaffController : Controller
 
     public StaffController(ICmsApiClient api) => _api = api;
 
-    public async Task<IActionResult> Index(string? search = null, int? departmentId = null, int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? search = null, int? departmentId = null, int page = 1, int allocPage = 1, CancellationToken ct = default)
     {
         PagedResult<EmployeeListItemDto>? res = null;
         var token = TempData["FacultyBulkToken"] as string;
@@ -55,6 +55,8 @@ public sealed class StaffController : Controller
         }
         ViewBag.Search = search ?? "";
         ViewBag.DepartmentId = departmentId;
+        ViewBag.AllocPage = Math.Max(1, allocPage);
+        ViewBag.AllocPageSize = 20;
 
         return View(res ?? new PagedResult<EmployeeListItemDto>());
     }

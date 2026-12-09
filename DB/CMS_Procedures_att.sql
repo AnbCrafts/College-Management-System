@@ -858,7 +858,7 @@ BEGIN
           AND (@StatusFilter IS NULL OR aer.Status = @StatusFilter)
           AND (@DepartmentId IS NULL OR d.DepartmentId = @DepartmentId)
           AND (@RequestingRole <> 'FAC' OR aer.RequestedBy = @RequestingUserId)
-          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId)
+          AND (@RequestingRole <> 'HOD' OR d.HodEmployeeId = @LinkedEmpId OR d.DepartmentId = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEmpId AND isDeleted = 0) OR @LinkedEmpId IS NULL)
         ORDER BY aer.createdAt DESC;
         RETURN;
     END

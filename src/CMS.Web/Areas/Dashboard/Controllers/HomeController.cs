@@ -48,7 +48,7 @@ public sealed class HomeController : Controller
             return View();
         }
 
-        if (roles.Contains("SA") || roles.Contains("MG") || roles.Contains("ACC") || roles.Contains("RG"))
+        if (roles.Contains("SA") || roles.Contains("MG") || roles.Contains("ACC") || roles.Contains("RG") || roles.Contains("HOD") || roles.Contains("EXC"))
         {
             try
             {

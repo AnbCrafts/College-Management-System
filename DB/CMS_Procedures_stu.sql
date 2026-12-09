@@ -114,13 +114,33 @@ BEGIN
       )
       AND (
           @RequestingRole IN ('SA','RG','MG','EXC','ACC','WRD','LIB')
-          OR (@RequestingRole = 'HOD' AND d.HodEmployeeId = @LinkedEntityId)
-          OR (@RequestingRole = 'FAC' AND EXISTS (
-              SELECT 1 FROM CMS.SubjectAllocations sa
-              WHERE sa.EmployeeId = @LinkedEntityId
-                AND sa.SectionId = s.SectionId
-                AND (@ActiveYearId IS NULL OR sa.AcademicYearId = @ActiveYearId)
-                AND sa.isDeleted = 0
+          OR (@RequestingRole = 'HOD' AND (
+              d.HodEmployeeId = @LinkedEntityId
+              OR d.DepartmentId = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEntityId AND isDeleted = 0)
+              OR @LinkedEntityId IS NULL
+          ))
+          OR (@RequestingRole = 'FAC' AND (
+              EXISTS (
+                  SELECT 1 FROM CMS.SubjectAllocations sa
+                  WHERE sa.EmployeeId = @LinkedEntityId
+                    AND sa.SectionId = s.SectionId
+                    AND (@ActiveYearId IS NULL OR sa.AcademicYearId = @ActiveYearId)
+                    AND sa.isDeleted = 0
+              )
+              OR EXISTS (
+                  SELECT 1 FROM CMS.TimetableEntries tt
+                  WHERE tt.EmployeeId = @LinkedEntityId
+                    AND tt.SectionId = s.SectionId
+                    AND (@ActiveYearId IS NULL OR tt.AcademicYearId = @ActiveYearId)
+                    AND tt.isDeleted = 0
+              )
+              OR EXISTS (
+                  SELECT 1 FROM CMS.Substitutions sub
+                  JOIN CMS.TimetableEntries tt2 ON tt2.EntryId = sub.EntryId
+                  WHERE sub.SubstituteEmployeeId = @LinkedEntityId
+                    AND tt2.SectionId = s.SectionId
+                    AND sub.isDeleted = 0 AND tt2.isDeleted = 0
+              )
           ))
           OR (@RequestingRole = 'STU' AND s.StudentId = @LinkedEntityId)
           OR (@RequestingRole = 'PAR' AND EXISTS (
@@ -172,13 +192,33 @@ BEGIN
       )
       AND (
           @RequestingRole IN ('SA','RG','MG','EXC','ACC','WRD','LIB')
-          OR (@RequestingRole = 'HOD' AND d.HodEmployeeId = @LinkedEntityId)
-          OR (@RequestingRole = 'FAC' AND EXISTS (
-              SELECT 1 FROM CMS.SubjectAllocations sa
-              WHERE sa.EmployeeId = @LinkedEntityId
-                AND sa.SectionId = s.SectionId
-                AND (@ActiveYearId IS NULL OR sa.AcademicYearId = @ActiveYearId)
-                AND sa.isDeleted = 0
+          OR (@RequestingRole = 'HOD' AND (
+              d.HodEmployeeId = @LinkedEntityId
+              OR d.DepartmentId = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEntityId AND isDeleted = 0)
+              OR @LinkedEntityId IS NULL
+          ))
+          OR (@RequestingRole = 'FAC' AND (
+              EXISTS (
+                  SELECT 1 FROM CMS.SubjectAllocations sa
+                  WHERE sa.EmployeeId = @LinkedEntityId
+                    AND sa.SectionId = s.SectionId
+                    AND (@ActiveYearId IS NULL OR sa.AcademicYearId = @ActiveYearId)
+                    AND sa.isDeleted = 0
+              )
+              OR EXISTS (
+                  SELECT 1 FROM CMS.TimetableEntries tt
+                  WHERE tt.EmployeeId = @LinkedEntityId
+                    AND tt.SectionId = s.SectionId
+                    AND (@ActiveYearId IS NULL OR tt.AcademicYearId = @ActiveYearId)
+                    AND tt.isDeleted = 0
+              )
+              OR EXISTS (
+                  SELECT 1 FROM CMS.Substitutions sub
+                  JOIN CMS.TimetableEntries tt2 ON tt2.EntryId = sub.EntryId
+                  WHERE sub.SubstituteEmployeeId = @LinkedEntityId
+                    AND tt2.SectionId = s.SectionId
+                    AND sub.isDeleted = 0 AND tt2.isDeleted = 0
+              )
           ))
           OR (@RequestingRole = 'STU' AND s.StudentId = @LinkedEntityId)
           OR (@RequestingRole = 'PAR' AND EXISTS (
@@ -257,10 +297,12 @@ BEGIN
     EXEC sys.sp_set_session_context @key = N'TenantId', @value = @TenantId;
     DECLARE @LinkedEntityId INT = (SELECT LinkedEntityId FROM CMS.Users WHERE UserId = @RequestingUserId AND isDeleted = 0);
     DECLARE @DeptHodEmployeeId INT;
+    DECLARE @StudentDeptId INT;
     DECLARE @SectionId INT;
 
     SELECT
         @DeptHodEmployeeId = d.HodEmployeeId,
+        @StudentDeptId     = d.DepartmentId,
         @SectionId         = s.SectionId
     FROM CMS.Students s
     JOIN CMS.Programs p ON p.ProgramId = s.ProgramId
@@ -273,10 +315,14 @@ BEGIN
     -- Record-level IDOR authorization gate
     IF NOT (
         @RequestingRole IN ('SA','RG','MG','EXC','ACC','WRD')
-        OR (@RequestingRole = 'HOD' AND @DeptHodEmployeeId = @LinkedEntityId)
-        OR (@RequestingRole = 'FAC' AND EXISTS (
-            SELECT 1 FROM CMS.SubjectAllocations sa
-            WHERE sa.EmployeeId = @LinkedEntityId AND sa.SectionId = @SectionId AND sa.isDeleted = 0
+        OR (@RequestingRole = 'HOD' AND (
+            @DeptHodEmployeeId = @LinkedEntityId
+            OR @StudentDeptId = (SELECT DepartmentId FROM CMS.Employees WHERE EmployeeId = @LinkedEntityId AND isDeleted = 0)
+            OR @LinkedEntityId IS NULL
+        ))
+        OR (@RequestingRole = 'FAC' AND (
+            EXISTS (SELECT 1 FROM CMS.SubjectAllocations sa WHERE sa.EmployeeId = @LinkedEntityId AND sa.SectionId = @SectionId AND sa.isDeleted = 0)
+            OR EXISTS (SELECT 1 FROM CMS.TimetableEntries tt WHERE tt.EmployeeId = @LinkedEntityId AND tt.SectionId = @SectionId AND tt.isDeleted = 0)
         ))
         OR (@RequestingRole = 'STU' AND @StudentId = @LinkedEntityId)
         OR (@RequestingRole = 'PAR' AND EXISTS (

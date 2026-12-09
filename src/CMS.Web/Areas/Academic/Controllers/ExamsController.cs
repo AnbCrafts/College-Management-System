@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace CMS.Web.Areas.Academic.Controllers;
 
 [Area("Academic")]
-[Authorize(Roles = "SA,MG,HOD,FAC,EXC")]
+[Authorize(Roles = "SA,MG,RG,HOD,FAC,EXC")]
 public sealed class ExamsController : Controller
 {
     private readonly ICmsApiClient _api;

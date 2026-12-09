@@ -2,10 +2,15 @@
 @{
     ViewData["Title"] = "Faculty & Staff";
     ViewData["Breadcrumb"] = "Academics / Faculty";
-    var baseUrl = Url.Action("Index", new { search = ViewBag.Search, departmentId = ViewBag.DepartmentId }) ?? "/Academic/Staff";
+    var allocPage = ViewBag.AllocPage is int ap ? ap : 1;
+    var allocPageSize = ViewBag.AllocPageSize is int aps ? aps : 20;
+    var baseUrl = Url.Action("Index", new { search = ViewBag.Search, departmentId = ViewBag.DepartmentId, allocPage }) ?? "/Academic/Staff";
     var allEmployees = (List<EmployeeListItemDto>)(ViewBag.AllEmployees ?? Model.Items);
     var departments = (List<DepartmentDto>)(ViewBag.Departments ?? new List<DepartmentDto>());
     var allocations = (List<SubjectAllocationViewDto>)(ViewBag.Allocations ?? new List<SubjectAllocationViewDto>());
+    var allocTotalPages = Math.Max(1, (int)Math.Ceiling((double)allocations.Count / Math.Max(1, allocPageSize)));
+    if (allocPage > allocTotalPages) allocPage = allocTotalPages;
+    var pagedAllocations = allocations.Skip((allocPage - 1) * allocPageSize).Take(allocPageSize).ToList();
     var courses = (List<CourseDto>)(ViewBag.Courses ?? new List<CourseDto>());
     var sections = (List<SectionDto>)(ViewBag.Sections ?? new List<SectionDto>());
     var years = (List<AcademicYearDto>)(ViewBag.Years ?? new List<AcademicYearDto>());
@@ -242,7 +247,11 @@
             }
 
             <div class="divide-y text-sm" style="border-color: var(--cms-border);">
-                @foreach (var a in allocations)
+                @if (!pagedAllocations.Any())
+                {
+                    <div class="py-4 text-xs text-[var(--cms-text-muted)]">No subject allocations assigned yet.</div>
+                }
+                @foreach (var a in pagedAllocations)
                 {
                     <div class="py-2.5 flex items-center justify-between gap-2">
                         <div><span class="cms-mono text-xs font-semibold">@a.CourseCode</span> · @a.CourseName — <strong>@a.FacultyName</strong> <span class="text-xs text-[var(--cms-text-muted)]">(@a.ProgramCode Sem @a.SemesterNo Sec @a.SectionName · @a.WeeklyHours h/w)</span></div>
@@ -253,6 +262,34 @@
                     </div>
                 }
             </div>
+        </div>
+        @{
+            var allocStart = allocations.Count == 0 ? 0 : ((allocPage - 1) * allocPageSize) + 1;
+            var allocEnd = Math.Min(allocations.Count, allocPage * allocPageSize);
+        }
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t text-sm" style="border-color: var(--cms-border);">
+            <div class="tabular-nums" style="color: var(--cms-text-muted);">
+                Showing <strong style="color: var(--cms-text);">@allocStart–@allocEnd</strong> of <strong style="color: var(--cms-text);">@allocations.Count</strong> records
+            </div>
+            <nav aria-label="Subject Allocations Pagination" class="flex items-center gap-1.5">
+                @if (allocPage > 1)
+                {
+                    <a href="@Url.Action("Index", new { search = ViewBag.Search, departmentId = ViewBag.DepartmentId, page = Model.Page, allocPage = allocPage - 1 })" class="cms-btn-secondary !h-8 !px-3 !text-xs">Previous</a>
+                }
+                else
+                {
+                    <span class="cms-btn-secondary !h-8 !px-3 !text-xs opacity-50 cursor-not-allowed" aria-disabled="true">Previous</span>
+                }
+                <span class="px-2.5 text-xs font-medium tabular-nums">Page @allocPage / @allocTotalPages</span>
+                @if (allocPage < allocTotalPages)
+                {
+                    <a href="@Url.Action("Index", new { search = ViewBag.Search, departmentId = ViewBag.DepartmentId, page = Model.Page, allocPage = allocPage + 1 })" class="cms-btn-secondary !h-8 !px-3 !text-xs">Next</a>
+                }
+                else
+                {
+                    <span class="cms-btn-secondary !h-8 !px-3 !text-xs opacity-50 cursor-not-allowed" aria-disabled="true">Next</span>
+                }
+            </nav>
         </div>
         @if (canAlloc)
         {

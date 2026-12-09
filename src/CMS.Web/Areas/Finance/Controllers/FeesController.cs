@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace CMS.Web.Areas.Finance.Controllers;
 
 [Area("Finance")]
-[Authorize(Roles = "SA,MG,ACC")]
+[Authorize(Roles = "SA,MG,ACC,RG")]
 public sealed class FeesController : Controller
 {
     private readonly ICmsApiClient _api;
@@ -25,18 +25,31 @@ public sealed class FeesController : Controller
     {
         try
         {
-            var payments = await _api.GetAsync<PagedResult<PaymentRegisterItemDto>>($"fees/payments?page={Math.Max(1, page)}&pageSize=20", ct);
-            var refunds = await _api.GetAsync<List<RefundDto>>("fees/refunds", ct) ?? [];
+            var canViewLedgerReports = User.IsInRole("SA") || User.IsInRole("MG") || User.IsInRole("ACC");
+            var payments = canViewLedgerReports
+                ? await _api.GetAsync<PagedResult<PaymentRegisterItemDto>>($"fees/payments?page={Math.Max(1, page)}&pageSize=20", ct)
+                : new PagedResult<PaymentRegisterItemDto> { Page = 1, PageSize = 20 };
+            var refunds = canViewLedgerReports
+                ? await _api.GetAsync<List<RefundDto>>("fees/refunds", ct) ?? []
+                : [];
             var heads = await _api.GetAllPagesAsync<FeeHeadDto>("fees/heads", ct: ct);
             var structures = await _api.GetAsync<List<FeeStructureDto>>("fees/structures", ct) ?? [];
             var selStructureId = structureId ?? structures.FirstOrDefault()?.FeeStructureId;
             var structureDetail = selStructureId.HasValue ? await _api.GetAsync<FeeStructureWithDetailsDto>($"fees/structures/{selStructureId.Value}", ct) : null;
             var demands = await _api.GetAsync<PagedResult<StudentFeeDemandItemDto>>($"fees/demands?page={Math.Max(1, demandsPage)}&pageSize=20", ct);
             var concessions = await _api.GetAsync<List<ConcessionDto>>("fees/concessions", ct) ?? [];
-            var lateRules = await _api.GetAsync<List<LateFeeRuleDto>>("fees/late-fee-rules", ct) ?? [];
-            var daily = await _api.GetAsync<List<DailyCollectionReportRow>>("fees/reports/daily-collection", ct) ?? [];
-            var headWise = await _api.GetAsync<List<HeadWiseReportRow>>("fees/reports/head-wise", ct) ?? [];
-            var defaulters = await _api.GetAsync<List<DefaulterReportRow>>("fees/reports/defaulters?overdueOnly=false", ct) ?? [];
+            var lateRules = canViewLedgerReports
+                ? await _api.GetAsync<List<LateFeeRuleDto>>("fees/late-fee-rules", ct) ?? []
+                : [];
+            var daily = canViewLedgerReports
+                ? await _api.GetAsync<List<DailyCollectionReportRow>>("fees/reports/daily-collection", ct) ?? []
+                : [];
+            var headWise = canViewLedgerReports
+                ? await _api.GetAsync<List<HeadWiseReportRow>>("fees/reports/head-wise", ct) ?? []
+                : [];
+            var defaulters = canViewLedgerReports
+                ? await _api.GetAsync<List<DefaulterReportRow>>("fees/reports/defaulters?overdueOnly=false", ct) ?? []
+                : [];
             var programs = await _api.GetAllPagesAsync<ProgramDto>("masters/programs", ct: ct);
             var years = (await _api.GetAsync<PagedResult<AcademicYearDto>>("masters/academic-years?pageSize=20", ct))?.Items ?? [];
             var students = await _api.GetAllPagesAsync<StudentListItemDto>("students", ct: ct);
@@ -61,7 +74,9 @@ public sealed class FeesController : Controller
             {
                 var dues = await _api.GetAsync<StudentDuesSummaryDto>($"fees/dues?studentId={studentId.Value}", ct);
                 var studentDemands = await _api.GetAllPagesAsync<StudentFeeDemandItemDto>($"fees/demands?studentId={studentId.Value}", ct: ct);
-                var studentPayments = await _api.GetAsync<PagedResult<PaymentRegisterItemDto>>($"fees/payments?studentId={studentId.Value}&page={Math.Max(1, studentPayPage)}&pageSize=15", ct);
+                var studentPayments = canViewLedgerReports
+                    ? await _api.GetAsync<PagedResult<PaymentRegisterItemDto>>($"fees/payments?studentId={studentId.Value}&page={Math.Max(1, studentPayPage)}&pageSize=15", ct)
+                    : new PagedResult<PaymentRegisterItemDto> { Page = 1, PageSize = 15 };
                 ViewBag.StudentDues = dues;
                 ViewBag.StudentAllDemands = studentDemands;
                 ViewBag.StudentPayments = studentPayments ?? new PagedResult<PaymentRegisterItemDto> { Page = Math.Max(1, studentPayPage), PageSize = 15 };
@@ -73,6 +88,7 @@ public sealed class FeesController : Controller
     }
 
     [HttpPost]
+    [Authorize(Roles = "SA,ACC")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CollectCounter(int studentId, long demandId, decimal amount, string paymentMode = "Cash", string? referenceNo = null, CancellationToken ct = default)
     {
